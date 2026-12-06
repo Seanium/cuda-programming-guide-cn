@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4.2 CUDA Graphs：任务图捕获、实例化与设备端启动 · 交互精学版 · CUDA Programming Guide</title>
+  <meta name="description" content="消除 CPU 发射开销、Stream Capture、参数更新、条件节点与 Device-Side Launch" />
+  <link rel="stylesheet" href="../../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>交互精学版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="./" class="active">交互精学版</a>
+        <a href="../../04-02-cuda-graphs/" class="">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link active" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">4.2 · 交互精学版</div>
+        <h1 class="chapter-title">4.2 CUDA Graphs：任务图捕获、实例化与设备端启动</h1>
+        <p class="chapter-subtitle">消除 CPU 发射开销、Stream Capture、参数更新、条件节点与 Device-Side Launch</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../../04-02-cuda-graphs/">切换至完整译文版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>在现代 GPU 加速系统中，尤其是大语言模型自回归解码（LLM Decode）、高频物理仿真和图神经网络训练中，系统瓶颈往往不再是 GPU 的浮点算力或 HBM 带宽，而是 <strong>CPU 端核函数派发开销导致的 GPU 算力气泡（CPU Launch-Bound Bubbles）</strong>。<strong>CUDA 图（CUDA Graphs）</strong>通过将工作流的“定义（Definition）”、“实例化编译（Instantiation）”与“执行（Execution）”彻底解耦，把成百上千次逐个下发的驱动调用压缩为一次硬件级命令缓冲提交，并在 CUDA 12.x 中进一步引入了<strong>条件节点（Conditional Nodes）</strong>、<strong>设备端图启动（Device-Side Graph Launch）</strong>、<strong>编程式依赖启动边数据（Edge Data / PDL）</strong>以及<strong>图序虚拟别名内存节点（Graph Memory Nodes）</strong>，使 GPU 具备了零 CPU 往返的自主控制流与显存复用能力。</p>
+<h2 id="1-系统栈定位为什么-cuda-streams-会陷入-cpu-launch-bound">1. 系统栈定位：为什么 CUDA Streams 会陷入 CPU Launch-Bound？</h2>
+<p>在经典的 CUDA Stream 模型中，每执行一次 <code>kernel&lt;&lt;&lt;grid, block, smem, stream&gt;&gt;&gt;(...)</code>，主机 CPU 都必须完整穿越如下软件与硬件路径：</p>
+<ol>
+<li><strong>框架与语言层（Python / PyTorch Dispatcher）</strong>：解析张量形状、数据类型、设备检查、动态分发到 C++ ATen 算子（约 $5\text{–}20\,\mu\text{s}$）。</li>
+<li><strong>CUDA Runtime 与 Driver 层</strong>：参数打包（Kernel Args Marshalling）、上下文校验、网格维度与共享内存合法性检查、在主机锁页内存中构造 <strong>QMD（Queue Meta Data）</strong> 与 <strong>Pushbuffer（命令推送缓冲区）</strong> 指令包（约 $3\text{–}8\,\mu\text{s}$）。</li>
+<li><strong>PCIe Doorbell 通知</strong>：CPU 通过 MMIO 写入 GPU 的门铃寄存器（Doorbell Register），触发 GPU 前端命令处理器（Host Interface / Command Processor）通过 PCIe DMA 拉取命令并向 SM 分发 Thread Block。</li>
+</ol>
+<p>设单次核函数在主机端的提交耗时为 $T_{\text{cpu}}$，在 GPU 上的实际执行耗时为 $T_{\text{gpu}}$。当一段工作流连续提交 $N$ 个短小核函数时，理想流水线下的总耗时为：</p>
+<p>\[T_{\text{stream}} \approx \max\!\left(\sum_{i=1}^{N} T_{\text{cpu},i},\; T_{\text{cpu},1} + \sum_{i=1}^{N} T_{\text{gpu},i}\right)\]</p>
+<p>当满足 <strong>$T_{\text{cpu},i} > T_{\text{gpu},i}$</strong> 时，GPU 命令队列持续处于“饥饿（Starvation）”状态：上一个核函数早已在 SM 上执行完毕，硬件却不得不空转等待 CPU 驱动完成下一个核函数的配置与门铃写入。此时 GPU 有效算力利用率急剧恶化为：</p>
+<p>\[\eta_{\text{GPU}} = \frac{\sum_{i=1}^{N} T_{\text{gpu},i}}{\sum_{i=1}^{N} T_{\text{cpu},i}} < 1\]</p>
+<div data-widget="cuda-stream-graph-sim"></div>
+<h3 id="11-架构全链路从-stream-capture-到-gpu-command-processor">1.1 架构全链路：从 Stream Capture 到 GPU Command Processor</h3>
+<p>CUDA Graphs 的核心思想是将 $N$ 次重复的主机驱动准备工作前移到一次性编译阶段（<code>cudaGraphInstantiate</code>），生成已预编译、已校验、指令包已固化排列的 <strong><code>cudaGraphExec_t</code></strong>。此后每次 <code>cudaGraphLaunch()</code> 仅需触发极轻量的单次提交（通常 $1\text{–}3\,\mu\text{s}$），由 GPU 命令处理器按拓扑依赖自动连续驱动所有节点：</p>
+<pre><code class="hljs language-text">[Stage 1: Definition]                [Stage 2: Instantiation (One-Time)]         [Stage 3: Repeated Execution]
+  Explicit API (cudaGraphAddNode)      cudaGraphInstantiate(&amp;graphExec, graph)     cudaGraphLaunch(graphExec, stream)
+  OR Stream Capture:                     ├─ 拓扑合法性校验 &amp; 死锁/环检查              │
+    cudaStreamBeginCapture(s)            ├─ 依赖边裁剪 (Transitive Reduction)         ├─ CPU: 单次极轻量 Doorbell (~1-3 us)
+    kernel_A / B / C / memcpy            ├─ 预打包全部节点 QMD / Copy 描述符           │
+    cudaStreamEndCapture(s, &amp;g)          └─ 编译为硬件可执行 Pushbuffer 模板           ▼
+         │                                            │                   +----------------------------------------+
+         ▼                                            ▼                   | GPU Front-End / Command Processor      |
+  +--------------+                           +-----------------+          |  ├─ 按 DAG 边依赖硬件自动调度节点        |
+  | cudaGraph_t  |  ====== Snapshot ======&gt;  | cudaGraphExec_t | =======&gt; |  ├─ 无缝背靠背派发至 GigaThread Engine   |
+  | (CPU 模板DAG) |                           | (已编译可执行图)  |          |  ├─ 节点间延迟 ~0.5-1.5 us (零CPU介入)   |
+  +--------------+                           +-----------------+          |  └─ 自动并发执行无依赖分支 (如 B || C)    |
+                                                                          +----------------------------------------+
+</code></pre>
+<h3 id="12-llm-decode-生产实战vllm-sglang-的分桶-cuda-graph-捕获机制">1.2 LLM Decode 生产实战：vLLM / SGLang 的分桶 CUDA Graph 捕获机制</h3>
+<p>在现代大语言模型推理（例如 Llama-3-70B，80 层 Transformer，TP=8）的 <strong>Decode（自回归逐 Token 生成）</strong> 阶段，CUDA Graphs 是决定 TPOT（Time Per Output Token）延迟生死的必选优化：</p>
+<ul>
+<li><strong>算子碎片化极度严重</strong>：单层 Transformer Decode 包含 RMSNorm、QKV GEMV/Small-GEMM、RoPE、KV-Cache Append、PagedAttention、Output Proj、TP AllReduce、Residual Add、Gate/Up Proj、SiLU×Mul、Down Proj、二次 AllReduce 等 $10\text{–}14$ 个细粒度核函数。80 层单步 Decode 需要启动 <strong>$800\text{–}1100$ 个核函数</strong>！</li>
+<li><strong>极短的核函数执行时间</strong>：当 Batch Size $B \in [1, 16]$ 时，Decode 是典型的 Memory-Bandwidth-Bound 负载，在 H100（3.35 TB/s）或 B200（8 TB/s）上，单个小算子的 GPU 执行时间往往只有 <strong>$3\text{–}15\,\mu\text{s}$</strong>，而 Python + PyTorch Eager 模式每次派发耗时 <strong>$15\text{–}30\,\mu\text{s}$</strong>。如果不使用 CUDA Graphs，端到端 Decode 延迟的 <strong>60% 以上都是纯 CPU 气泡</strong>。</li>
+<li><strong>vLLM / SGLang 如何克服 CUDA Graph 的“静态形状与静态地址”约束？</strong>
+<ol>
+<li><strong>静态输入/输出与元数据缓冲区（Static Buffers）</strong>：在启动前预分配固定虚拟地址的 <code>input_ids</code>、<code>positions</code>、<code>slot_mapping</code>、<code>block_tables</code>、<code>seq_lens</code> 与 <code>hidden_states</code> 张量。每次 Decode 迭代仅需把动态 Batch 的真实数据通过一次小规模原地拷贝（<code>copy_()</code>）写入静态缓冲区的前 $B_{\text{actual}}$ 行，无需更改任何核函数指针参数。</li>
+<li><strong>分桶 Batch Size 预捕获（Bucketed Batch-Size Capture）</strong>：在引擎初始化 Warmup 阶段，预先为一组离散的 Batch Size 桶（例如 $B_{\text{bucket}} \in \{1, 2, 4, 8, 16, 24, 32, 48, 64, 96, 128, 256, 512\}$）分别通过 Stream Capture 捕获并实例化独立的 <code>cudaGraphExec_t</code>。运行时遇到任意实际 Batch Size $B_{\text{actual}}$（如 13），向上对齐到最小桶 $B_{\text{bucket}} = 16$，用虚拟 Padding 填充后 3 个槽位，直接重放 <code>graphExec[16]</code>，最后截断前 13 个输出。</li>
+<li><strong>Piecewise CUDA Graphs（分段图捕获，vLLM V1）</strong>：当混合 Prefill + Decode（Chunked Prefill）中 Attention 核函数因变长序列难以统一静态捕获时，系统在 Attention 边界处将整网切分为若干段（Linear/Norm/MLP/MoE 段使用 CUDA Graph 捕获，动态 Attention 段在图外动态调度），兼顾零气泡与动态灵活性。</li>
+</ol>
+</li>
+</ul>
+<div class="callout"><p><strong>工程铁律：CUDA Graph 捕获内存膨胀的权衡</strong><br>
+每个分桶 <code>cudaGraphExec_t</code> 都会在设备端占用独立的命令缓冲与临时显存池（若捕获了分配节点或库内部工作空间）。在 vLLM/SGLang 生产部署中，必须使用共享内存池（<code>cudaGraphCapture</code> 绑定统一 <code>graph_pool_handle</code>），让所有分桶图（它们在同一条流上永不并发执行）通过<strong>虚拟别名</strong>复用同一份物理显存页，避免 30 个分桶导致数十 GB 的显存浪费。</p>
+</div>
+<hr>
+<h2 id="2-图结构显式-api流捕获与边数据pdl">2. 图结构、显式 API、流捕获与边数据（PDL）</h2>
+<h3 id="21-12-种节点类型与嵌套子图child-graph">2.1 12 种节点类型与嵌套子图（Child Graph）</h3>
+<p>CUDA 图的节点覆盖了计算（Kernel）、主机逻辑（CPU Host Callback）、数据搬运（Memcpy/Memset）、同步原语（Event Record/Wait、External Semaphore Signal/Wait）、空依赖汇合点（Empty Node）、动态控制流（Conditional Node）、GPU 序显存管理（Memory Node）以及模块化嵌套（Child Graph）：</p>
+<figure class="book-figure"><img src="../../assets/images/child-graph.png" alt="图 24：子图节点示例（Child Graph Example），展示主图中嵌入独立子图的层次化模块化结构" loading="lazy" /><figcaption>图 24：子图节点示例（Child Graph Example），展示主图中嵌入独立子图的层次化模块化结构</figcaption></figure>
+<p>子图允许将一个已经验证好的复合算子块（例如一个 Transformer Block 或 FFT 阶段）封装为单一节点嵌入父图。需要注意：<strong>实例化父图时会把子图深拷贝并展平/链接进可执行图</strong>；后续修改原 <code>childGraph</code> 不会自动影响父图，必须通过 <code>cudaGraphExecChildGraphNodeSetParams()</code> 显式更新。</p>
+<h3 id="22-边数据edge-data与编程式依赖启动pdl">2.2 边数据（Edge Data）与编程式依赖启动（PDL）</h3>
+<p>CUDA 12.3 引入的 <strong>Edge Data</strong> 为原本单一的“全完成同步边”赋予了精细语义，每条边由三元组 <code>(outgoingPort, incomingPort, type)</code> 描述：</p>
+<ul>
+<li><strong>默认行为（全零初始化）</strong>：<code>outgoingPort = 0</code>（等待上游节点彻底结束）、<code>incomingPort = 0</code>（阻塞下游节点启动）、<code>type = 0</code>（带完整内存栅栏同步语义）。</li>
+<li><strong>编程式依赖启动（Programmatic Dependent Launch，<code>cudaGraphDependencyTypeProgrammatic</code>）</strong>：在 Hopper（SM90）及更新架构上，如果核函数 A 在结束前的尾声阶段（Epilogue，例如将结果写回全局内存或清理状态）已经不再影响核函数 B 的前序准备阶段（Prologue，例如加载常量、初始化 Shared Memory），核函数 A 可在设备端提前调用 <code>cudaTriggerProgrammaticLaunchCompletion()</code> 触发非默认出端口，硬件随即启动核函数 B 的 Prologue，直到核函数 B 调用 <code>cudaGridDependencySynchronize()</code> 才等待核函数 A 彻底完成。这在图内直接消除了核函数之间的微秒级启动/收尾空隙。</li>
+<li><strong>查询安全保护（<code>cudaErrorLossyQuery</code>）</strong>：当调用旧式不带 <code>edgeData</code> 输出参数的图查询 API 时，若图中存在非默认（非全零）边数据，CUDA 会拒绝静默丢弃信息并返回 <code>cudaErrorLossyQuery</code>。</li>
+</ul>
+<h3 id="23-显式图-api-vs-流捕获stream-capture的工程选型">2.3 显式图 API vs 流捕获（Stream Capture）的工程选型</h3>
+<p>下图对比了同一张 4 节点菱形图和 5 节点两阶段归约图（由 <code>cudaGraphDebugDotPrint</code> 导出）的构建方式：</p>
+<figure class="book-figure"><img src="../../assets/images/create-a-graph.png" alt="图 25：显式图 API 创建的 4 节点菱形依赖图，节点 0 完成后节点 1 与节点 2 并行执行，最后汇合至节点 3" loading="lazy" /><figcaption>图 25：显式图 API 创建的 4 节点菱形依赖图，节点 0 完成后节点 1 与节点 2 并行执行，最后汇合至节点 3</figcaption></figure>
+<figure class="book-figure"><img src="../../assets/images/cuda_graph_reduction.png" alt="图 26：两阶段归约工作流的 CUDA 图结构，由 cudaGraphDebugDotPrint 导出并经 Graphviz 渲染" loading="lazy" /><figcaption>图 26：两阶段归约工作流的 CUDA 图结构，由 cudaGraphDebugDotPrint 导出并经 Graphviz 渲染</figcaption></figure>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>维度</th>
+<th>显式图 API（<code>cudaGraphAddNode</code>）</th>
+<th>流捕获（<code>cudaStreamBeginCapture</code>）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>API 形态</strong></td>
+<td>单一多态接口 <code>cudaGraphAddNode()</code> + <code>cudaGraphNodeParams</code>（取代即将弃用的 <code>cudaGraphAddKernelNode</code> 等专用接口）</td>
+<td>包裹现有流代码：<code>BeginCapture</code> → 常规 <code>&lt;&lt;&lt;&gt;&gt;&gt;</code> / 库调用 → <code>EndCapture</code></td>
+</tr>
+<tr>
+<td><strong>第三方库兼容性</strong></td>
+<td>差（无法得知 cuBLAS/cuDNN/NCCL 内部启动了哪些核函数）</td>
+<td><strong>极佳</strong>（自动递归捕获 cuBLAS、cuDNN、FlashAttention、NCCL 内部的所有操作与跨流事件）</td>
+</tr>
+<tr>
+<td><strong>节点句柄可控性</strong></td>
+<td><strong>极佳</strong>（直接持有每个节点的 <code>cudaGraphNode_t</code>，便于精准单节点参数更新与启停）</td>
+<td>较弱（需配合 <code>cudaStreamGetCaptureInfo()</code> 内省或捕获后遍历拓扑获取句柄）</td>
+</tr>
+<tr>
+<td><strong>跨流分支与汇合</strong></td>
+<td>显式传递依赖节点数组即可</td>
+<td>通过 <code>cudaEventRecord</code> + <code>cudaStreamWaitEvent</code> 派生（Fork）分支流，且<strong>所有分支流最终必须通过事件汇合（Join）回源流（Origin Stream）</strong>，否则 <code>EndCapture</code> 失败</td>
+</tr>
+<tr>
+<td><strong>高频踩坑点</strong></td>
+<td>每次复用 <code>cudaGraphNodeParams</code> 结构体前<strong>必须清零</strong>（<code>= {}</code>），否则保留字段非零会触发报错</td>
+<td>捕获期间严禁调用 <code>cudaDeviceSynchronize()</code>、同步 <code>cudaMemcpy()</code>、查询流/事件状态，以及在存在阻塞流捕获时误触传统默认流（<code>cudaStreamLegacy</code>）；任何违规都会导致整张捕获图进入 <strong>Invalidated</strong> 状态</td>
+</tr>
+</tbody>
+</table></div>
+<div class="callout"><p><strong>调试利器：<code>cudaGraphDebugDotPrint()</code></strong><br>
+在 PyTorch/C++ 捕获复杂模型时，若怀疑意外引入了冗余串行依赖或未预期的 <code>H2D</code> 同步节点，可调用 <code>cudaGraphDebugDotPrint(graph, &quot;debug.dot&quot;, cudaGraphDebugDotFlagsVerbose)</code> 将整张图（含核函数名、Grid/Block 维度、内存拷贝方向与边类型）导出为 Graphviz <code>.dot</code> 文件进行可视化拓扑审计。</p>
+</div>
+<hr>
+<h2 id="3-图更新深度剖析整图更新-vs-单节点更新-vs-节点启停">3. 图更新深度剖析：整图更新 vs 单节点更新 vs 节点启停</h2>
+<p>实际生产工作流往往需要反复运行同一拓扑但微调参数（如更改动态指针偏移、修改 Grid 维度、开关某个调试/残差算子）。重新调用 <code>cudaGraphInstantiate()</code> 需要重新执行全图验证、内存池分析与 Pushbuffer 重编译，开销高达 <strong>数百微秒至数毫秒</strong>。为此，CUDA 提供了三级轻量级更新机制：</p>
+<h3 id="31-四种修改策略的底层开销与适用场景对比">3.1 四种修改策略的底层开销与适用场景对比</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>更新机制</th>
+<th>核心 API</th>
+<th>典型主机端延迟（参考量级）</th>
+<th>底层硬件与驱动动作</th>
+<th>适用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>1. 单节点启停</strong></td>
+<td><code>cudaGraphNodeSetEnabled()</code></td>
+<td><strong>$\sim 1\text{–}3\,\mu\text{s}$</strong></td>
+<td>仅翻转对应节点描述符中的 Enable 标志位（禁用时等价于 Empty Node，保留参数）</td>
+<td>超集图（Superset Graph）按需裁剪分支，例如动态开关某层 Adapter/LoRA 或 Profiler 节点</td>
+</tr>
+<tr>
+<td><strong>2. 单节点参数更新</strong></td>
+<td><code>cudaGraphExecKernelNodeSetParams()</code> 等 9 个 API</td>
+<td><strong>$\sim 2\text{–}10\,\mu\text{s}$ / 节点</strong></td>
+<td>跳过全图遍历与拓扑比对，直接原地修补该节点对应的 QMD / Copy 参数槽</td>
+<td><strong>少量节点参数变化</strong>（如仅修改输入指针、迭代步号、1D 拷贝字节数）且持有 <code>cudaGraphNode_t</code> 句柄</td>
+</tr>
+<tr>
+<td><strong>3. 整图更新</strong></td>
+<td><code>cudaGraphExecUpdate(exec, newGraph, ...)</code></td>
+<td><strong>$\sim 20\text{–}300\,\mu\text{s}$</strong>（随 $V+E$ 线性增长）</td>
+<td>完整构建新 <code>cudaGraph_t</code> → $O(V+E)$ 确定性节点配对与拓扑/汇节点一致性校验 → 差分修补变更节点的 QMD</td>
+<td><strong>大量节点同时变更</strong>，或图由第三方库流捕获生成、调用方不掌握内部节点句柄</td>
+</tr>
+<tr>
+<td><strong>4. 销毁重建实例化</strong></td>
+<td><code>cudaGraphExecDestroy()</code> + <code>cudaGraphInstantiate()</code></td>
+<td><strong>$0.5\text{–}10+\,\text{ms}$</strong></td>
+<td>彻底释放旧设备命令缓冲，重新校验并全量编译新可执行图</td>
+<td>拓扑结构变化、节点类型变化、或触发 <code>cudaGraphExecUpdate</code> 不可更新限制时的兜底路径</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="32-cudagraphexecupdate-确定性配对的三条铁律">3.2 <code>cudaGraphExecUpdate()</code> 确定性配对的三条铁律</h3>
+<p>许多工程师在使用 <code>cudaGraphExecUpdate()</code> 时，明明逻辑上拓扑完全一样，却屡屡收到 <code>cudaGraphExecUpdateErrorTopologyChanged</code>。根因在于 CUDA 为了避免图同构（Graph Isomorphism，NP 难问题），采用的是<strong>基于 API 调用顺序的确定性线性配对算法</strong>，必须严格满足：</p>
+<ol>
+<li><strong>流内调用序一致</strong>：同一条被捕获流上所有 API 调用（包括 <code>cudaStreamWaitEvent</code> 等不产生节点的调用）必须按完全相同的先后顺序发生。</li>
+<li><strong>入边与依赖数组序一致</strong>：添加节点/边时传入的 <code>dependencies[]</code> 数组中，依赖节点的排列顺序必须完全一致（即使在数学集合意义上 <code>{A, B}</code> 与 <code>{B, A}</code> 等价，顺序颠倒也会导致配对失败）。</li>
+<li><strong>汇节点（Sink Nodes）形成顺序一致</strong>：没有出边的终端节点，其成为汇节点的 API 顺序（节点添加、删边、<code>cudaStreamUpdateCaptureDependencies</code>、<code>cudaStreamEndCapture</code>）必须完全一致。</li>
+</ol>
+<h3 id="33-图更新的硬性限制清单踩坑高发区">3.3 图更新的硬性限制清单（踩坑高发区）</h3>
+<ul>
+<li><strong>核函数节点</strong>：不能切换 Context；原本未启用动态并行（CDP）的核函数节点，不能更新为启用 CDP 的核函数。</li>
+<li><strong>Memcpy / Memset 节点</strong>：仅支持更新 <strong>1D</strong> 操作；不能更换设备、不能更换内存分配上下文、不能更改内存类型（如 <code>cudaPitchedPtr</code> ↔ <code>cudaArray_t</code>）或传输方向（<code>cudaMemcpyKind</code>）。</li>
+<li><strong>外部信号量节点</strong>：不能更改信号量数量。</li>
+<li><strong>条件节点</strong>：条件句柄创建与赋值顺序必须严格一致；不能更改条件节点体图数量或上下文。</li>
+<li><strong>内存节点</strong>：不能用一张当前已被实例化为其他 <code>cudaGraphExec_t</code> 的 <code>cudaGraph_t</code> 去执行整图更新。</li>
+<li><strong>异步语义保证</strong>：所有更新均在<strong>下一次 <code>cudaGraphLaunch()</code></strong> 时生效，<strong>不会破坏</strong>当前正在 GPU 上运行的前一次图启动；主机端可安全地将“更新 A → 启动 A → 更新 B → 启动 B”连续入队到同一条流中。</li>
+</ul>
+<hr>
+<h2 id="4-零-cpu-往返动态控制流条件节点-vs-设备端图启动">4. 零 CPU 往返动态控制流：条件节点 vs 设备端图启动</h2>
+<p>传统静态 CUDA 图最大的痛点是<strong>无法表达数据依赖的条件分支与变长循环</strong>。在引入条件节点与设备端图启动之前，每次循环迭代（例如共轭梯度法 CG 判断残差 $\|r_k\|_2 < \epsilon$、或大模型投机解码 Speculative Decoding 验证草稿 Token 接受数）都必须走完以下昂贵路径：</p>
+<p>\[\text{GPU 写标志位} \xrightarrow{\text{PCIe D2H}} \text{CPU 同步阻塞} \xrightarrow{\text{OS 唤醒 + 分支判断}} \text{CPU 重新 Launch 下一轮 Graph}\]</p>
+<p>单次 PCIe 往返 + 同步唤醒延迟高达 <strong>$15\text{–}50\,\mu\text{s}$</strong>，彻底抵消了 CUDA Graph 省下的启动时间。CUDA 12.x 通过<strong>条件图节点（Conditional Graph Nodes）</strong>与<strong>设备端图启动（Device Graph Launch）</strong>两套互补机制，将控制流判断完全下沉至 GPU 硬件前端。</p>
+<h3 id="41-条件图节点if-while-switch工作原理">4.1 条件图节点（<code>IF</code> / <code>WHILE</code> / <code>SWITCH</code>）工作原理</h3>
+<p>条件节点通过设备端句柄 <code>cudaGraphConditionalHandle</code> 持有条件状态。上游或体图内部核函数调用设备内联函数 <code>cudaGraphSetConditional(handle, value)</code> 将结果写入 GPU 可见的条件槽；当依赖满足时，<strong>GPU 命令处理器直接读取该槽位并决定是否跳转执行内嵌体图，全程零 CPU 介入</strong>：</p>
+<figure class="book-figure"><img src="../../assets/images/conditional-if-node.png" alt="图 27：条件 IF 节点结构，节点 B 根据条件句柄是否非零决定执行 if 体图（及可选 else 体图）" loading="lazy" /><figcaption>图 27：条件 IF 节点结构，节点 B 根据条件句柄是否非零决定执行 if 体图（及可选 else 体图）</figcaption></figure>
+<figure class="book-figure"><img src="../../assets/images/conditional-while-node.png" alt="图 28：条件 WHILE 节点结构，节点 B 在入口与每次体图结束后由 GPU 硬件前端求值，实现零 CPU 往返循环" loading="lazy" /><figcaption>图 28：条件 WHILE 节点结构，节点 B 在入口与每次体图结束后由 GPU 硬件前端求值，实现零 CPU 往返循环</figcaption></figure>
+<figure class="book-figure"><img src="../../assets/images/conditional-switch-node.png" alt="图 29：条件 SWITCH 节点结构，节点 B 根据条件句柄的 0-based 整数值多路路由至对应分支体图" loading="lazy" /><figcaption>图 29：条件 SWITCH 节点结构，节点 B 根据条件句柄的 0-based 整数值多路路由至对应分支体图</figcaption></figure>
+<h4>工程细节与关键约束：</h4>
+<ol>
+<li><strong>默认值重置（<code>cudaGraphCondAssignDefault</code>）</strong>：对于 <code>WHILE</code> 循环，强烈建议在 <code>cudaGraphConditionalHandleCreate(&amp;handle, graph, 1, cudaGraphCondAssignDefault)</code> 中指定默认值 <code>1</code>。这样每次图重新启动时，硬件会自动复位条件为 <code>1</code>，既省去了一个专用的上游初始化核函数，也杜绝了跨启动残留未定义状态导致的死循环或跳过循环 Bug。</li>
+<li><strong>体图填充方式</strong>：不仅支持显式 <code>cudaGraphAddNode</code>，更支持通过 <code>cudaStreamBeginCaptureToGraph(stream, bodyGraph, ...)</code> 直接用流捕获填充 <code>IF</code>/<code>WHILE</code>/<code>SWITCH</code> 体图，无缝兼容 cuBLAS/FlashAttention 等库调用！</li>
+<li><strong>体图节点限制</strong>：所有节点必须在同一块 GPU 上；仅允许 Kernel、Empty、Memcpy、Memset、Child Graph 以及<strong>嵌套的 Conditional Node</strong>；体图内核函数禁止使用 CDP 或 Device Graph Launch，允许在非 MPS 下使用 Cooperative Launch；Memcpy/Memset 仅限设备内存或锁页设备映射主机内存（禁止 CUDA Array）。</li>
+</ol>
+<h3 id="42-设备端图启动device-side-graph-launch与执行环境模型">4.2 设备端图启动（Device-Side Graph Launch）与执行环境模型</h3>
+<p>当控制流需要<strong>非结构化的动态调度</strong>（例如一个 GPU 任务调度器根据队列动态派发不同的预处理/计算子图，或实现流水线式自循环）时，可以使用<strong>设备端图启动</strong>。其前置条件是：目标图必须使用 <code>cudaGraphInstantiateFlagDeviceLaunch</code> 实例化，且<strong>必须先上传到设备（<code>cudaGraphUpload</code>、带 <code>cudaGraphInstantiateFlagUpload</code> 的实例化、或首次主机启动隐式上传）</strong>。</p>
+<p>设备端核函数通过与主机端完全同名的 <code>cudaGraphLaunch(graphExec, namedStream)</code> 发起启动（<strong>注意</strong>：因为它是按线程生效的，务必用 <code>if (threadIdx.x == 0 &amp;&amp; blockIdx.x == 0)</code> 保护单线程发起！），并只能传入三种<strong>具名流（Named Streams）</strong>：</p>
+<h4>模式一：即发即弃启动（<code>cudaStreamGraphFireAndForget</code>）与层级执行环境</h4>
+<p>父图核函数立即异步派发子设备图并发运行（单次父图执行上限 <strong>120</strong> 次）。核心抽象是<strong>执行环境（Execution Environment）</strong>：父图的执行环境完整包裹父图自身工作及其所有即发即弃子环境；顶层主机流则提供<strong>流环境（Stream Environment）</strong>，只有整棵环境树彻底完工，主机流上的后续下游操作才会放行：</p>
+<figure class="book-figure"><img src="../../assets/images/fire-and-forget-simple.png" alt="图 34：即发即弃启动，发起图核函数立即提交子设备图并行执行" loading="lazy" /><figcaption>图 34：即发即弃启动，发起图核函数立即提交子设备图并行执行</figcaption></figure>
+<figure class="book-figure"><img src="../../assets/images/fire-and-forget-environments.png" alt="图 35：执行环境封装示意图，父图环境包含自身与子图环境，两者全部结束才算父图完成" loading="lazy" /><figcaption>图 35：执行环境封装示意图，父图环境包含自身与子图环境，两者全部结束才算父图完成</figcaption></figure>
+<figure class="book-figure"><img src="../../assets/images/fire-and-forget-nested-environments.png" alt="图 36：多级嵌套的即发即弃执行环境树" loading="lazy" /><figcaption>图 36：多级嵌套的即发即弃执行环境树</figcaption></figure>
+<figure class="book-figure"><img src="../../assets/images/device-graph-stream-environment.png" alt="图 37：主机流环境作为根节点封装整个设备端图执行树，保证主机流外部依赖语义不被破坏" loading="lazy" /><figcaption>图 37：主机流环境作为根节点封装整个设备端图执行树，保证主机流外部依赖语义不被破坏</figcaption></figure>
+<h4>模式二：尾部启动（<code>cudaStreamGraphTailLaunch</code>）与尾部自启动（Tail Self-Launch）</h4>
+<p>设备端无法调用 <code>cudaDeviceSynchronize()</code> 等待子图结束。为了表达严格的<strong>串行依赖</strong>，CUDA 提供尾部启动：目标图等待当前图的<strong>整个执行环境（含自身与全部 Fire-and-Forget 子图）彻底完成</strong>后，取代当前环境成为父环境的新子环境并开始执行（单图上限 <strong>255</strong> 个待执行尾部启动）：</p>
+<figure class="book-figure"><img src="../../assets/images/tail-launch-simple.png" alt="图 38：简单尾部启动，目标设备图严格等待当前图及其全部子环境完成后才接续运行" loading="lazy" /><figcaption>图 38：简单尾部启动，目标设备图严格等待当前图及其全部子环境完成后才接续运行</figcaption></figure>
+<p>尾部启动的排队顺序遵循<strong>“同图 FIFO + 嵌套尾部深度优先插队（Prepend）”</strong>原则——这与函数调用栈中的尾调用展开完全一致：</p>
+<figure class="book-figure"><img src="../../assets/images/tail-launch-ordering-simple.png" alt="图 39：单张图连续入队多个尾部启动时，严格按入队先后顺序（FIFO）逐一串行执行" loading="lazy" /><figcaption>图 39：单张图连续入队多个尾部启动时，严格按入队先后顺序（FIFO）逐一串行执行</figcaption></figure>
+<figure class="book-figure"><img src="../../assets/images/tail-launch-ordering-complex.png" alt="图 40：多图嵌套尾部启动排序：若尾部图 A 运行期间又入队了尾部图 X、Y，则 X、Y 会优先于早先排队的尾部图 B 执行" loading="lazy" /><figcaption>图 40：多图嵌套尾部启动排序：若尾部图 A 运行期间又入队了尾部图 X、Y，则 X、Y 会优先于早先排队的尾部图 B 执行</figcaption></figure>
+<p>结合 <code>cudaGetCurrentGraphExec()</code>，设备图可以将<strong>自身</strong>作为尾部启动入队（同一时刻最多 1 个待执行自启动），从而以零主机干预构造任意步数的设备端循环。</p>
+<h4>模式三：兄弟启动（<code>cudaStreamGraphFireAndForgetAsSibling</code>）</h4>
+<p>兄弟启动将目标图直接挂载到<strong>发起图的父环境</strong>而非发起图自身环境中：</p>
+<figure class="book-figure"><img src="../../assets/images/sibling-launch-simple.png" alt="图 41：兄弟启动示意图，目标设备图与发起图平级挂载在父环境下，因此不会阻塞发起图的尾部启动" loading="lazy" /><figcaption>图 41：兄弟启动示意图，目标设备图与发起图平级挂载在父环境下，因此不会阻塞发起图的尾部启动</figcaption></figure>
+<p><strong>核心工程意义</strong>：假设图 A 既要异步触发一个耗时很长的后处理/日志导出图 S，又要尽快接续执行下一轮计算尾部图 T。若用普通 Fire-and-Forget 启动 S，则 T 必须等 S 跑完才能开始；改用 <strong>Sibling Launch</strong> 启动 S 后，S 脱离了 A 的执行环境，<strong>不会阻塞（gate）A 的尾部启动 T</strong>，而主机流环境仍然会等待 S 和 T 全部结束后才宣告完成！</p>
+<h3 id="43-深度对比conditional-nodes-vs-device-side-graph-launch以投机解码为例">4.3 深度对比：Conditional Nodes vs Device-Side Graph Launch（以投机解码为例）</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>维度</th>
+<th>条件图节点（<code>IF</code> / <code>WHILE</code> / <code>SWITCH</code>）</th>
+<th>设备端图启动（<code>FireAndForget</code> / <code>TailLaunch</code> / <code>Sibling</code>）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>控制流模型</strong></td>
+<td>结构化控制流（块级分支、多路选择、条件循环）</td>
+<td>非结构化动态派发、异步并发派生、尾调用链与自循环</td>
+</tr>
+<tr>
+<td><strong>并发重入限制</strong></td>
+<td>随父图生命周期自然管理</td>
+<td>同一 <code>cudaGraphExec_t</code> <strong>严禁设备端并发启动两次</strong>（返回 <code>cudaErrorInvalidValue</code>），<strong>严禁主机与设备同时启动</strong>（UB）</td>
+</tr>
+<tr>
+<td><strong>更新流程</strong></td>
+<td>支持主机端整图/单节点更新</td>
+<td>仅限主机端更新，且<strong>更新后必须重新 <code>cudaGraphUpload()</code></strong>；更新期间设备端启动为 UB</td>
+</tr>
+<tr>
+<td><strong>设备端延迟</strong></td>
+<td><strong>最低</strong>（纯硬件前端直接求值跳转，无额外线程发起与队列管理开销）</td>
+<td>极低（需核函数单线程调用 <code>cudaGraphLaunch</code> 写入设备端队列）</td>
+</tr>
+<tr>
+<td><strong>投机解码 / 迭代求解器最佳实践</strong></td>
+<td><strong>首选 <code>WHILE</code> + <code>IF</code></strong>：将“Draft 模型连续生成 $K$ 个草稿 Token”封装为 <code>WHILE</code> 节点，或将“Draft → Target Verify → 接受/提前终止判定”全部合入单张图；遇到 EOS 或达到最大步数直接由 Verify 核函数调用 <code>cudaGraphSetConditional(handle, 0)</code> 跳出循环，全程零 CPU 同步</td>
+<td>当每轮迭代结束后还需要异步派生与下一轮<strong>并行重叠</strong>的后台任务（如 Sibling Launch 异步 KV-Cache 压缩/回写或动态调度完全异构的专家子图）时，使用 <code>TailLaunch</code> + <code>Sibling</code> 组合</td>
+</tr>
+</tbody>
+</table></div>
+<hr>
+<h2 id="5-图内存节点虚拟别名复用与用户对象生命周期">5. 图内存节点、虚拟别名复用与用户对象生命周期</h2>
+<h3 id="51-gpu-序生命周期与图内跨图两级内存复用">5.1 GPU 序生命周期与图内/跨图两级内存复用</h3>
+<p>图内存节点（<code>cudaGraphNodeTypeMemAlloc</code> / <code>cudaGraphNodeTypeMemFree</code>，或通过流捕获 <code>cudaMallocAsync</code> / <code>cudaFreeAsync</code> 生成）彻底解耦了<strong>虚拟地址固定性</strong>与<strong>物理显存按需映射</strong>：</p>
+<ul>
+<li><strong>虚拟地址在节点创建时即永久固定</strong>：图中所有核函数直接硬编码该 <code>dptr</code>，即便反复启动、底层物理页切换，也<strong>无需任何图更新</strong>。</li>
+<li><strong>合法访问区间由依赖边严格界定（GPU 序）</strong>：如下图所示，只有严格位于 <code>allocNode</code> 下游且位于 <code>freeNode</code> 上游的节点（<strong>a</strong>、<strong>b</strong>、<strong>c</strong>）才能安全访问该分配；未依赖 <code>allocNode</code> 的 <strong>e</strong> 与未在 <code>freeNode</code> 之前的 <strong>d</strong> 均属于非法越界访问（即使图内核函数内部自己写了全局内存自旋锁也不合法，因为虚拟别名下的物理页重映射依赖显式图边/事件序！）：</li>
+</ul>
+<figure class="book-figure"><img src="../../assets/images/kernel-nodes.png" alt="图 30：图内存节点合法访问区间示意图，只有处于 alloc 与 free 依赖路径之间的节点 a、b、c 可安全访问该显存" loading="lazy" /><figcaption>图 30：图内存节点合法访问区间示意图，只有处于 alloc 与 free 依赖路径之间的节点 a、b、c 可安全访问该显存</figcaption></figure>
+<p>CUDA 对图内存节点实施两级自动复用优化：</p>
+<ol>
+<li><strong>图内虚拟地址复用</strong>：同一张图内，若分配节点 2 依赖释放节点 1（生命周期不相交），驱动直接把节点 1 释放的同一段虚拟地址复用给节点 2（图 31）；反之，若新分配节点与未释放区间并发（不依赖释放节点 2），则必须分配全新虚拟地址（图 32）：</li>
+</ol>
+<figure class="book-figure"><img src="../../assets/images/new-alloc-node.png" alt="图 31：图内地址复用——分配节点 2 依赖释放节点 1，因此可直接复用原虚拟与物理地址" loading="lazy" /><figcaption>图 31：图内地址复用——分配节点 2 依赖释放节点 1，因此可直接复用原虚拟与物理地址</figcaption></figure>
+<figure class="book-figure"><img src="../../assets/images/adding-new-alloc-nodes.png" alt="图 32：并发分配隔离——新分配节点不依赖释放节点 2 且地址 1 已被占用，必须分配独立新地址" loading="lazy" /><figcaption>图 32：并发分配隔离——新分配节点不依赖释放节点 2 且地址 1 已被占用，必须分配独立新地址</figcaption></figure>
+<ol start="2">
+<li><strong>跨图物理显存共享（Virtual Aliasing）</strong>：多张图顺序启动到<strong>同一条流</strong>且各自释放内部内存时，它们在时间上绝不重叠。CUDA 保留各图自己固定的虚拟地址，但在底层 GPU 页表中将它们<strong>虚拟别名映射到同一块物理显存页</strong>（图 33）：</li>
+</ol>
+<figure class="book-figure"><img src="../../assets/images/sequentially-launched-graphs.png" alt="图 33：同一流中顺序启动的多张图，各自保持固定虚拟地址并通过页表虚拟别名共享同一物理显存" loading="lazy" /><figcaption>图 33：同一流中顺序启动的多张图，各自保持固定虚拟地址并通过页表虚拟别名共享同一物理显存</figcaption></figure>
+<h3 id="52-内存节点性能陷阱与工程最佳实践">5.2 内存节点性能陷阱与工程最佳实践</h3>
+<ul>
+<li><strong>严禁频繁跨流切换启动同一张含内存节点的图</strong>：图在首次启动（或 <code>cudaGraphUpload(graphExec, stream)</code>）时完成物理页映射并与目标流绑定。如果下次将其启动到<strong>另一条不同流</strong>，由于两流可能并发，驱动被迫通过昂贵的 OS 页表调用执行<strong>物理内存重映射（Remapping）</strong>，甚至插入隐式同步，彻底毁掉低延迟优势。</li>
+<li><strong>单生产者—多消费者模式善用 <code>cudaGraphInstantiateFlagAutoFreeOnLaunch</code></strong>：当生产者图分配的张量被动态数量的消费者图读取、无法固定由某个消费者释放时，启用该标志可让生产者每次重新启动时自动异步释放上一轮遗留的未释放分配（但程序退出销毁图前仍必须显式 <code>cudaFreeAsync</code>，因为销毁图不会自动释放存活分配！）。</li>
+<li><strong>显存水位监控与归还操作系统</strong>：销毁含内存节点的图不会立即把物理显存归还 OS，而是留在驱动专属的图内存池中（独立于 <code>cudaMemPoolTrimTo</code> 管理的流内存池）。多进程共享 GPU 或 OOM 边缘时，需使用 <code>cudaDeviceGetGraphMemAttribute()</code> 监控 <code>cudaGraphMemAttrReservedMemCurrent</code> 与 <code>cudaGraphMemAttrUsedMemCurrent</code>，并按需调用 <code>cudaDeviceGraphMemTrim()</code> 显式裁剪归还物理页。</li>
+<li><strong>CUDA 12.9 子图内存节点所有权转移</strong>：设置 <code>childNodeParams.graph.ownership = cudaGraphChildGraphOwnershipMove</code> 后，允许独立构造包含 <code>MemAlloc</code>/<code>MemFree</code> 的子图并将其所有权移交父图，实现更干净的模块封装。</li>
+<li><strong>对等访问（Peer Access）快照语义</strong>：流捕获 <code>cudaMallocFromPoolAsync</code> 时，分配节点会冻结<strong>捕获当下</strong>内存池的 Peer Access 配置，后续修改内存池权限不会追溯影响已捕获的图。</li>
+</ul>
+<h3 id="53-cuda-用户对象cudauserobjectt解决异步库资源管理难题">5.3 CUDA 用户对象（<code>cudaUserObject_t</code>）解决异步库资源管理难题</h3>
+<p>第三方 C++ 库在普通流模式下常依赖“每次调用动态 <code>new Resource</code> + <code>cudaLaunchHostFunc</code> 异步 <code>delete</code>”或“基于事件的临时资源池”。这些模式在 CUDA Graph 下全部失效：要么引入非固定指针，要么在重复重放图时触发二次 <code>delete</code>（Double-Free）！</p>
+<p><strong>CUDA User Objects</strong> 提供了类似内核级 <code>std::shared_ptr</code> 的解决方案：</p>
+<ul>
+<li>将 C++ 对象指针与析构回调绑定为引用计数对象 <code>cudaUserObject_t</code>。</li>
+<li>通过 <code>cudaGraphRetainUserObject(graph, cuObject, 1, cudaGraphUserObjectMove)</code> 将所有权移交给图；克隆图、实例化 <code>cudaGraphExec_t</code>、整图更新都会自动增减引用计数。</li>
+<li>即使在异步执行尚未完成时调用 <code>cudaGraphExecDestroy(graphExec)</code>，CUDA 也会自动延迟释放引用，直至在途 GPU 执行彻底完毕才在后台异步触发析构回调。</li>
+<li><strong>致命禁区</strong>：与 <code>cudaLaunchHostFunc</code> 一样，<strong>严禁在 User Object 的析构回调中调用任何 CUDA API</strong>，否则极易阻塞 CUDA 内部共享回调线程引发全局死锁。</li>
+</ul>
+<hr>
+<h2 id="6-深度推导与自测思考题">6. 深度推导与自测思考题</h2>
+<details class="problem-details"><summary>思考题 1：定量计算 LLM Decode 的 CPU Launch-Bound 气泡与分桶 CUDA Graph 收益</summary><div class="details-body"><p><strong>问题</strong>：某 70B 模型在 8×H100 上采用 TP=8 运行 Decode，单步 Decode 包含 $N = 900$ 个核函数（含 160 次 AllReduce）。在 Batch Size $B = 4$ 时，平均每个核函数的 GPU 实际执行时间为 $T_{\text{gpu}} = 6\,\mu\text{s}$，PyTorch Eager 模式单次主机端启动开销为 $T_{\text{cpu}} = 18\,\mu\text{s}$。</p>
+<ol>
+<li>在普通 CUDA Stream（Eager）模式下，单步 Decode 的端到端时间（ITL/TPOT）与 GPU 有效利用率分别是多少？</li>
+<li>改用分桶 CUDA Graph（启动开销 $T_{\text{graph\_launch}} = 5\,\mu\text{s}$，图内节点硬件切换间隔 $T_{\text{node\_gap}} = 0.8\,\mu\text{s}$）后，单步延迟变为多少？加速比是多少？</li>
+<li>若当前实际 Batch Size $B_{\text{actual}} = 9$，而预捕获的分桶集合为 $\{1, 2, 4, 8, 16, 32\}$，对齐到桶 $B_{\text{bucket}} = 16$ 会带来显著的计算延迟膨胀吗？请从 Roofline 模型解释原因。</li>
+</ol>
+<p><strong>参考解析</strong>：</p>
+<ol>
+<li><strong>Eager Stream 模式</strong>：
+由于 $T_{\text{cpu}} = 18\,\mu\text{s} > T_{\text{gpu}} = 6\,\mu\text{s}$，系统完全处于 CPU Launch-Bound 状态。主机端总派发耗时为：
+\[T_{\text{eager}} \approx N \cdot T_{\text{cpu}} + T_{\text{gpu}} = 900 \times 18\,\mu\text{s} + 6\,\mu\text{s} = 16.206\,\text{ms}\]
+其中 GPU 实际干活的时间仅为 $900 \times 6\,\mu\text{s} = 5.4\,\text{ms}$，因此 GPU 有效利用率仅为：
+\[\eta_{\text{GPU}} = \frac{5.4}{16.206} \approx 33.3\%\]
+高达 <strong>66.7%</strong> 的时间花在了等待 CPU 派发的气泡上！</li>
+<li><strong>CUDA Graph 模式</strong>：
+整张图只需单次启动与 899 次片上硬件节点切换：
+\[T_{\text{graph}} = T_{\text{graph\_launch}} + N \cdot T_{\text{gpu}} + (N - 1) \cdot T_{\text{node\_gap}} = 5 + 5400 + 899 \times 0.8 \approx 6.124\,\text{ms}\]
+端到端加速比达到：
+\[\text{Speedup} = \frac{16.206}{6.124} \approx \mathbf{2.65\times}\]
+GPU 有效利用率跃升至 $5.4 / 6.124 \approx 88.2\%$。</li>
+<li><strong>Padding 到 $B=16$ 的 Roofline 影响分析</strong>：
+在 H100 上，FP16 Tensor Core 峰值算力约 $989\,\text{TFLOPS}$，HBM3 带宽约 $3.35\,\text{TB/s}$，算力/带宽脊点（Ridge Point）为：
+\[I_{\text{ridge}} = \frac{989 \times 10^{12}}{3.35 \times 10^{12}} \approx 295\,\text{FLOP/Byte}\]
+对于 Decode 阶段的线性层 GEMM（权重 FP16，每参数 2 字节），Batch Size 为 $B$ 时的算术强度约为 $I(B) \approx B\,\text{FLOP/Byte}$。无论 $B=9$ 还是 $B=16$，均远低于 $I_{\text{ridge}} \approx 295$，<strong>执行时间完全由读取静态权重矩阵的 HBM 带宽决定，几乎不随 $B$ 线性增长</strong>（多出的 7 个 Padding 槽位几乎免费搭乘同一批权重访存完成矩阵乘，仅 KV-Cache 访问略有增加且可通过元数据 Mask 跳过无效 Token 的 Attention 计算）。因此，分桶 Padding 的代价极微，远小于省下的 $10\,\text{ms}$ CPU 气泡！</li>
+</ol>
+</div></details>
+<details class="problem-details"><summary>思考题 2：诊断 cudaGraphExecUpdate() 失败与选择最优参数更新方案</summary><div class="details-body"><p><strong>问题</strong>：某高性能计算流水线使用流捕获构建了一张包含 400 个核函数节点的图。每次迭代仅需更新第 1 个核函数的输入缓冲区指针 <code>float *d_in</code> 和第 400 个核函数的输出指针 <code>float *d_out</code>，且图内部包含两个独立分支流（<code>streamA</code> 跑分支 1，<code>streamB</code> 跑分支 2，均作为汇节点未重新汇合到同一个额外节点，而是通过 <code>cudaStreamWaitEvent</code> 在 <code>originStream</code> 汇合结束）。工程师采用如下逻辑：</p>
+<ul>
+<li>偶数轮先在 <code>streamA</code> 发射分支 1，再在 <code>streamB</code> 发射分支 2；</li>
+<li>奇数轮先在 <code>streamB</code> 发射分支 2，再在 <code>streamA</code> 发射分支 1。
+结果每次奇数轮调用 <code>cudaGraphExecUpdate()</code> 都返回 <code>cudaGraphExecUpdateErrorTopologyChanged</code>，触发长达 $3\,\text{ms}$ 的重新实例化。请问：</li>
+</ul>
+<ol>
+<li>为什么从 DAG 数学结构上看完全等价的两张图会导致 <code>cudaGraphExecUpdate()</code> 失败？</li>
+<li>针对该场景（400 个节点仅变动 2 个节点指针），给出性能最优的改造方案，并对比改造前后的主机端更新开销。</li>
+</ol>
+<p><strong>参考解析</strong>：</p>
+<ol>
+<li><strong>失败根因</strong>：<code>cudaGraphExecUpdate()</code> 不执行图同构搜索，而是依赖 <strong>API 调用顺序实现确定性节点配对</strong>。奇数轮调换了分支 1 与分支 2 的发射顺序，同时改变了 <code>originStream</code> 等待两个分支事件（<code>cudaStreamWaitEvent</code>）的顺序以及汇节点的形成顺序，违反了 4.2.3.1 节的确定性配对规则，因此驱动判定拓扑不匹配。</li>
+<li><strong>最优改造方案</strong>：
+<ul>
+<li><strong>第一步（彻底跳过整图重建与拓扑校验）</strong>：在首次流捕获完成后，无需每轮重新捕获构建新 <code>cudaGraph_t</code>！直接通过 <code>cudaStreamGetCaptureInfo()</code>（或在捕获结束后通过 <code>cudaGraphGetNodes()</code> / 拓扑遍历）保存第 1 个和第 400 个节点的句柄 <code>nodeFirst</code> 和 <code>nodeLast</code>。</li>
+<li><strong>第二步（使用单节点原地参数更新）</strong>：每轮迭代直接调用两次 <code>cudaGraphExecKernelNodeSetParams(graphExec, nodeFirst, &amp;paramsFirst)</code> 和 <code>cudaGraphExecKernelNodeSetParams(graphExec, nodeLast, &amp;paramsLast)</code>，随后直接 <code>cudaGraphLaunch(graphExec, stream)</code>。</li>
+<li><strong>收益对比</strong>：原来每轮都需要“400 个节点的流捕获 + $O(400)$ 整图比对（失败时还退化为 $3\,\text{ms}$ 重实例化）”；改造后每轮仅需两次单节点 QMD 修补（总计约 <strong>$4\text{–}10\,\mu\text{s}$</strong>），降低 2 个数量级以上的主机更新延迟，且完全规避了拓扑配对敏感性问题。</li>
+</ul>
+</li>
+</ol>
+</div></details>
+<details class="problem-details"><summary>思考题 3：追踪复杂尾部启动顺序与零 CPU 往返投机解码图架构设计</summary><div class="details-body"><p><strong>问题</strong>：</p>
+<ol>
+<li>假设主机端启动了设备图 <code>G0</code>。<code>G0</code> 在运行期间依次执行了：
+<ul>
+<li><code>cudaGraphLaunch(G_sib, cudaStreamGraphFireAndForgetAsSibling)</code></li>
+<li><code>cudaGraphLaunch(G_child, cudaStreamGraphFireAndForget)</code></li>
+<li><code>cudaGraphLaunch(G_tail1, cudaStreamGraphTailLaunch)</code></li>
+<li><code>cudaGraphLaunch(G_tail2, cudaStreamGraphTailLaunch)</code>
+并且当 <code>G_tail1</code> 运行时，它又执行了 <code>cudaGraphLaunch(G_tail1_sub, cudaStreamGraphTailLaunch)</code>。请精确写出各图之间的<strong>先后执行与并发关系</strong>，以及主机流何时认为本次提交彻底完成。</li>
+</ul>
+</li>
+<li>如果要实现一个零 CPU 往返的 <strong>Speculative Decoding（投机解码）循环</strong>：每轮先让 Draft 模型连续自回归生成 $K=4$ 个草稿 Token，再由 Target 模型单次前向验证并更新接受长度与 KV-Cache，直到生成满 $M=32$ 个 Token 或遇到 <code>&lt;EOS&gt;</code> 才返回 CPU。请说明如何用 <strong>嵌套 Conditional Nodes</strong> 设计该图，并指出在条件句柄初始化上必须注意的一个关键细节。</li>
+</ol>
+<p><strong>参考解析</strong>：</p>
+<ol>
+<li><strong>设备端执行环境与尾部启动时序追踪</strong>：
+<ul>
+<li><code>G_sib</code>（兄弟启动）直接挂载在<strong>主机流环境</strong>下，与 <code>G0</code> 并发运行，且<strong>不会阻塞</strong> <code>G_tail1</code>。</li>
+<li><code>G_child</code>（即发即弃）挂载在 <strong><code>G0</code> 的执行环境</strong>下，与 <code>G0</code> 剩余节点并发运行，但 <strong><code>G_tail1</code> 必须等待 <code>G0</code> 和 <code>G_child</code> 两者全部完成</strong>后才能启动。</li>
+<li><code>G_tail1</code> 启动并执行期间入队了 <code>G_tail1_sub</code>。根据尾部启动的深度优先插队规则，当 <code>G_tail1</code> 完成后，<strong><code>G_tail1_sub</code> 会优先于 <code>G_tail2</code> 执行</strong>！</li>
+<li>只有当 <code>G_tail1_sub</code> 彻底完成后，<code>G_tail2</code> 才开始执行。</li>
+<li>串行主链为：<code>[G0 || G_child] ──▶ G_tail1 ──▶ G_tail1_sub ──▶ G_tail2</code>，而 <code>G_sib</code> 与整条主链并发执行。</li>
+<li><strong>主机流完成条件</strong>：只有当顶层主机流环境内的所有子环境（即 <code>G_sib</code> <strong>以及</strong> 整条尾部链末尾的 <code>G_tail2</code>）全部执行完毕时，主机流上的后续操作或 <code>cudaStreamSynchronize()</code> 才会被放行。</li>
+</ul>
+</li>
+<li><strong>嵌套 Conditional Nodes 实现零 CPU 往返投机解码</strong>：
+<ul>
+<li><strong>外层 <code>WHILE</code> 节点（<code>handle_outer</code>）</strong>：创建时使用 <code>cudaGraphCondAssignDefault</code> 默认值设为 <code>1</code>，代表“尚未达到目标长度 $M$ 且未遇到 <code>&lt;EOS&gt;</code>”。</li>
+<li><strong>外层体图内部包含三个串联阶段</strong>：
+<ol>
+<li><strong>内层 <code>WHILE</code> 节点（<code>handle_draft</code>）</strong>：封装单步 Draft 模型前向 + 采样核函数；体图末尾核函数递减设备端计数器 <code>draft_steps_left</code>，归零时调用 <code>cudaGraphSetConditional(handle_draft, 0)</code> 退出内层循环。</li>
+<li><strong>Target Verify 核函数子图</strong>：对 $K+1$ 个位置并行执行 Target 模型前向与 Rejection Sampling 校验，原地更新共享 KV-Cache 与已生成 Token 缓冲区。</li>
+<li><strong>终止判定核函数</strong>：检查 <code>generated_tokens &gt;= M || hit_eos</code>。若满足则调用 <code>cudaGraphSetConditional(handle_outer, 0)</code> 终止外层循环；若未满足，则<strong>重置 <code>draft_steps_left = K</code> 并显式调用 <code>cudaGraphSetConditional(handle_draft, 1)</code></strong>！</li>
+</ol>
+</li>
+<li><strong>关键易错细节</strong>：<code>cudaGraphCondAssignDefault</code> 只在<strong>顶层图每次由主机启动时</strong>重置一次，<strong>不会</strong>在外层 <code>WHILE</code> 的每一轮迭代中自动重置内层 <code>handle_draft</code>！因此必须在每次进入内层 <code>WHILE</code> 之前（例如在 Target Verify 结束后的判定核函数中）由设备代码显式将 <code>handle_draft</code> 重新设为 <code>1</code>，否则从外层第 2 轮起内层 Draft 循环将直接被跳过！</li>
+</ul>
+</li>
+</ol>
+</div></details>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../04-01-unified-memory/"><span class="pager-dir">← 上一节 (4.1)</span><span class="pager-title">4.1 统一内存深度解析</span></a>
+        <a class="pager-card next" href="../04-03-stream-ordered-memory-allocation/"><span class="pager-dir">下一节 (4.3) →</span><span class="pager-title">4.3 流有序内存分配器</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#1-系统栈定位为什么-cuda-streams-会陷入-cpu-launch-bound">1. 系统栈定位：为什么 CUDA Streams 会陷入 CPU Launch-Bound？</a></li><li class="toc-h3"><a href="#11-架构全链路从-stream-capture-到-gpu-command-processor">1.1 架构全链路：从 Stream Capture 到 GPU Command Processor</a></li><li class="toc-h3"><a href="#12-llm-decode-生产实战vllm-sglang-的分桶-cuda-graph-捕获机制">1.2 LLM Decode 生产实战：vLLM / SGLang 的分桶 CUDA Graph 捕获机制</a></li><li class="toc-h2"><a href="#2-图结构显式-api流捕获与边数据pdl">2. 图结构、显式 API、流捕获与边数据（PDL）</a></li><li class="toc-h3"><a href="#21-12-种节点类型与嵌套子图child-graph">2.1 12 种节点类型与嵌套子图（Child Graph）</a></li><li class="toc-h3"><a href="#22-边数据edge-data与编程式依赖启动pdl">2.2 边数据（Edge Data）与编程式依赖启动（PDL）</a></li><li class="toc-h3"><a href="#23-显式图-api-vs-流捕获stream-capture的工程选型">2.3 显式图 API vs 流捕获（Stream Capture）的工程选型</a></li><li class="toc-h2"><a href="#3-图更新深度剖析整图更新-vs-单节点更新-vs-节点启停">3. 图更新深度剖析：整图更新 vs 单节点更新 vs 节点启停</a></li><li class="toc-h3"><a href="#31-四种修改策略的底层开销与适用场景对比">3.1 四种修改策略的底层开销与适用场景对比</a></li><li class="toc-h3"><a href="#32-cudagraphexecupdate-确定性配对的三条铁律">3.2 cudaGraphExecUpdate() 确定性配对的三条铁律</a></li><li class="toc-h3"><a href="#33-图更新的硬性限制清单踩坑高发区">3.3 图更新的硬性限制清单（踩坑高发区）</a></li><li class="toc-h2"><a href="#4-零-cpu-往返动态控制流条件节点-vs-设备端图启动">4. 零 CPU 往返动态控制流：条件节点 vs 设备端图启动</a></li><li class="toc-h3"><a href="#41-条件图节点if-while-switch工作原理">4.1 条件图节点（IF / WHILE / SWITCH）工作原理</a></li><li class="toc-h3"><a href="#42-设备端图启动device-side-graph-launch与执行环境模型">4.2 设备端图启动（Device-Side Graph Launch）与执行环境模型</a></li><li class="toc-h3"><a href="#43-深度对比conditional-nodes-vs-device-side-graph-launch以投机解码为例">4.3 深度对比：Conditional Nodes vs Device-Side Graph Launch（以投机解码为例）</a></li><li class="toc-h2"><a href="#5-图内存节点虚拟别名复用与用户对象生命周期">5. 图内存节点、虚拟别名复用与用户对象生命周期</a></li><li class="toc-h3"><a href="#51-gpu-序生命周期与图内跨图两级内存复用">5.1 GPU 序生命周期与图内/跨图两级内存复用</a></li><li class="toc-h3"><a href="#52-内存节点性能陷阱与工程最佳实践">5.2 内存节点性能陷阱与工程最佳实践</a></li><li class="toc-h3"><a href="#53-cuda-用户对象cudauserobjectt解决异步库资源管理难题">5.3 CUDA 用户对象（cudaUserObject_t）解决异步库资源管理难题</a></li><li class="toc-h2"><a href="#6-深度推导与自测思考题">6. 深度推导与自测思考题</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../../assets/app.js"></script>
+  <script src="../../assets/widgets.js"></script>
+</body>
+</html>

@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2.7 NVCC：NVIDIA CUDA 编译器（NVCC） · 交互精学版 · CUDA Programming Guide</title>
+  <meta name="description" content="主机/设备分离编译、PTX 虚拟 ISA、SASS/Fatbin、JIT 兼容性与架构标志" />
+  <link rel="stylesheet" href="../../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>交互精学版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="./" class="active">交互精学版</a>
+        <a href="../../02-07-nvcc/" class="">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link active" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">2.7 · 交互精学版</div>
+        <h1 class="chapter-title">2.7 NVCC：NVIDIA CUDA 编译器（NVCC）</h1>
+        <p class="chapter-subtitle">主机/设备分离编译、PTX 虚拟 ISA、SASS/Fatbin、JIT 兼容性与架构标志</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../../02-07-nvcc/">切换至完整译文版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p><code>nvcc</code> 绝非普通的 C++ 编译器前端包装器，而是整个 CUDA 异构编译栈的<strong>总控编排驱动（Orchestration Driver）</strong>。它一端衔接主机侧 C++ 工具链（<code>g++</code>/<code>clang++</code>/<code>cl</code>），另一端驱动 GPU 前端分离（<code>cudafe++</code>）、虚拟指令集生成（<code>cicc</code> → PTX）、微架构级寄存器分配与指令调度（<code>ptxas</code> → SASS/Cubin）、跨文件设备链接与 LTO（<code>nvlink</code>）以及多架构二进制打包（<code>fatbinary</code>）。理解 <code>nvcc</code> 的内部管线与标志语义，是解决<strong>多代 GPU 兼容性、Hopper/Blackwell 张量核指令解锁、寄存器溢出导致的 Occupancy 断崖、以及大型工程分离编译性能回退</strong>四大核心瓶颈的先决条件。</p>
+<div class="callout"><p><strong>本章学习地图与核心工程问题</strong></p>
+<ol>
+<li><strong>异构编译轨迹</strong>：一个 <code>.cu</code> 文件如何被拆分为主机流与设备流，历经 <code>cudafe++</code> → <code>cicc</code> → <code>ptxas</code> → <code>fatbinary</code> → <code>nvlink</code> 最终落地为可执行文件？</li>
+<li><strong>ISA 兼容性与峰值性能的博弈</strong>：虚拟架构（<code>compute_XX</code>）与真实架构（<code>sm_XX</code>）的职责边界是什么？为什么 Hopper 的 <code>wgmma</code> 与 Blackwell 的 <code>tcgen05</code> 分别要求 <strong><code>sm_90a</code></strong> 与 <strong><code>sm_100a</code>/<code>sm_100f</code></strong> 后缀，背后的硬件代价是什么？</li>
+<li><strong>模块化与内联性能的博弈</strong>：为什么默认关闭分离编译（<code>-rdc=true</code> / <code>-dc</code>）？跨翻译单元调用如何在 GPU 上引发 ABI 栈帧溢出？设备端 LTO（<code>-dlto</code>）如何零损耗恢复性能？</li>
+<li><strong>寄存器与溢出定量诊断</strong>：如何利用 <code>-Xptxas -v</code> / <code>-res-usage</code> 读懂编译器资源报告，并用 SM 子分区寄存器粒度公式精准推算 Occupancy 断崖？</li>
+</ol>
+</div>
+<h2 id="一nvcc-编译管线全景从-cu-到-elfpe">一、NVCC 编译管线全景：从 <code>.cu</code> 到 ELF/PE</h2>
+<p>官方指南给出了单架构与多架构两种高层视图，先对照官方架构图建立整体认知，再下沉到每一个底层可执行程序与中间产物。</p>
+<figure class="book-figure"><img src="../../assets/images/nvcc-flow.png" alt="图 2.7.1：NVCC 基本编译工作流：将 example.cu 中的主机代码（main 与 kernel_launcher）交由主机编译器编译为 CPU 二进制码，将设备代码（kernel）交由 GPU 编译器编译为 PTX 并经 ptxas 汇编为 CUBIN，最终统一嵌入 Fatbinary 容器" loading="lazy" /><figcaption>图 2.7.1：NVCC 基本编译工作流：将 example.cu 中的主机代码（main 与 kernel_launcher）交由主机编译器编译为 CPU 二进制码，将设备代码（kernel）交由 GPU 编译器编译为 PTX 并经 ptxas 汇编为 CUBIN，最终统一嵌入 Fatbinary 容器</figcaption></figure>
+<figure class="book-figure"><img src="../../assets/images/nvcc-flow-multi-archs.png" alt="图 2.7.2：NVCC 多架构编译工作流：同一份设备源码分别编译出 compute_80 与 compute_90 两套 PTX，再分别由 ptxas 汇编为 sm_80、sm_86 与 sm_90 的 CUBIN，全部产物打包进单一 Fatbinary 实现跨代部署" loading="lazy" /><figcaption>图 2.7.2：NVCC 多架构编译工作流：同一份设备源码分别编译出 compute_80 与 compute_90 两套 PTX，再分别由 ptxas 汇编为 sm_80、sm_86 与 sm_90 的 CUBIN，全部产物打包进单一 Fatbinary 实现跨代部署</figcaption></figure>
+<h3 id="11-底层工具链细粒度-ascii-管线图">1.1 底层工具链细粒度 ASCII 管线图</h3>
+<p>执行 <code>nvcc -v</code> 或 <code>nvcc -keep --keep-dir=./nvcc_tmp</code> 时，可以看到 <code>nvcc</code> 实际编排了以下多阶段异构流水线（涵盖全程序编译与 <code>-dc</code>/<code>-dlto</code> 分离编译两条路径）：</p>
+<pre><code class="hljs language-text">                           [ example.cu (.cu / .cuh) ]
+                                        |
+                         1. Host Preprocessor (gcc -E / cl /E)
+                                        |
+                                        v
+                          2. cudafe++ (CUDA C++ Front-End)
+                       [ 分离主机 AST 与设备 AST，生成桩函数 Stub ]
+                         /                             \
+        (Host 分支: .cudafe1.cpp)              (Device 分支: .cudafe1.gpu)
+                  |                                      |
+                  |                        3. cicc (NVVM/LLVM 优化器 + 后端)
+                  |                           [ 按每个 -gencode 的 compute_XX 分别运行 ]
+                  |                             /                   \
+                  |               (常规编译: 无 -dlto)          (启用 -dc -dlto)
+                  |                       |                           |
+                  |                 [ .ptx (虚拟 ISA) ]         [ .nvvm (LTO IR) ]
+                  |                       |                           |
+                  |           4. ptxas (PTX 优化汇编器)               |
+                  |           [ 寄存器分配/指令调度/溢出分析 ]        |
+                  |                       |                           |
+                  |                 [ .cubin (SASS) ]                 |
+                  |                        \                         /
+                  |                         v                       v
+                  |                   5. fatbinary (多目标打包 + 压缩)
+                  |                   [ 生成 .fatbin 及 .fatbin.c 字节数组 ]
+                  |                                    |
+                  +------------------&lt;-----------------+ (通过 #include 嵌入主机 Stub)
+                  |
+       6. Host C++ Compiler (g++ / clang++ / cl)
+       [ 编译主机代码 + __cudaRegisterFatBinary 注册表 ]
+                  |
+                  v
+           [ example.o ]  (若多文件分离编译，则有 a.o, b.o, ...)
+                  |
+        +---------+-------------------------------+
+        | (全程序编译: 默认)                      | (分离编译: -dc / -rdc=true)
+        |                                         v
+        |                             7. nvlink (设备端链接器)
+        |                             [ 解析跨 TU 设备符号；若带 -dlto 则运行 ]
+        |                             [ 全局 NVVM 跨文件优化 + 单次 ptxas 汇编 ]
+        |                                         |
+        |                                  [ dlink.o (含合并后 Fatbin) ]
+        +--------------------+--------------------+
+                             |
+                             v
+              8. Host Linker (ld / link.exe)
+              [ 链接 libcudart_static 或 libcudart，输出最终 ELF / PE / .so ]
+</code></pre>
+<h3 id="12-工程级产物透视命令">1.2 工程级产物透视命令</h3>
+<p>在调试编译期问题或验证实际生成的机器码时，直接检视中间文件与二进制段比盲猜更高效：</p>
+<pre><code class="hljs language-bash"><span class="hljs-comment"># 1. 打印每一步内部工具调用命令（cudafe++ / cicc / ptxas / fatbinary / nvlink）</span>
+nvcc -v -<span class="hljs-built_in">arch</span>=sm_90a example.cu -o example
+
+<span class="hljs-comment"># 2. 保留全部中间产物（.ptx / .cubin / .fatbin.c / .cudafe1.gpu）到独立目录</span>
+<span class="hljs-built_in">mkdir</span> -p ./nvcc_tmp &amp;&amp; nvcc -keep --keep-dir=./nvcc_tmp -<span class="hljs-built_in">arch</span>=sm_90a example.cu -o example
+
+<span class="hljs-comment"># 3. 检查最终二进制的 Fatbinary 中到底嵌入了哪些 PTX 与 CUBIN（排查部署报错利器）</span>
+cuobjdump --list-elf example
+cuobjdump --list-ptx example
+
+<span class="hljs-comment"># 4. 反汇编查看最终 SASS 机器码（验证 wgmma / tcgen05 / LDG.E.128 / STL 溢出指令）</span>
+cuobjdump --dump-sass -<span class="hljs-built_in">arch</span>=sm_90a example &gt; kernel.sass
+</code></pre>
+<h2 id="二虚拟架构-vs-真实架构与-gencode-完整兼容矩阵">二、虚拟架构 vs 真实架构与 <code>-gencode</code> 完整兼容矩阵</h2>
+<p>理解 <code>nvcc</code> 架构选项的第一原则，是彻底分清<strong>两阶段编译契约（Two-Stage Compilation Contract）</strong>：</p>
+<ol>
+<li><strong>虚拟架构（Virtual Architecture，<code>compute_XY</code>）</strong>作用于 <code>cicc</code>（前端 → PTX）：它决定了编译器在源码级可以启用哪些 CUDA/PTX 特性（例如是否允许发射 <code>cp.async</code>、<code>wgmma</code>、<code>tcgen05</code>），并决定了设备端预定义宏 <code>__CUDA_ARCH__</code> 的数值。产物是与具体芯片寄存器编码解耦的 <strong>PTX 虚拟汇编</strong>。</li>
+<li><strong>真实架构（Real Architecture，<code>sm_XY</code>）</strong>作用于 <code>ptxas</code>（PTX → SASS）：它针对特定 SM 微架构执行物理寄存器分配、记分板（Scoreboard）延迟隐藏、Warp 调度器指令排布与二进制编码。产物是可被 GPU 直接取指执行的 <strong>Cubin（SASS）</strong>。</li>
+</ol>
+<p><strong>兼容性约束法则</strong>：若从虚拟架构 <code>compute_XY</code> 生成 PTX 再交由 <code>ptxas</code> 编译为真实架构 <code>sm_ZW</code>：</p>
+<ul>
+<li>基础目标要求 $ZW \ge XY$（例如 <code>compute_80</code> 可向下喂给 <code>sm_80</code>、<code>sm_86</code>、<code>sm_89</code>、<code>sm_90</code>、<code>sm_100</code>）；</li>
+<li>带 <code>a</code> 后缀的目标要求<strong>严格精确匹配</strong>（<code>compute_90a</code> 只能喂给 <code>sm_90a</code>）；</li>
+<li>带 <code>f</code> 后缀的目标要求<strong>同家族且次版本不低于目标</strong>（<code>compute_100f</code> 可喂给 <code>sm_100f</code>、<code>sm_103f</code> 等 <code>10.x</code> 家族成员）。</li>
+</ul>
+<h3 id="21-arch-gencode-完整架构兼容矩阵">2.1 <code>-arch</code> / <code>-gencode</code> 完整架构兼容矩阵</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>目标名称（Virtual / Real）</th>
+<th>代表 GPU 硬件</th>
+<th>关键解锁特性 / 指令集</th>
+<th>Cubin 二进制前向兼容范围</th>
+<th>PTX 驱动 JIT 前向兼容范围</th>
+<th>典型工程定位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>compute_80</code> / <code>sm_80</code></td>
+<td>Ampere A100 / A30</td>
+<td><code>cp.async</code>、BF16/TF32 <code>mma.sync</code>、L2 持久化</td>
+<td>同主版本 $8.x$（A100/RTX 30）</td>
+<td><strong>全世代前向兼容</strong>（$8.x \to 9.x \to 10.x+$）</td>
+<td>多代集群通用基准线</td>
+</tr>
+<tr>
+<td><code>compute_86</code> / <code>sm_86</code></td>
+<td>Ampere RTX 3090 / A10 / A40</td>
+<td>与 <code>sm_80</code> 类似，SM 资源上限调整（48 Warps/SM）</td>
+<td>仅 $8.6+$ 同主版本</td>
+<td><strong>全世代前向兼容</strong></td>
+<td>消费级/推理卡定点优化</td>
+</tr>
+<tr>
+<td><code>compute_89</code> / <code>sm_89</code></td>
+<td>Ada Lovelace L40S / RTX 4090</td>
+<td>FP8 <code>mma.sync</code>（e4m3/e5m2）</td>
+<td>仅 $8.9$</td>
+<td><strong>全世代前向兼容</strong></td>
+<td>Ada 架构 FP8 推理</td>
+</tr>
+<tr>
+<td><code>compute_90</code> / <code>sm_90</code></td>
+<td>Hopper H100 / H200（基础模式）</td>
+<td>Thread Block Clusters、DSMEM、异步屏障 基础子集</td>
+<td>同主版本 $9.x$</td>
+<td><strong>全世代前向兼容</strong>（可 JIT 到 Blackwell）</td>
+<td><strong>仅通用代码；无法用 <code>wgmma</code>！</strong></td>
+</tr>
+<tr>
+<td><code>compute_90a</code> / <code>sm_90a</code></td>
+<td>Hopper H100 / H200（架构加速）</td>
+<td><strong><code>wgmma.mma_async</code>、高级 TMA、<code>setmaxnreg</code></strong></td>
+<td><strong>仅限 <code>sm_90</code> 本身（零前向兼容）</strong></td>
+<td><strong>仅限 <code>sm_90</code> 本身（不可 JIT 到 <code>sm_100</code>）</strong></td>
+<td>Hopper 峰值 GEMM / FlashAttention-3</td>
+</tr>
+<tr>
+<td><code>compute_100</code> / <code>sm_100</code></td>
+<td>Blackwell B200 / GB200（基础模式）</td>
+<td>基础 Blackwell 特性（保持跨代可移植）</td>
+<td>同主版本 $10.x$</td>
+<td><strong>全世代前向兼容</strong>（可 JIT 到未来世代）</td>
+<td>通用保底回退路径</td>
+</tr>
+<tr>
+<td><code>compute_100a</code> / <code>sm_100a</code></td>
+<td>Blackwell B200 / GB200（架构加速）</td>
+<td><strong><code>tcgen05</code> 全量特性、芯片专属微架构扩展</strong></td>
+<td><strong>仅限 <code>sm_100</code>（不兼容 <code>sm_103</code> B300）</strong></td>
+<td><strong>仅限 <code>sm_100</code>（零跨型号兼容）</strong></td>
+<td>极致单 SKU 定制内核</td>
+</tr>
+<tr>
+<td><code>compute_100f</code> / <code>sm_100f</code></td>
+<td>Blackwell 数据中心家族（CUDA 12.9+ / 13）</td>
+<td><strong><code>tcgen05</code> 核心 TMEM/UMMA、FP4/FP6、CLC（家族共享）</strong></td>
+<td><strong>同家族前向兼容（<code>sm_100</code> → <code>sm_103</code> → <code>10.x</code>）</strong></td>
+<td><strong>同家族 <code>10.x</code> 内前向兼容（不跨 <code>11.x</code>/<code>12.x</code>）</strong></td>
+<td><strong>Blackwell 家族库分发首选！</strong></td>
+</tr>
+<tr>
+<td><code>compute_120f</code> / <code>sm_120f</code></td>
+<td>Blackwell 工作站/GeForce（RTX 5090）</td>
+<td><code>12.x</code> 消费/工作站家族共享特性</td>
+<td>同家族 $12.x$ 内前向兼容</td>
+<td>同家族 $12.x$ 内前向兼容</td>
+<td>RTX 50 系列家族分发</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="22-深度拆解为什么-sm90-vs-sm90a-vs-sm100f-成为现代-cuda-必修课">2.2 深度拆解：为什么 <code>sm_90</code> vs <code>sm_90a</code> vs <code>sm_100f</code> 成为现代 CUDA 必修课？</h3>
+<p>在 Ampere 时代之前，开发者只需指定 <code>-arch=sm_80</code> 即可既跑满硬件又通过 PTX 兼容未来所有 GPU。但从 Hopper（SM 9.0）与 Blackwell（SM 10.0）开始，张量核心微架构发生了根本性代际跃迁，打破了&quot;所有指令都能被未来硬件低成本兼容&quot;的假设：</p>
+<ol>
+<li>
+<p><strong>为什么 <code>wgmma</code> 必须锁死在 <code>sm_90a</code>？</strong></p>
+<ul>
+<li>Hopper 引入了 <strong>Warpgroup MMA（<code>wgmma.mma_async</code>）</strong>：4 个 Warp（128 线程）协同发射单条异步矩阵指令，矩阵操作数直接从 Shared Memory 经由硬件描述符馈送给 Tensor Core，绕开了传统的寄存器中转瓶颈，并配套了 <code>setmaxnreg</code> 动态寄存器重分配指令。</li>
+<li>然而，在下一代 Blackwell（<code>sm_100</code>）上，NVIDIA 彻底重构了张量核数据通路：取消了 4-Warp 协同的 <code>wgmma</code>，改为<strong>单线程发射（Single-Thread Issue）的 5 代张量核指令 <code>tcgen05.mma</code></strong>，并新增了每 SM 256 KB 的专用片上 <strong>Tensor Memory（TMEM）</strong> 以及 2-CTA 跨 SM 协同计算。</li>
+<li>若允许基础 <code>compute_90</code> PTX 包含 <code>wgmma</code>，Blackwell 驱动就必须在 JIT 编译期用软件模拟 Hopper 的 4-Warp 语义，性能与验证成本完全不可接受。因此 NVIDIA 设立了<strong>架构加速后缀 <code>a</code>（Architecture-Accelerated）</strong>：以<strong>显式放弃一切跨型号前向兼容性</strong>为契约，换取对芯片专属张量核硬件的零抽象访问。如果不加 <code>a</code>（只用 <code>-arch=sm_90</code>），在 H100 上编译器将拒绝编译 <code>wgmma</code>，只能退化为 <code>mma.sync</code>，峰值算力直接腰斩 30%–50%。</li>
+</ul>
+</li>
+<li>
+<p><strong>为什么 Blackwell 新增了家族后缀 <code>sm_100f</code>（Family-Specific）？</strong></p>
+<ul>
+<li><code>a</code> 后缀虽解放了峰值算力，却带来了严峻的工程分发痛点：使用 <code>-arch=sm_100a</code> 编译的 B200 二进制，哪怕放到同属 Blackwell 架构的升级版 <strong>B300（<code>sm_103</code>）</strong> 上也会直接报错 <code>cudaErrorNoKernelImageForDevice (209)</code>！若算子库为每个次版本号都编译一份 <code>a</code> 版 Cubin，Fatbin 体积与编译时间将呈组合爆炸。</li>
+<li>自 CUDA 12.9 与 CUDA 13 起，NVIDIA 引入了<strong>家族专属后缀 <code>f</code>（Family-Specific，如 <code>compute_100f</code> / <code>sm_100f</code>）</strong>，在 <code>sm_100</code>（全代可移植、无新张量核）与 <code>sm_100a</code>（单芯片锁死、零兼容）之间建立了黄金中间层：
+<ul>
+<li><strong>硬件能力</strong>：完整开放整个 Blackwell 数据中心 <code>10.x</code> 家族共享的核心硬件指令（包括 <code>tcgen05</code> TMEM/UMMA、FP4/FP6 块缩放矩阵乘、Cluster Launch Control 等）。</li>
+<li><strong>兼容性边界</strong>：<code>sm_100f</code> 生成的 Cubin 与 <code>compute_100f</code> 生成的 PTX 可在 <code>sm_100</code>、<code>sm_103</code> 及后续所有 <code>10.y</code>（$y \ge 0$）同家族 GPU 上直接运行或 JIT，但明确不承诺跨主版本（如 <code>12.x</code> 或未来 Rubin）兼容。</li>
+</ul>
+</li>
+</ul>
+</li>
+</ol>
+<h3 id="23-生产级多架构-gencode-配方与宏守卫模式">2.3 生产级多架构 <code>-gencode</code> 配方与宏守卫模式</h3>
+<p>在 PyTorch、CUTLASS、FlashAttention 或推理引擎的生产构建中，标准做法是在同一个 Fatbin 中<strong>混合打包特定代际的高性能 Cubin + 通用基础 PTX 保底</strong>：</p>
+<pre><code class="hljs language-bash">nvcc -O3 -std=c++20 -t 0 \
+  -gencode=<span class="hljs-built_in">arch</span>=compute_80,code=sm_80 \
+  -gencode=<span class="hljs-built_in">arch</span>=compute_90a,code=sm_90a \
+  -gencode=<span class="hljs-built_in">arch</span>=compute_100f,code=sm_100f \
+  -gencode=<span class="hljs-built_in">arch</span>=compute_100,code=compute_100 \
+  gemm_dispatch.cu -o gemm_dispatch
+</code></pre>
+<p>对应的设备端源码使用编译器预定义宏按目标架构分流（避免在通用目标编译遍中误编入 <code>wgmma</code>/<code>tcgen05</code> 指令导致编译失败）：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">gemm_kernel</span><span class="hljs-params">(...)</span> </span>{
+<span class="hljs-meta">#<span class="hljs-keyword">if</span> defined(__CUDA_ARCH_FAMILY_SPECIFIC__) &amp;&amp; (__CUDA_ARCH__ &gt;= 1000) &amp;&amp; (__CUDA_ARCH__ &lt; 1200)</span>
+    <span class="hljs-comment">// 编译遍 compute_100f / sm_100f：走 Blackwell 10.x 家族 tcgen05 + TMEM 路径</span>
+    <span class="hljs-built_in">run_blackwell_tcgen05_gemm</span>(...);
+<span class="hljs-meta">#<span class="hljs-keyword">elif</span> defined(__CUDA_ARCH_FEAT_SM90_ALL)</span>
+    <span class="hljs-comment">// 编译遍 compute_90a / sm_90a：走 Hopper 专属 wgmma + TMA 路径</span>
+    <span class="hljs-built_in">run_hopper_wgmma_gemm</span>(...);
+<span class="hljs-meta">#<span class="hljs-keyword">else</span></span>
+    <span class="hljs-comment">// 编译遍 compute_80 / compute_100：走可移植的 mma.sync 或通用 SIMT 路径</span>
+    <span class="hljs-comment">// 既服务 A100，也通过 compute_100 PTX 为未来未知架构提供 JIT 保底</span>
+    <span class="hljs-built_in">run_portable_mma_gemm</span>(...);
+<span class="hljs-meta">#<span class="hljs-keyword">endif</span></span>
+}
+</code></pre>
+<h3 id="24-驱动-jit-编译机制与验证手段">2.4 驱动 JIT 编译机制与验证手段</h3>
+<p>当 Fatbin 中找不到匹配当前 GPU 的精确 Cubin 时，CUDA 驱动会检索其中版本最高且兼容当前硬件的 PTX，在运行期调用内置的 <code>ptxas</code> 即时编译为目标 SASS，并缓存至磁盘（默认位于 <code>~/.nv/ComputeCache</code>，可通过 <code>CUDA_CACHE_PATH</code>、<code>CUDA_CACHE_MAXSIZE</code> 与 <code>CUDA_CACHE_DISABLE</code> 控制，详见第 5.2 节）。</p>
+<p>在上线前验证 PTX 前向兼容性是否真的生效，可以强制绕过 Cubin 触发驱动 JIT：</p>
+<pre><code class="hljs language-bash"><span class="hljs-comment"># 强制忽略 Fatbin 中的 Cubin，验证嵌入的 PTX 能否被驱动成功 JIT 编译并正确执行</span>
+CUDA_FORCE_PTX_JIT=1 ./gemm_dispatch
+</code></pre>
+<div class="callout"><p><strong>避坑指南：两个最高频的 <code>-arch</code> 生产事故</strong></p>
+<ol>
+<li><strong>漏写 <code>-arch</code> 导致性能退化</strong>：若不指定任何 <code>-arch</code>/<code>-gencode</code>，<code>nvcc</code> 默认回退到当前 Toolkit 支持的<strong>最低架构</strong>，不仅丢失新架构的硬件原子/张量核指令，甚至在运行期每次冷启动都要付出 PTX JIT 延迟。</li>
+<li><strong>只传 <code>-arch=sm_90a</code> 导致跨机崩溃</strong>：<code>-arch=sm_90a</code> 等价于 <code>-gencode=arch=compute_90a,code=[sm_90a,compute_90a]</code>——注意这里的 PTX 也是 <code>compute_90a</code>！该二进制一旦调度到 Blackwell B200 或 Ampere A100 节点，立即抛出 <code>cudaErrorNoKernelImageForDevice (209)</code>。凡使用 <code>a</code> 或 <code>f</code> 后缀时，若需覆盖多代机群，必须显式追加基础架构的 <code>-gencode</code> 项（如 <code>arch=compute_100,code=compute_100</code>）。</li>
+</ol>
+</div>
+<h2 id="三全程序编译-vs-分离编译-rdctruevs-设备端-lto-dlto">三、全程序编译 vs 分离编译（<code>-rdc=true</code>）vs 设备端 LTO（<code>-dlto</code>）</h2>
+<p>许多从 C++ 转入 CUDA 的工程师习惯把函数拆分到多个 <code>.cu</code> 文件中并顺手开启 <code>-rdc=true</code>（或 <code>-dc</code>），随后却在 Nsight Compute 中发现原本无溢出的核函数突然暴降 30%–60% 性能。要彻底理解这一现象，必须看清 GPU 在分离编译下的指令与寄存器代价。</p>
+<h3 id="31-rdctrue无-lto性能回退的四大底层根因">3.1 <code>-rdc=true</code>（无 LTO）性能回退的四大底层根因</h3>
+<ol>
+<li><strong>跨翻译单元内联被彻底阻断</strong>：在全程序编译下，<code>cicc</code> 能看到所有被调用的 <code>__device__</code> 函数体，绝大多数短小辅助函数会被完全内联（Inline）进核函数主体，消除函数调用开销。开启 <code>-dc</code> 后，调用外部 <code>.cu</code> 中的设备函数时，<code>cicc</code> 无法看到被调函数体，被迫生成真实的硬件跳转调用指令 <code>CALL.ABS</code> 与 <code>RET</code>。</li>
+<li><strong>CUDA Device ABI 强制触发 Local Memory 栈帧溢出</strong>：GPU 没有类似 CPU 的专用硬件调用栈缓存，每个 SM 仅有有限的 32-bit 物理寄存器文件（65,536 个）。一旦发生非内联的函数调用，编译器必须严格遵守 CUDA Device ABI 约定：
+<ul>
+<li>为每个活跃线程在 <strong>Local Memory（LMEM，物理上位于 HBM 显存、仅经 L1/L2 缓存）</strong> 中分配独立的调用栈帧（<code>stack frame</code>）；</li>
+<li>调用前将跨调用存活的寄存器通过 <code>STL</code>（Store Local）刷入栈帧，返回后再通过 <code>LDL</code>（Load Local）读回。在每 SM 上千个并发线程同时执行时，这些隐式 LMEM 读写会迅速挤爆 L1 缓存并转化为严重的 HBM 带宽争用。</li>
+</ul>
+</li>
+<li><strong>跨过程分析与向量化优化失效</strong>：由于无法穿透外部函数边界，<code>cicc</code> 必须保守假设外部调用会修改任意全局内存指针并消耗大量寄存器，导致循环不变量外提（LICM）、常量传播、死代码消除（DCE）以及 128-bit 向量访存合并（<code>LDG.E.128</code>）大幅退化。</li>
+<li><strong>CUDA 13 链接属性变更的隐蔽陷阱</strong>：如第 2.7.3.3 节所述，<strong>自 CUDA 13 起</strong>，<code>__global__</code> 核函数以及 <code>__managed__</code>、<code>__device__</code>、<code>__constant__</code> 变量默认由外部链接改为<strong>内部链接（Internal Linkage）</strong>。在跨文件引用时：
+<ul>
+<li>非 <code>const</code> 设备变量需在引用处使用 <code>extern</code>（如跨文件声明 <code>__device__</code> 全局状态）；</li>
+<li>所有 <code>const</code> 设备变量（包括 <code>const __device__</code> 与 <code>__constant__</code> 跨 TU 共享）必须在<strong>定义处与引用处同时显式标注 <code>extern</code></strong>，否则链接期将报未定义符号错误。</li>
+</ul>
+</li>
+</ol>
+<h3 id="32-设备端-lto-dlto如何零损耗恢复性能">3.2 设备端 LTO（<code>-dlto</code>）如何零损耗恢复性能</h3>
+<p>设备端链接时优化（Device Link-Time Optimization）改变了编译产物的下沉时机：</p>
+<ul>
+<li><strong>编译阶段（<code>nvcc -dc -dlto -arch=sm_100</code> 或 <code>-arch=lto_100</code>）</strong>：<code>cicc</code> 不再过早将单文件降级为最终 SASS，而是在每个 <code>.o</code> 目标文件中嵌入高层次的 <strong>NVVM IR</strong>（基于 LLVM 的 GPU 中间表示）。</li>
+<li><strong>链接阶段（<code>nvcc -dlto definition.o example.o -o program</code>）</strong>：<code>nvlink</code> 收集所有 <code>.o</code> 中的 NVVM IR，将其合并为单一的全局优化单元，<strong>重新执行跨文件内联、全局别名分析、常量折叠与死代码消除</strong>，彻底抹除 <code>CALL</code>/<code>RET</code> 指令和 ABI 栈帧，最后仅调用一次 <code>ptxas</code> 统一执行全局寄存器分配并输出与全程序编译几乎完全一致的高质量 SASS！</li>
+</ul>
+<h3 id="33-三种编译模式工程对比">3.3 三种编译模式工程对比</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>维度</th>
+<th>全程序编译（默认）</th>
+<th>分离编译（<code>-dc</code> / <code>-rdc=true</code>，无 LTO）</th>
+<th>分离编译 + 设备 LTO（<code>-dc -dlto</code>）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>跨 <code>.cu</code> 调用设备函数/变量</td>
+<td>不支持（所有设备代码需通过头文件 <code>.cuh</code> 可见）</td>
+<td>支持</td>
+<td>支持</td>
+</tr>
+<tr>
+<td>跨文件内联优化</td>
+<td>完全内联（头文件展开）</td>
+<td><strong>阻断</strong>（发射 <code>CALL</code>/<code>RET</code>）</td>
+<td><strong>在链接期完全恢复</strong></td>
+</tr>
+<tr>
+<td>Local Memory 栈帧与 ABI 溢出</td>
+<td>无额外 ABI 栈帧</td>
+<td><strong>极易触发 <code>stack frame</code> 与 <code>STL</code>/<code>LDL</code> 溢出</strong></td>
+<td><strong>消除跨 TU ABI 栈帧</strong></td>
+</tr>
+<tr>
+<td>增量编译速度</td>
+<td>头文件改动触发大面积重编</td>
+<td>快（单文件独立编译）</td>
+<td>编译期快，<strong>链接期耗时增加</strong>（可用 <code>-split-compile-extended</code> 加速）</td>
+</tr>
+<tr>
+<td>目标文件 <code>.o</code> 体积</td>
+<td>正常</td>
+<td>较小</td>
+<td>较大（内嵌 NVVM IR）</td>
+</tr>
+<tr>
+<td>适用场景</td>
+<td>头文件模板库（CUTLASS/Thrust）、单文件核心算子</td>
+<td>仅调试或存在运行时动态函数指针/虚函数表场景</td>
+<td><strong>大型多模块 CUDA 工程（物理仿真、大型推理框架）首选</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="四-xptxas-v-res-usage-寄存器与溢出诊断手册">四、<code>-Xptxas -v</code> / <code>-res-usage</code> 寄存器与溢出诊断手册</h2>
+<p>在 GPU 性能调优中，编译器资源报告是连接源码与硬件 Occupancy 的第一手仪表盘。</p>
+<h3 id="41-推荐的编译期诊断组合命令">4.1 推荐的编译期诊断组合命令</h3>
+<pre><code class="hljs language-bash"><span class="hljs-comment"># 完整资源诊断配方：打印寄存器/SMEM/LMEM/溢出字节，并输出内联决策日志</span>
+nvcc -O3 -<span class="hljs-built_in">arch</span>=sm_90a -lineinfo \
+     -Xptxas=<span class="hljs-string">&quot;-v,-warn-spills,-warn-lmem-usage&quot;</span> \
+     -opt-info=inline \
+     kernel.cu -o kernel
+
+<span class="hljs-comment"># 注：-res-usage 是 nvcc 提供的顶层简洁等价选项，效果等同于 -Xptxas -v</span>
+nvcc -O3 -<span class="hljs-built_in">arch</span>=sm_90a -res-usage kernel.cu -o kernel
+</code></pre>
+<p>典型 <code>ptxas info</code> 输出及其逐字段硬件含义拆解如下：</p>
+<pre><code class="hljs language-text">ptxas info    : Compiling entry function &#x27;_Z11gemm_kernelPKfS0_Pfi&#x27; for &#x27;sm_90a&#x27;
+ptxas info    : Function properties for _Z11gemm_kernelPKfS0_Pfi
+    64 bytes stack frame, 32 bytes spill stores, 32 bytes spill loads
+ptxas info    : Used 48 registers, used 1 barriers, 64 bytes cumulative stack size, 49152 bytes smem
+</code></pre>
+<p>逐项工程解读：</p>
+<ul>
+<li><strong><code>Used 48 registers</code></strong>：每个线程实际分配 48 个 32-bit 物理寄存器（不包含 Uniform Registers，Uniform Regs 会单独标出）。</li>
+<li><strong><code>64 bytes stack frame</code></strong>：每个线程在 Local Memory 中开辟了 64 字节私有栈帧（常见诱因：动态下标访问局部数组如 <code>float tmp[16]; tmp[idx]</code> 无法被标量替换进寄存器，或 <code>-rdc=true</code> 非内联调用）。</li>
+<li><strong><code>32 bytes spill stores, 32 bytes spill loads</code></strong>：<strong>高危性能信号！</strong> 代表寄存器压力超出硬件上限（255 个/线程）或人为限制（<code>-maxrregcount</code> / <code>__launch_bounds__</code>），编译器被迫插入了共计 32 字节写入与 32 字节读出的 LMEM 溢出指令（<code>STL</code>/<code>LDL</code>）。注意：这里报告的是<strong>静态指令字节数</strong>——若溢出指令恰好位于内层循环中，实际运行期放大倍率可能高达数百至上千倍！</li>
+<li><strong><code>49152 bytes smem</code></strong>：静态分配的 Shared Memory 字节数（不含启动时通过 <code>&lt;&lt;&lt;grid, block, dynamic_smem&gt;&gt;&gt;</code> 传入的动态共享内存）。</li>
+<li><strong><code>cmem[0]</code> / <code>cmem[2]</code></strong>：常量内存槽位占用，<code>cmem[0]</code> 存放核函数参数与网格维度元数据，<code>cmem[2]</code> 存放用户定义的 <code>__constant__</code> 变量与编译期常量表。</li>
+</ul>
+<h3 id="42-寄存器压力到-sm-occupancy-的硬件量化推导">4.2 寄存器压力到 SM Occupancy 的硬件量化推导</h3>
+<p>仅仅知道&quot;用了 48 个寄存器&quot;远远不够，必须精确计算出它在目标 SM 上是否踩中了<strong>寄存器分配粒度的断崖</strong>。以 Volta / Ampere（<code>sm_80</code>） / Hopper（<code>sm_90</code>） / Blackwell（<code>sm_100</code>）为例，核心硬件常数如下：</p>
+<ul>
+<li>单 SM 32-bit 物理寄存器总数：$R_{\text{SM}} = 65536$，均匀划分为 <strong>4 个 SM 子分区（Sub-Partitions / Warp Schedulers）</strong>，每个子分区拥有 $R_{\text{sub}} = 16384$ 个寄存器；</li>
+<li>Warp 大小：$W = 32$ 线程；单 SM 最大并发 Warp 上限：$W_{\max} = 64$（注意：<code>sm_86</code>/<code>sm_89</code> 为 $W_{\max} = 48$）；</li>
+<li>寄存器分配粒度：$G_{\text{warp}} = 256$ 寄存器/Warp（等价于每线程以 <strong>8 个寄存器为步长向上取整</strong>）。</li>
+</ul>
+<p>给定 <code>ptxas</code> 报告的单线程寄存器数 $R_{\text{req}}$（上限 255），每个 Warp 实际占用的物理寄存器数为：</p>
+<p>\[R_{\text{warp}} = \left\lceil \frac{R_{\text{req}} \cdot W}{G_{\text{warp}}} \right\rceil \cdot G_{\text{warp}} = \left\lceil \frac{R_{\text{req}}}{8} \right\rceil \cdot 256\]</p>
+<p>由于 Warp 必须按整数个调度进 4 个 SM 子分区中的某一个，受寄存器约束的单 SM 最大活跃 Warp 数为：</p>
+<p>\[W_{\text{reg}} = \min\!\left(W_{\max},\ 4 \cdot \left\lfloor \frac{16384}{R_{\text{warp}}} \right\rfloor\right)\]</p>
+<p>若核函数每个 Thread Block 包含 $B$ 个线程（即 $w_B = \lceil B / 32 \rceil$ 个 Warp），则仅受寄存器限制时单 SM 最多可驻留的 Block 数与理论 Occupancy 为：</p>
+<p>\[\text{Blocks}_{\text{reg}} = \left\lfloor \frac{W_{\text{reg}}}{w_B} \right\rfloor, \qquad \text{Occupancy} = \frac{\text{Blocks}_{\text{reg}} \cdot w_B}{W_{\max}}\]</p>
+<p>下表直接给出 SM 8.0 / SM 9.0 / SM 10.0（$W_{\max} = 64$）上的<strong>关键寄存器 Occupancy 断崖对照表</strong>：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th><code>ptxas</code> 报告单线程寄存器 $R_{\text{req}}$</th>
+<th>向上取整后每 Warp 占用 $R_{\text{warp}}$</th>
+<th>单子分区最大 Warp 数 $\lfloor 16384 / R_{\text{warp}} \rfloor$</th>
+<th>单 SM 最大活跃 Warp 数 $W_{\text{reg}}$</th>
+<th>理论峰值 Occupancy（$W_{\text{reg}} / 64$）</th>
+<th>256 线程 Block（$w_B=8$）每 SM 驻留 Block 数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$1 \sim 32$</td>
+<td>$\le 1024$</td>
+<td>$16$（受限于每分区 16 Warp）</td>
+<td>$64$</td>
+<td><strong>100.0%</strong></td>
+<td>$8$ Blocks</td>
+</tr>
+<tr>
+<td>$33 \sim 40$</td>
+<td>$1280$</td>
+<td>$12$</td>
+<td>$48$</td>
+<td><strong>75.0%</strong></td>
+<td>$6$ Blocks</td>
+</tr>
+<tr>
+<td>$41 \sim 48$</td>
+<td>$1536$</td>
+<td>$10$</td>
+<td>$40$</td>
+<td><strong>62.5%</strong></td>
+<td>$5$ Blocks</td>
+</tr>
+<tr>
+<td>$49 \sim 56$</td>
+<td>$1792$</td>
+<td>$9$</td>
+<td>$36$</td>
+<td><strong>56.25%</strong></td>
+<td>$4$ Blocks（仅用 32 Warp，实际 <strong>50.0%</strong>！）</td>
+</tr>
+<tr>
+<td>$57 \sim 64$</td>
+<td>$2048$</td>
+<td>$8$</td>
+<td>$32$</td>
+<td><strong>50.0%</strong></td>
+<td>$4$ Blocks</td>
+</tr>
+<tr>
+<td>$65 \sim 72$</td>
+<td>$2304$</td>
+<td>$7$</td>
+<td>$28$</td>
+<td><strong>43.75%</strong></td>
+<td>$3$ Blocks（实际 <strong>37.5%</strong>）</td>
+</tr>
+<tr>
+<td>$97 \sim 128$</td>
+<td>$3328 \sim 4096$</td>
+<td>$4$</td>
+<td>$16$</td>
+<td><strong>25.0%</strong></td>
+<td>$2$ Blocks</td>
+</tr>
+<tr>
+<td>$129 \sim 255$</td>
+<td>$4352 \sim 8192$</td>
+<td>$2 \sim 3$</td>
+<td>$8 \sim 12$</td>
+<td><strong>12.5% ~ 18.75%</strong></td>
+<td>$1$ Block</td>
+</tr>
+</tbody>
+</table></div>
+<p>从上表可得出两条关键的工程洞察：</p>
+<ol>
+<li><strong>阶跃效应（Cliff Effect）</strong>：当 $R_{\text{req}}$ 从 32 仅增加 <strong>1 个寄存器</strong>到 33 时，单 SM 活跃 Warp 数立即从 64 暴跌至 48（损失 25% 并发度）；而从 33 增至 40 时 Occupancy 纹丝不动！</li>
+<li><strong>精准控寄存器优于粗暴限流</strong>：
+<ul>
+<li><code>-Xptxas=-maxrregcount=N</code> 是<strong>整个翻译单元全局生效</strong>的钝器，会把文件里原本需要高寄存器做分块累加的核函数也一刀切死，诱发剧烈 LMEM 溢出。</li>
+<li>生产环境应优先在具体核函数签名上使用 <strong><code>__launch_bounds__(maxThreadsPerBlock, minBlocksPerMultiprocessor)</code></strong>，告诉 <code>ptxas</code> 仅针对该核函数在&quot;保住目标驻留 Block 数&quot;与&quot;避免寄存器溢出&quot;之间执行精准平衡。</li>
+</ul>
+</li>
+</ol>
+<h2 id="五调试剖析压缩与编译提速工程速查">五、调试、剖析、压缩与编译提速工程速查</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>工程场景</th>
+<th>推荐 <code>nvcc</code> 标志组合</th>
+<th>核心机制与避坑提示</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>源码级交互调试</strong></td>
+<td><code>-g -G -O0</code></td>
+<td><code>-g</code> 服务 <code>gdb</code>/<code>lldb</code> 主机端；<code>-G</code> 服务 <code>cuda-gdb</code> 设备端并定义 <code>__CUDACC_DEBUG__</code>。<strong>严禁用于性能压测！</strong></td>
+</tr>
+<tr>
+<td><strong>内存越界/竞态排查</strong></td>
+<td><code>-O3 -lineinfo</code>（配合 <code>compute-sanitizer</code>）</td>
+<td>保持完整 <code>-O3</code> 优化与零运行开销，又能精准打印越界访存源码行号。</td>
+</tr>
+<tr>
+<td><strong>Nsight Compute 剖析</strong></td>
+<td><code>-O3 -lineinfo -src-in-ptx</code></td>
+<td><code>-src-in-ptx</code> 将源码嵌入 PTX，解决在容器/CI 构建后移到远端集群剖析时找不到源码路径的痛点。</td>
+</tr>
+<tr>
+<td><strong>指针别名与向量化</strong></td>
+<td><code>-restrict -extra-device-vectorization</code></td>
+<td><code>-restrict</code> 断言核函数指针互不重叠，结合 <code>-extra-device-vectorization</code> 促进编译器生成 <code>LDG.E.128</code> 16 字节宽加载。</td>
+</tr>
+<tr>
+<td><strong>Fatbin 体积/加载权衡</strong></td>
+<td><code>--compress-mode=speed</code>（默认）或 <code>size</code></td>
+<td>含 6+ 架构的超大型算子库（如 PyTorch/cuDNN）选 <code>size</code> 可显著缩减 <code>.so</code> 体积；延迟敏感冷启动选 <code>speed</code>。</td>
+</tr>
+<tr>
+<td><strong>缩短多架构编译时间</strong></td>
+<td><code>-t 0 -split-compile 0</code>（LTO 时用 <code>-split-compile-extended 0</code>）</td>
+<td><code>-t 0</code> 自动按 CPU 核数并行编译多个 <code>-gencode</code> 架构；<code>-split-compile 0</code> 并行化单架构内的优化 Pass；配合 <code>-time out.csv</code> 或 <code>-fdevice-time-trace</code> 定位编译热点。</td>
+</tr>
+<tr>
+<td><strong>CUDA Runtime 链接方式</strong></td>
+<td>默认静态（<code>libcudart_static</code>）或 <code>--cudart=shared</code></td>
+<td>制作独立分发的可执行文件用默认静态链接；多共享库插件共存需统一运行时状态时考虑 <code>--cudart=shared</code>。</td>
+</tr>
+</tbody>
+</table></div>
+<div class="callout"><p><strong>性能压测铁律：永远检查是否误留了 <code>-G</code></strong></p>
+<p><code>-G</code> 不仅生成设备 DWARF 调试符号，还会<strong>关闭 <code>cicc</code> 与 <code>ptxas</code> 的绝大部分优化 Pass</strong>（禁止大量寄存器复用、禁止激进内联与指令重排、强制变量落盘到 Local Memory 以供断点查看）。在生产或基准测试构建中若不慎残存 <code>-G</code>，算子性能常常暴跌 5 倍至 20 倍。请务必在 CMake 中区分 <code>Debug</code>（<code>-G</code>）与 <code>RelWithDebInfo</code>（<code>-O3 -lineinfo</code>），对 Nsight Compute 性能分析与 <code>compute-sanitizer</code> 检查一律使用 <code>-O3 -lineinfo</code>。</p>
+</div>
+<h2 id="六工程实战演练与深度自测">六、工程实战演练与深度自测</h2>
+<details class="problem-details"><summary>工程实战题 1：多代 GPU 异构集群的 <code>-gencode</code> 精准选型与 <code>sm_90a</code> / <code>sm_100f</code> 兼容性诊断</summary><div class="details-body"><p><strong>题目背景</strong>：
+某 AI 基础设施团队正在构建一个统一发布的矩阵乘算子库 <code>libmygemm.so</code>，需同时部署在以下异构生产机群中：</p>
+<ol>
+<li>A100 节点（<code>sm_80</code>）</li>
+<li>H100 节点（<code>sm_90</code>，要求跑满 Hopper 专属 <code>wgmma.mma_async</code> 峰值算力）</li>
+<li>B200 节点（<code>sm_100</code>，要求启用 Blackwell <code>tcgen05</code> + TMEM 路径）</li>
+<li>新采购的 B300 节点（<code>sm_103</code>，与 B200 同属 Blackwell 数据中心 <code>10.x</code> 家族）</li>
+<li>未来将上线的下一代未知架构 GPU（例如 <code>sm_110+</code>），要求现有二进制无需重新编译即可正常启动运行（可接受通用路径回退）。</li>
+</ol>
+<p>一名工程师最初使用了如下编译命令：</p>
+<pre><code class="hljs language-bash">nvcc -shared -Xcompiler -fPIC -O3 \
+  -<span class="hljs-built_in">arch</span>=sm_90a -gencode=<span class="hljs-built_in">arch</span>=compute_100a,code=sm_100a \
+  gemm.cu -o libmygemm.so
+</code></pre>
+<p><strong>问题</strong>：</p>
+<ol>
+<li>请逐一诊断该工程师的命令在 5 类节点上分别会发生什么行为（哪些直接报错、为什么报错）？</li>
+<li>给出能够同时满足全部 5 类节点峰值性能与前向兼容要求的精确 <code>nvcc</code> 编译命令（含并行编译提速选项），并说明每条 <code>-gencode</code> 规则的设计意图。</li>
+</ol>
+<hr>
+<p><strong>参考解答与深度解析</strong>：</p>
+<p><strong>1. 原命令的逐节点故障诊断</strong>：</p>
+<ul>
+<li><strong>命令语法隐蔽问题</strong>：同时混用 <code>-arch=sm_90a</code> 与 <code>-gencode=...</code> 在 <code>nvcc</code> 中本就是不规范写法（高版本 <code>nvcc</code> 会发出警告或忽略 <code>-arch</code>，或仅按 <code>-gencode</code> 列表生效；即使同时生效，其产物也仅包含 <code>sm_90a</code>、<code>compute_90a</code> 与 <code>sm_100a</code>）。</li>
+<li><strong>A100（<code>sm_80</code>）</strong>：<strong>失败</strong>（<code>cudaErrorNoKernelImageForDevice</code>）。Fatbin 中没有任何 <code>sm_80</code> Cubin 或 $\le 80$ 的基础 PTX。</li>
+<li><strong>H100（<code>sm_90</code>）</strong>：若 <code>-arch=sm_90a</code> 生效则可运行并启用 <code>wgmma</code>；但若被 <code>-gencode</code> 覆盖则直接失败。</li>
+<li><strong>B200（<code>sm_100</code>）</strong>：可运行（命中 <code>sm_100a</code> Cubin）。</li>
+<li><strong>B300（<code>sm_103</code>）</strong>：<strong>失败！</strong> 这是最典型的 <code>a</code> 后缀踩坑案例——<code>sm_100a</code> 是架构加速目标，严格锁定于 <code>sm_100</code> 单一型号，<strong>不向 <code>sm_103</code> 前向兼容</strong>；且原命令没有嵌入 <code>compute_100f</code> 或基础 <code>compute_100</code> PTX，驱动无法 JIT。</li>
+<li><strong>未来架构（<code>sm_110+</code>）</strong>：<strong>失败！</strong> 因为 <code>compute_90a</code> 与 <code>sm_100a</code> 均拒绝跨架构 JIT 编译，Fatbin 中缺少任意无后缀的基础虚拟架构 PTX。</li>
+</ul>
+<p><strong>2. 生产级最优 <code>nvcc</code> 编译命令</strong>：</p>
+<pre><code class="hljs language-bash">nvcc -shared -Xcompiler -fPIC -O3 -std=c++20 -lineinfo \
+  -t 0 --compress-mode=size \
+  -gencode=<span class="hljs-built_in">arch</span>=compute_80,code=sm_80 \
+  -gencode=<span class="hljs-built_in">arch</span>=compute_90a,code=sm_90a \
+  -gencode=<span class="hljs-built_in">arch</span>=compute_100f,code=sm_100f \
+  -gencode=<span class="hljs-built_in">arch</span>=compute_100,code=compute_100 \
+  gemm.cu -o libmygemm.so
+</code></pre>
+<p><strong>各条规则的架构意图</strong>：</p>
+<ul>
+<li><code>-gencode=arch=compute_80,code=sm_80</code>：为 A100 生成原生 <code>sm_80</code> SASS（使用 <code>cp.async</code> + <code>mma.sync</code>），不重复保存 <code>compute_80</code> PTX 以节省 Fatbin 体积。</li>
+<li><code>-gencode=arch=compute_90a,code=sm_90a</code>：为 H100/H200 解锁 Hopper 专属 <code>wgmma.mma_async</code>、<code>setmaxnreg</code> 与高级 TMA；仅保存 Cubin（因为 <code>compute_90a</code> PTX 除 <code>sm_90</code> 外无处可 JIT，保存它纯属浪费空间）。</li>
+<li><code>-gencode=arch=compute_100f,code=sm_100f</code>：启用 Blackwell 家族专属 <code>f</code> 后缀！既在 B200（<code>sm_100</code>）上跑满 <code>tcgen05</code> + TMEM 算力，又天然对同属 <code>10.x</code> 家族的 B300（<code>sm_103</code>）保持二进制前向兼容，无需为 <code>sm_103</code> 单独冗余编译一份 Cubin（若 B300 上还需针对微架构新调度器调优，可额外指定 <code>code=[sm_100f,compute_100f]</code> 或追加 <code>sm_103f</code>）。</li>
+<li><code>-gencode=arch=compute_100,code=compute_100</code>：仅嵌入无后缀的通用基础 PTX（源码中通过 <code>#else</code> 分支映射到可移植内核），为未来 <code>sm_110+</code> 新架构提供驱动 JIT 保底，彻底消除 <code>cudaErrorNoKernelImageForDevice</code> 风险。</li>
+<li><code>-t 0 --compress-mode=size</code>：利用多核 CPU 并行编译 4 路目标架构，并采用高压缩率减小多架构 <code>.so</code> 体积。</li>
+</ul>
+</div></details>
+<details class="problem-details"><summary>工程实战题 2：从 <code>ptxas</code> 资源报告诊断 <code>-rdc=true</code> 性能回退与 Occupancy 断崖量化</summary><div class="details-body"><p><strong>题目背景</strong>：
+某核心计算核函数 <code>stencil_kernel</code> 运行在 NVIDIA H100（<code>sm_90a</code>，$R_{\text{SM}} = 65536$，4 个子分区各 16,384 寄存器，分配粒度 256 寄存器/Warp，$W_{\max} = 64$ Warps/SM），启动配置固定为每 Block $B = 256$ 线程（即 $w_B = 8$ Warps/Block），不依赖大量 Shared Memory（仅 4 KB/Block）。</p>
+<p>团队将其内部的一个内层辅助函数拆入独立文件 <code>math_ops.cu</code> 并启用 <code>-dc</code>（分离编译）后，端到端吞吐量意外暴跌 <strong>47%</strong>。工程师分别在重构前、<code>-dc</code> 无 LTO、以及 <code>-dc -dlto</code> 三种构建下运行 <code>nvcc -res-usage</code>，得到以下三份 <code>ptxas</code> 报告：</p>
+<ul>
+<li><strong>构建 A（重构前，全程序编译）</strong>：
+<code>Used 32 registers, 0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads, 4096 bytes smem</code></li>
+<li><strong>构建 B（拆分后，<code>-dc</code> 无 LTO）</strong>：
+<code>Used 52 registers, 48 bytes stack frame, 24 bytes spill stores, 24 bytes spill loads, 4096 bytes smem</code></li>
+<li><strong>构建 C（拆分后，<code>-dc -dlto</code>）</strong>：
+<code>Used 32 registers, 0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads, 4096 bytes smem</code></li>
+</ul>
+<p><strong>问题</strong>：</p>
+<ol>
+<li>分别精确计算构建 A 与构建 B 的每 Warp 物理寄存器占用 $R_{\text{warp}}$、单 SM 受寄存器限制的最大活跃 Warp 数 $W_{\text{reg}}$、实际可驻留的 256 线程 Block 数以及实际 SM Occupancy（精确到小数点后两位）。</li>
+<li>若该核函数内层循环迭代 64 次，每次迭代均调用 <code>math_ops.cu</code> 中的外部函数并触发一次上述溢出，估算每 100 万个线程仅由寄存器溢出额外产生的理论 Local Memory 访问流量（单位：MB），并解释为什么构建 B 即使改用 <code>-Xptxas=-maxrregcount=32</code> 反而可能更慢，而构建 C（<code>-dlto</code>）能根治问题。</li>
+</ol>
+<hr>
+<p><strong>参考解答与深度解析</strong>：</p>
+<p><strong>1. 寄存器粒度与 Occupancy 精确推导</strong>：</p>
+<ul>
+<li>
+<p><strong>构建 A（$R_{\text{req}} = 32$）</strong>：</p>
+<ol>
+<li>每 Warp 物理寄存器占用：
+\[R_{\text{warp}}^{(A)} = \left\lceil \frac{32}{8} \right\rceil \cdot 256 = 4 \cdot 256 = 1024\]</li>
+<li>单子分区最大活跃 Warp 数：$\lfloor 16384 / 1024 \rfloor = 16$；单 SM 最大活跃 Warp 数：
+\[W_{\text{reg}}^{(A)} = \min(64,\ 4 \times 16) = 64\ \text{Warps}\]</li>
+<li>针对 $w_B = 8$ Warps/Block，单 SM 可驻留 Block 数：$\lfloor 64 / 8 \rfloor = 8$ Blocks（共 $8 \times 8 = 64$ Warps）。</li>
+<li>实际 SM Occupancy：
+\[\text{Occupancy}^{(A)} = \frac{64}{64} = \mathbf{100.00\%}\]</li>
+</ol>
+</li>
+<li>
+<p><strong>构建 B（$R_{\text{req}} = 52$）</strong>：</p>
+<ol>
+<li>每 Warp 物理寄存器占用（向上按 8 寄存器步长对齐到 56）：
+\[R_{\text{warp}}^{(B)} = \left\lceil \frac{52}{8} \right\rceil \cdot 256 = 7 \cdot 256 = 1792\]</li>
+<li>单子分区最大活跃 Warp 数：$\lfloor 16384 / 1792 \rfloor = \lfloor 9.1428 \rfloor = 9$；单 SM 最大活跃 Warp 数：
+\[W_{\text{reg}}^{(B)} = \min(64,\ 4 \times 9) = 36\ \text{Warps}\]</li>
+<li><strong>关键整数块取整陷阱</strong>：虽然寄存器理论上够塞进 36 个 Warp，但每个 Block 需要 $w_B = 8$ 个完整 Warp，因此单 SM 实际最多只能驻留：
+\[\text{Blocks}_{\text{reg}}^{(B)} = \left\lfloor \frac{36}{8} \right\rfloor = 4\ \text{Blocks}\]
+（剩余的 $36 - 32 = 4$ 个 Warp 槽位被碎片浪费！）</li>
+<li>实际 SM Occupancy：
+\[\text{Occupancy}^{(B)} = \frac{4 \times 8}{64} = \frac{32}{64} = \mathbf{50.00\%}\]</li>
+</ol>
+<p>仅从寄存器维度看，<code>-dc</code> 导致的跨文件非内联与寄存器膨胀，使 SM 并发度直接从 <strong>100% 拦腰折断至 50%</strong>！</p>
+</li>
+</ul>
+<p><strong>2. Local Memory 溢出流量估算与 <code>-maxrregcount</code> vs <code>-dlto</code> 对比</strong>：</p>
+<ul>
+<li><strong>额外 LMEM 访存流量</strong>：每次调用产生 <code>24 bytes spill stores + 24 bytes spill loads = 48 bytes</code> 访存，64 次循环迭代下单个线程产生 $48 \times 64 = 3072\ \text{bytes} = 3\ \text{KB}$ 溢出访存；每 $10^6$ 个线程仅溢出就额外产生：
+\[10^6 \times 3072\ \text{bytes} \approx 3.072 \times 10^9\ \text{bytes} \approx \mathbf{2929.7\ \text{MiB}\ (\approx 3.07\ \text{GB})}\]
+这还不算每线程 48 字节 <code>stack frame</code> 在活跃 Warp 间挤占 L1 Cache 造成的正常数据缓存行驱逐（Cache Thrashing）。</li>
+<li><strong>为何强行 <code>-Xptxas=-maxrregcount=32</code> 往往适得其反？</strong>：在无 LTO 的 <code>-dc</code> 模式下，跨文件调用边界依然存在，ABI 寄存器保存需求并未消失；强行把上限压死到 32 只会逼迫 <code>ptxas</code> 把原本还能留在寄存器里的循环变量也一并溢出到 Local Memory，<code>spill stores</code>/<code>spill loads</code> 会成倍暴涨，导致 L1/HBM 带宽彻底饱和，性能比 52 寄存器时更差。</li>
+<li><strong>为何构建 C（<code>-dc -dlto</code>）能根治问题？</strong>：<code>nvlink</code> 在链接阶段拿到全部 <code>.o</code> 的 NVVM IR 后，将 <code>math_ops.cu</code> 中的辅助函数重新内联进 <code>stencil_kernel</code>，<strong>从根源上消灭了 <code>CALL</code>/<code>RET</code> 指令与 Device ABI 栈帧约束</strong>，不仅 <code>stack frame</code> 与 <code>spill</code> 同步归零，寄存器占用也自然回落到 32，无需牺牲代码模块化即可 100% 恢复至满 Occupancy 与原版峰值性能。</li>
+</ul>
+</div></details>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../02-06-understanding-memory/"><span class="pager-dir">← 上一节 (2.6)</span><span class="pager-title">2.6 统一与系统内存</span></a>
+        <a class="pager-card next" href="../03-01-advanced-host-programming/"><span class="pager-dir">下一节 (3.1) →</span><span class="pager-title">3.1 高级主机 API 与特性</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#一nvcc-编译管线全景从-cu-到-elfpe">一、NVCC 编译管线全景：从 .cu 到 ELF/PE</a></li><li class="toc-h3"><a href="#11-底层工具链细粒度-ascii-管线图">1.1 底层工具链细粒度 ASCII 管线图</a></li><li class="toc-h3"><a href="#12-工程级产物透视命令">1.2 工程级产物透视命令</a></li><li class="toc-h2"><a href="#二虚拟架构-vs-真实架构与-gencode-完整兼容矩阵">二、虚拟架构 vs 真实架构与 -gencode 完整兼容矩阵</a></li><li class="toc-h3"><a href="#21-arch-gencode-完整架构兼容矩阵">2.1 -arch / -gencode 完整架构兼容矩阵</a></li><li class="toc-h3"><a href="#22-深度拆解为什么-sm90-vs-sm90a-vs-sm100f-成为现代-cuda-必修课">2.2 深度拆解：为什么 sm_90 vs sm_90a vs sm_100f 成为现代 CUDA 必修课？</a></li><li class="toc-h3"><a href="#23-生产级多架构-gencode-配方与宏守卫模式">2.3 生产级多架构 -gencode 配方与宏守卫模式</a></li><li class="toc-h3"><a href="#24-驱动-jit-编译机制与验证手段">2.4 驱动 JIT 编译机制与验证手段</a></li><li class="toc-h2"><a href="#三全程序编译-vs-分离编译-rdctruevs-设备端-lto-dlto">三、全程序编译 vs 分离编译（-rdc=true）vs 设备端 LTO（-dlto）</a></li><li class="toc-h3"><a href="#31-rdctrue无-lto性能回退的四大底层根因">3.1 -rdc=true（无 LTO）性能回退的四大底层根因</a></li><li class="toc-h3"><a href="#32-设备端-lto-dlto如何零损耗恢复性能">3.2 设备端 LTO（-dlto）如何零损耗恢复性能</a></li><li class="toc-h3"><a href="#33-三种编译模式工程对比">3.3 三种编译模式工程对比</a></li><li class="toc-h2"><a href="#四-xptxas-v-res-usage-寄存器与溢出诊断手册">四、-Xptxas -v / -res-usage 寄存器与溢出诊断手册</a></li><li class="toc-h3"><a href="#41-推荐的编译期诊断组合命令">4.1 推荐的编译期诊断组合命令</a></li><li class="toc-h3"><a href="#42-寄存器压力到-sm-occupancy-的硬件量化推导">4.2 寄存器压力到 SM Occupancy 的硬件量化推导</a></li><li class="toc-h2"><a href="#五调试剖析压缩与编译提速工程速查">五、调试、剖析、压缩与编译提速工程速查</a></li><li class="toc-h2"><a href="#六工程实战演练与深度自测">六、工程实战演练与深度自测</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../../assets/app.js"></script>
+  <script src="../../assets/widgets.js"></script>
+</body>
+</html>

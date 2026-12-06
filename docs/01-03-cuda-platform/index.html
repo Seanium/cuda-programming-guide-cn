@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>1.3 CUDA 平台全景（The CUDA Platform） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="驱动/运行时栈、数学加速库、编译器工具链与多语言绑定生态" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/01-03-cuda-platform/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link active" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">1.3 · 完整译文版</div>
+        <h1 class="chapter-title">1.3 CUDA 平台全景（The CUDA Platform）</h1>
+        <p class="chapter-subtitle">驱动/运行时栈、数学加速库、编译器工具链与多语言绑定生态</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/01-03-cuda-platform/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>NVIDIA CUDA 平台由众多软件组件、硬件模块以及支撑异构系统计算的关键技术共同构成。本章旨在介绍应用开发者必须理解的 CUDA 平台基础概念与核心组成。与《编程模型》一章类似，本章内容不局限于任何特定编程语言，而是适用于所有基于 CUDA 平台的技术与软件栈。</p>
+<h2 id="131-计算能力与流多处理器版本compute-capability-amp-sm-versions">1.3.1 计算能力与流多处理器版本（Compute Capability &amp; SM Versions）</h2>
+<p>每一款 NVIDIA GPU 都拥有一个<strong>计算能力（Compute Capability，简称 CC）</strong>编号，用于标识该 GPU 支持的硬件特性并规定其部分硬件参数规格。完整规格详见附录第 5.1 节，所有 NVIDIA GPU 及其对应计算能力的最新列表维护在官方 <em>CUDA GPU Compute Capability</em> 页面中。</p>
+<p>计算能力采用 <code>X.Y</code> 格式的主版本号与次版本号表示，其中 <code>X</code> 为主版本号（major version），<code>Y</code> 为次版本号（minor version）。例如，计算能力 <code>12.0</code> 的主版本号为 <code>12</code>，次版本号为 <code>0</code>。计算能力直接对应流多处理器（Streaming Multiprocessor，SM）的版本号：例如，CC <code>12.0</code> GPU 内部的 SM 版本号为 <code>sm_120</code>。该版本号用于标记编译生成的 GPU 二进制文件。</p>
+<p>第 5.1.1 节演示了如何在运行时查询并确定系统中各块 GPU 的计算能力。</p>
+<h2 id="132-cuda-toolkit-与-nvidia-驱动">1.3.2 CUDA Toolkit 与 NVIDIA 驱动</h2>
+<p><strong>NVIDIA 驱动（NVIDIA Driver）</strong>可以理解为 GPU 的操作系统。它必须安装在宿主机的操作系统上，是驱动 GPU 执行一切任务（包括显示与图形功能）的必备基础软件组件。NVIDIA 驱动构成了 CUDA 平台的底层基石；除 CUDA 外，它还提供所有其他访问 GPU 的接口（例如 Vulkan 与 Direct3D）。NVIDIA 驱动使用诸如 <code>r580</code> 这样的版本号进行标识。</p>
+<p><strong>CUDA Toolkit（CUDA 工具包）</strong>是一套用于编写、构建与分析 GPU 计算软件的库、头文件和工具集合。CUDA Toolkit 是独立于 NVIDIA 驱动的软件产品。</p>
+<p><strong>CUDA 运行时（CUDA Runtime）</strong>是 CUDA Toolkit 提供的一个特殊核心库。CUDA 运行时同时提供了一套 API 以及若干语言扩展，用于处理常见任务，例如分配显存、在 GPU 之间或 GPU 与 CPU 之间拷贝数据，以及启动核函数（kernel）。其中由 CUDA 运行时暴露的编程接口统称为 <strong>CUDA 运行时 API（CUDA Runtime API）</strong>。</p>
+<p>关于不同 GPU 架构、NVIDIA 驱动版本与 CUDA Toolkit 版本之间的完整兼容规则，请参阅官方 <em>CUDA Compatibility</em> 文档。</p>
+<h3 id="1321-cuda-运行时-api-与-cuda-驱动-api">1.3.2.1 CUDA 运行时 API 与 CUDA 驱动 API</h3>
+<p>CUDA 运行时 API 构建在一个更底层的接口之上，该底层接口称为 <strong>CUDA 驱动 API（CUDA Driver API）</strong>，由 NVIDIA 驱动直接暴露。本指南主要聚焦于 CUDA 运行时 API；如有需要，开发者也完全可以仅使用驱动 API 实现相同的全部功能。部分高级特性仅通过驱动 API 提供。应用程序可以单独使用其中任一 API，也可以将两者互操作混用（关于运行时 API 与驱动 API 的互操作机制，详见“CUDA 驱动 API”一节）。</p>
+<ul>
+<li>CUDA 运行时 API 完整参考见 <em>CUDA Runtime API Documentation</em>。</li>
+<li>CUDA 驱动 API 完整参考见 <em>CUDA Driver API Documentation</em>。</li>
+</ul>
+<div class="callout"><p><strong>平台生态补充：CUDA 兼容性模型、CUDA-X 加速库与性能分析工具链</strong></p>
+<p>为便于结合实际工程理解 CUDA Toolkit 与 NVIDIA 驱动的协作边界，以下对官方 <em>CUDA Compatibility</em> 文档及 Toolkit 核心组件作要点汇总：</p>
+<ol>
+<li><strong>Toolkit 与驱动兼容性模型</strong>：
+<ul>
+<li><strong>向后兼容（Backward Compatibility）</strong>：新版 NVIDIA 驱动向下兼容基于旧版 CUDA Toolkit 编译的应用程序（用户态与内核态驱动 ABI 保持向后稳定）。</li>
+<li><strong>次版本兼容（Minor Version Compatibility，MVC）</strong>：在同一 CUDA 主版本号内（如 CUDA 12.x 或 13.x 系列），使用较新次版本 Toolkit 编译的程序，无需升级主机驱动，即可运行在满足最低基准版本的同主版本驱动上。</li>
+<li><strong>前向兼容（CUDA Forward Compatibility）</strong>：针对数据中心级 GPU，在企业级长期支持（LTS）旧版内核驱动无法立刻升级时，可通过部署独立的 <code>cuda-compat</code> 用户态驱动兼容包，使新版 CUDA Toolkit 构建的容器或应用直接运行在旧内核驱动宿主机上。</li>
+</ul>
+</li>
+<li><strong>CUDA-X 领域加速库生态</strong>：
+<ul>
+<li><strong>cuBLAS / cuBLASLt</strong>：面向稠密线性代数与 GEMM 的高度优化库，深度适配 Tensor Core 与低精度格式（FP16/BF16/FP8/FP4）。</li>
+<li><strong>cuDNN</strong>：面向深度学习算子（卷积、注意力机制、归一化、激活等）与计算图融合的高性能后端库。</li>
+<li><strong>CUTLASS / CuTe</strong>：开源 C++ 模板库，提供模块化的分层分块（Tiling）、Tensor Core 指令封装与 CuTe 布局代数，用于编写定制化融合矩阵与注意力核函数。</li>
+<li><strong>CCCL（CUDA Core Compute Libraries）</strong>：整合了 <strong>Thrust</strong>（类似 STL 的高层并行算法）、<strong>CUB</strong>（Warp/Block/Device 级高效并行原语，如归约、前缀和、排序）与 <strong>libcudacxx</strong>（CUDA 异构 C++ 标准库扩展）。</li>
+<li><strong>NCCL</strong>：面向多 GPU 与多节点集群的高带宽集合通信库（AllReduce、AllGather、ReduceScatter、AllToAll），自动感知 NVLink、PCIe 与 InfiniBand/RoCE 拓扑。</li>
+<li><strong>cuFFT</strong>：高性能一维至三维快速傅里叶变换库（另配套 cuSPARSE、cuSOLVER、cuRAND 等科学计算库）。</li>
+</ul>
+</li>
+<li><strong>性能剖析与正确性调试工具</strong>：
+<ul>
+<li><strong>NVIDIA Nsight Systems（<code>nsys</code>）</strong>：系统级全链路时间线剖析工具，定位 CPU 线程调度、CUDA API 发射延迟、流并发、主机-设备数据拷贝重叠及 GPU 空闲气泡。</li>
+<li><strong>NVIDIA Nsight Compute（<code>ncu</code>）</strong>：单核函数微架构级剖析工具，提供 Roofline 算术强度分析、SM 计算/显存吞吐利用率、Warp 停顿原因（Stall Reasons）、Bank 冲突与合并访存效率诊断。</li>
+<li><strong>Compute Sanitizer（<code>compute-sanitizer</code>）</strong>：GPU 运行时正确性检查套件，内置 <code>memcheck</code>（越界与非法访存）、<code>racecheck</code>（共享内存数据竞争）、<code>initcheck</code>（未初始化显存读取）和 <code>synccheck</code>（线程同步原语误用）。</li>
+</ul>
+</li>
+</ol>
+</div>
+<h2 id="133-并行线程执行虚拟指令集ptx">1.3.3 并行线程执行虚拟指令集（PTX）</h2>
+<p>CUDA 平台中一个极为关键、却常常隐于幕后的层级是<strong>并行线程执行（Parallel Thread Execution，简称 PTX）</strong>虚拟指令集架构（Virtual ISA）。PTX 是面向 NVIDIA GPU 的一种高层汇编语言，它在真实 GPU 硬件的物理指令集架构（ISA）之上提供了一层稳定的抽象。与其他计算平台类似，开发者可以直接使用该汇编语言编写程序，但这通常会为软件开发引入不必要的复杂度与维护难度。</p>
+<p>领域特定语言（DSL）以及各类高级语言的编译器可以将 PTX 作为中间表示（Intermediate Representation，IR）来生成代码，随后借助 NVIDIA 提供的离线编译工具或即时编译（JIT）工具生成可执行的 GPU 二进制代码。这一机制使 CUDA 平台能够支持除 NVIDIA 官方工具链（如 NVIDIA CUDA 编译器 <code>nvcc</code>）之外的多种编程语言与编译器生态。</p>
+<p>由于 GPU 的硬件能力随代际不断演进和扩展，PTX 虚拟 ISA 规范也采用版本化管理。与 SM 版本号一样，PTX 版本直接对应某个计算能力。例如，完整支持计算能力 <code>8.0</code> 所有特性的 PTX 虚拟架构称为 <code>compute_80</code>。</p>
+<p>关于 PTX 的完整规范详见官方 <em>PTX ISA</em> 文档。</p>
+<h2 id="134-cubin-与-fatbin-二进制容器">1.3.4 Cubin 与 Fatbin 二进制容器</h2>
+<p>CUDA 应用程序和加速库通常使用高级语言（如 C++）编写。高级语言源码先被编译为 PTX，随后 PTX 再被编译为面向特定物理 GPU 的真实机器码二进制文件，称为 <strong>CUDA 二进制（CUDA binary）</strong>，简称 <strong>cubin</strong>。每一个 cubin 都采用针对特定 SM 版本（例如 <code>sm_120</code>）的专用二进制格式。</p>
+<p>使用 GPU 计算的可执行文件和库二进制中同时包含 CPU 代码与 GPU 代码。其中 GPU 代码存放在一个名为 <strong>fatbin</strong> 的容器中。一个 fatbin 可以容纳面向多个不同目标架构的 cubin 以及 PTX 代码。例如，一个应用程序在构建时可以嵌入多种不同 GPU 架构（即不同 SM 版本）的二进制代码；当应用程序运行时，系统会将其 GPU 代码加载到当前物理 GPU 上，并自动从 fatbin 中挑选最适配该 GPU 的二进制版本执行。</p>
+<figure class="book-figure"><img src="../assets/images/fatbin.png" alt="图 10：可执行文件或库二进制包含 CPU 二进制代码与存放 GPU 代码的 fatbin 容器。fatbin 可同时封装多个 SM 版本的 cubin（如 SM_80、SM_86、SM_100）以及用于面向未来目标架构进行 JIT 编译的 PTX 虚拟 ISA 代码（如 COMPUTE_120 PTX）。" loading="lazy" /><figcaption>图 10：可执行文件或库二进制包含 CPU 二进制代码与存放 GPU 代码的 fatbin 容器。fatbin 可同时封装多个 SM 版本的 cubin（如 SM_80、SM_86、SM_100）以及用于面向未来目标架构进行 JIT 编译的 PTX 虚拟 ISA 代码（如 COMPUTE_120 PTX）。</figcaption></figure>
+<p>fatbin 还可以包含一个或多个版本的 PTX GPU 代码，其用途详见下文“PTX 兼容性”一节。图 10 展示了一个可执行文件或库二进制的典型结构示例：其中既包含多个 SM 版本的 cubin 代码，也包含一份 PTX 代码。</p>
+<h3 id="1341-二进制兼容性binary-compatibility">1.3.4.1 二进制兼容性（Binary Compatibility）</h3>
+<p>NVIDIA GPU 在特定条件下提供二进制兼容性保证。具体而言：<strong>在同一计算能力主版本号内部，只要目标 GPU 的次版本号大于或等于 cubin 编译时指定的次版本号，该 GPU 即可加载并执行该 cubin。</strong> 例如，如果应用程序中包含面向计算能力 <code>8.6</code> 编译的 cubin，则该 cubin 可以在计算能力 <code>8.6</code> 或 <code>8.9</code> 的 GPU 上直接加载并运行；但它无法在计算能力 <code>8.0</code> 的 GPU 上加载，因为该 GPU 的次版本号 <code>0</code> 低于代码目标次版本号 <code>6</code>。</p>
+<p>NVIDIA GPU <strong>不保证跨主版本号的二进制兼容性</strong>。也就是说，面向计算能力 <code>8.6</code> 编译的 cubin 无法加载到计算能力 <code>9.0</code> 的 GPU 上运行。</p>
+<p>在讨论 GPU 二进制代码时，通常用类似 <code>sm_86</code> 这样的代号来指代其版本，它等价于“面向计算能力 <code>8.6</code> 构建的二进制文件”。这种简写之所以被广泛采用，是因为它正是开发者向 NVIDIA CUDA 编译器 <code>nvcc</code> 指定二进制构建目标的写法。</p>
+<div class="callout"><p><strong>注意（Note）</strong></p>
+<p>二进制兼容性承诺<strong>仅适用于</strong>由 NVIDIA 官方工具（如 <code>nvcc</code>）生成的二进制文件。NVIDIA 不支持手动编辑或自行生成针对 NVIDIA GPU 的机器码二进制文件；一旦对二进制文件进行任何形式的修改，上述兼容性承诺即刻失效。</p>
+</div>
+<h3 id="1342-ptx-兼容性ptx-compatibility">1.3.4.2 PTX 兼容性（PTX Compatibility）</h3>
+<p>如“Cubin 与 Fatbin”一节所述，可执行文件中既可以以二进制（cubin）形式、也可以以 PTX 形式存储 GPU 代码。当应用程序在 fatbin 中保留了 PTX 版本的 GPU 代码时，该 PTX 可以在应用程序运行时通过<strong>即时编译（JIT）</strong>转换为<strong>任何计算能力等于或高于该 PTX 版本的目标 GPU</strong> 的机器码。例如，若应用程序包含针对 <code>compute_80</code> 生成的 PTX 代码，则该 PTX 可在运行时被 JIT 编译为后续架构（如 <code>sm_120</code>）的本地机器码。这一机制实现了面向未来 GPU 架构的前向兼容，无需重新编译应用程序或库。</p>
+<h3 id="1343-即时编译just-in-time-compilationjit">1.3.4.3 即时编译（Just-in-Time Compilation，JIT）</h3>
+<p>应用程序在运行时加载的 PTX 代码会由设备驱动编译为物理 GPU 二进制代码，这一过程称为<strong>即时编译（JIT compilation）</strong>。即时编译会增加应用程序的加载耗时，但它使程序能够自动受益于每一次新版设备驱动所引入的编译器优化改进，同时也允许已有二进制程序运行在编译时尚未问世的新一代 GPU 上。</p>
+<p>当设备驱动为某个应用程序完成 PTX 即时编译后，会自动将生成的二进制代码缓存一份副本，以避免后续再次启动同一应用时重复编译。该缓存称为<strong>计算缓存（Compute Cache）</strong>。当设备驱动升级时，计算缓存会自动失效，从而确保应用程序能够充分利用新驱动内置 JIT 编译器带来的性能改进。</p>
+<p>相较于早期版本的 CUDA，运行时触发 PTX JIT 编译的时机与方式已经大幅放宽，开发者可以更灵活地控制何时、以及是否对部分或全部核函数执行 JIT 编译。关于可用选项与控制方式，详见“延迟加载（Lazy Loading）”一节；此外还存在若干用于调控 JIT 行为的环境变量，详见“CUDA 环境变量”一节。</p>
+<p>除使用 <code>nvcc</code> 离线编译 CUDA C++ 设备代码外，开发者还可以使用 <strong>NVRTC</strong> 在运行时将 CUDA C++ 设备源码直接编译为 PTX。NVRTC 是面向 CUDA C++ 的运行时编译库，更多详情请参阅 <em>NVRTC User Guide</em>。</p>
+<h3 id="1344-二进制最终化binary-finalization">1.3.4.4 二进制最终化（Binary Finalization）</h3>
+<p>自<strong>计算能力 <code>10.0</code></strong> 起，同一架构家族内部的二进制兼容性改为由 NVIDIA 驱动以软件方式进行管理。面向 CC <code>10.0</code> 及后续架构生成的 cubin 采用了一种扩展的二进制表示格式，以支持同家族内的二进制兼容。针对某一特定目标架构生成（完成最终化，finalized）的二进制文件，既可以直接在该目标架构上原生运行，也可以在运行时被重新最终化（re-finalized）以适配任何保证具备二进制兼容性的同家族 GPU。计算能力 <code>9.x</code> 及更早架构的 cubin 不支持运行时重新最终化。</p>
+<p>当一个为某一目标架构生成的 CC <code>10.0</code> 及以上 cubin 被加载到同一 GPU 家族中另一款兼容架构上时，驱动会执行即时最终化（just-in-time finalization），将该 cubin 绑定至当前目标 GPU 的物理架构。这一过程称为<strong>异目标最终化（off-target finalization）</strong>。</p>
+<p>异目标最终化支撑了<strong>异目标执行（off-target execution）</strong>——即面向某一架构最终化的 cubin 能够在同一 GPU 家族的另一款兼容架构上运行。相对地，当 cubin 被加载到其构建时指定的同一架构上运行时，称为<strong>同目标执行（on-target execution）</strong>；同目标执行无需额外的最终化步骤。</p>
+<p>用于异目标执行的即时最终化不应与 PTX 即时编译（PTX JIT compilation）相混淆：</p>
+<ul>
+<li><strong>PTX JIT 编译</strong>：将虚拟指令集 PTX 从头编译为已针对目标架构完成最终化的 GPU 机器码二进制。</li>
+<li><strong>cubin 异目标最终化</strong>：对已有的 cubin 二进制进行重新最终化，使其适配另一款同家族兼容架构。</li>
+</ul>
+<p>异目标最终化的开销显著低于 PTX JIT 编译，但与同目标原生执行相比，它仍可能增加模块的加载耗时。</p>
+<p>异目标最终化的具体开销取决于待最终化的代码规模、模块加载期间可用的宿主机 CPU 资源，以及源架构与目标架构之间的关系。加载大型模块或大量模块的应用程序在发生异目标最终化时，可能会观察到启动时间变长。</p>
+<p>与 PTX JIT 编译类似，NVIDIA 驱动可以缓存 cubin 异目标最终化的结果，以避免后续重复启动应用时再次执行最终化工作。该缓存由第 5.2.2 节所述的同一组 CUDA 缓存环境变量进行控制。</p>
+<h4>1.3.4.4.1 延迟函数最终化（Lazy Function Finalization，LFF）</h4>
+<p>在进行异目标最终化时，<strong>延迟函数最终化（Lazy Function Finalization，简称 LFF）</strong>默认处于启用状态。启用 LFF 后，驱动不会在模块加载阶段一次性最终化整个 cubin，而是推迟到某个核函数实际被启动时，才对该核函数及其可能调用的设备函数执行最终化。</p>
+<p>当应用程序加载了一个体积庞大的模块、但实际仅调用其中一小部分核函数时，LFF 可以显著缩短模块加载时间。例如，应用程序链接了一个大型加速库，却只启动了库中的少数几个核函数。</p>
+<p>反之，当应用程序几乎会用到模块中的所有函数时，LFF 可能并无收益。<strong>急切最终化（Eager Finalization）</strong>可以利用多个宿主机 CPU 线程并行处理，并且其最终化结果可以写入计算缓存；而在 LFF 激活状态下，<strong>并行最终化与结果缓存均被禁用</strong>。如需对比 LFF 与多线程急切最终化的性能表现，可设置如下环境变量：</p>
+<pre><code class="hljs language-bash">CUDA_DISABLE_FUNCTION_LAZY_FINALIZATION=1
+CUDA_BINARY_LOADER_THREAD_COUNT=&lt;N&gt;
+</code></pre>
+<p>在 CUDA 驱动 API 中，用于设置二进制加载器线程数的等价选项为 <code>CU_JIT_BINARY_LOADER_THREAD_COUNT</code>。更多调控开关请参阅“CUDA 环境变量”一节。</p>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../01-02-programming-model/"><span class="pager-dir">← 上一节 (1.2)</span><span class="pager-title">1.2 编程模型 (SIMT &amp; Tile)</span></a>
+        <a class="pager-card next" href="../02-01-intro-to-cuda-cpp/"><span class="pager-dir">下一节 (2.1) →</span><span class="pager-title">2.1 CUDA C++ 入门</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#131-计算能力与流多处理器版本compute-capability-amp-sm-versions">1.3.1 计算能力与流多处理器版本（Compute Capability &amp;amp; SM Versions）</a></li><li class="toc-h2"><a href="#132-cuda-toolkit-与-nvidia-驱动">1.3.2 CUDA Toolkit 与 NVIDIA 驱动</a></li><li class="toc-h3"><a href="#1321-cuda-运行时-api-与-cuda-驱动-api">1.3.2.1 CUDA 运行时 API 与 CUDA 驱动 API</a></li><li class="toc-h2"><a href="#133-并行线程执行虚拟指令集ptx">1.3.3 并行线程执行虚拟指令集（PTX）</a></li><li class="toc-h2"><a href="#134-cubin-与-fatbin-二进制容器">1.3.4 Cubin 与 Fatbin 二进制容器</a></li><li class="toc-h3"><a href="#1341-二进制兼容性binary-compatibility">1.3.4.1 二进制兼容性（Binary Compatibility）</a></li><li class="toc-h3"><a href="#1342-ptx-兼容性ptx-compatibility">1.3.4.2 PTX 兼容性（PTX Compatibility）</a></li><li class="toc-h3"><a href="#1343-即时编译just-in-time-compilationjit">1.3.4.3 即时编译（Just-in-Time Compilation，JIT）</a></li><li class="toc-h3"><a href="#1344-二进制最终化binary-finalization">1.3.4.4 二进制最终化（Binary Finalization）</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

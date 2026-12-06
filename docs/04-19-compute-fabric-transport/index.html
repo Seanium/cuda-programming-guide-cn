@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4.19 计算织物传输（Compute Fabric Transport / NVLink Fabric） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="多节点 NVLink Fabric 句柄共享、IMEX 域与机架级统一显存池访问" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/04-19-compute-fabric-transport/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link active" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">4.19 · 完整译文版</div>
+        <h1 class="chapter-title">4.19 计算织物传输（Compute Fabric Transport / NVLink Fabric）</h1>
+        <p class="chapter-subtitle">多节点 NVLink Fabric 句柄共享、IMEX 域与机架级统一显存池访问</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/04-19-compute-fabric-transport/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>本节系统介绍 CUDA 底层面向大规模 NVLink 计算织物（NVLink Fabric）的<strong>计算织物传输</strong>（Compute Fabric Transport）编程模型。该模型以<strong>逻辑端点</strong>（Logical Endpoint）为核心抽象，为通信库及高性能定制通信核函数提供跨节点、资源导向（Resource-Centric）、显式完成状态与线程级错误报告的异步 GPU 间通信能力。</p>
+<p>计算织物传输通过 NVLink 织物为通信库（例如 NCCL 和 NVSHMEM，通过 NCCL Device API 与 NVSHMEM 接口）提供大规模 GPU 间通信支持。当现有通信库能够匹配所需的通信模式时，绝大多数开发者仍应优先使用这些库。计算织物传输主要面向编写此类通信库的开发者，或需要针对通信库未能很好涵盖的通信模式进行细粒度控制的高级应用程序。定制通信核函数的作者也可以在需要比 NCCL 和 NVSHMEM 设备端 API 更直接的底层访问能力时，将织物操作（Fabric Operations）与这些设备端 API 结合使用。</p>
+<p>单播（Unicast）与多播（Multicast）内存共享 API 允许应用程序将远端物理内存映射到本地虚拟地址空间中，从而跨 NVLink 织物访问对端 GPU 显存。一旦对端显存分配完成映射并授予访问权限，核函数即可像访问本地内存一样，使用普通的加载（Load）和存储（Store）指令（以及面向多播映射的 <code>multimem</code> 指令）对其进行读写。这一模型既是<em>地址导向</em>（address-centric）的，也是<em>内存导向</em>（memory-centric）的：共享的基本单位是虚拟地址到物理内存的映射关系，核函数在对端触及的每一个字节，都必须能通过发起进程所预留并映射的虚拟地址来寻址。</p>
+<p>在大规模 NVLink 织物上，这种模型存在两项根本局限，两者都会直接影响应用程序的编写方式：</p>
+<ol>
+<li><strong>虚拟地址缺乏错误传播通道</strong>：当核函数向对端虚拟地址发出加载或存储指令时，硬件要么返回数据，要么触发内存错误（Memory Fault）——不存在任何可供发起线程检查的中间结果，使得代码无法以编程方式检测并处理故障。在超大规模织物系统中，丢包（Packet Loss）或链路复位（Link Reset）等瞬态错误是有可能发生的；当系统规模达到一定程度时，这些故障就成为弹性容错应用设计必须面对的现实问题。在远端访问期间遭遇织物错误通常会直接导致访问故障（Fault）甚至终止整个进程，而 GPU 核函数对此无计可施——既无法重试（Retry），也无法重路由（Reroute）。</li>
+<li><strong>虚拟地址只能命名内存</strong>：映射本质上是基于物理内存定义的，因此织物上任何非内存类型的资源都完全无法通过虚拟地址映射来访问。</li>
+</ol>
+<p>计算织物传输为通过 NVLink 织物互连的 GPU 提供了一种互补的、<em>资源导向</em>（resource-centric）的模型。应用程序不再需要将对端显存导入本地虚拟地址空间，而是创建一个<strong>逻辑端点（Logical Endpoint）</strong>：一个具名的传输对象，用于表示可通过织物访问的资源。每个逻辑端点由一个 32 位整数——<strong>逻辑端点 ID（Logical Endpoint Id）</strong>——来标识；其内部的目标位置则由该 ID 与一个 64 位偏移量（Offset）共同命名，而非虚拟地址。由于该 ID 命名的是资源本身，这一模型在架构上并不局限于内存（尽管目前内存是逻辑端点所暴露的唯一资源类型）。</p>
+<p>此外，当所有者更改端点背后的支撑内存（Backing Memory）时，对端已导入的端点依然保持有效。对端导入的是端点本身，并将其关联到自身预留的某个逻辑端点 ID 上，而非导入所有者的具体物理内存分配。因此，所有者可以在本地重新绑定（Rebind）以扩容、缩容或替换端点背后的缓冲区，而对端无需重新导入端点，只需继续使用其本地端点 ID 即可。不过，所有者与对端在重新绑定前后仍必须进行同步，以确保对端不会在所有者重新绑定新内存的窗口期内访问该端点；此外，发起落在当前已绑定范围之外的操作属于未定义行为（Undefined Behavior）。相比之下，VMM IPC 导入映射的是某一具体的内存分配对象，因此一旦所有者端调整该分配的大小，对端就必须重新导入并映射新的分配。</p>
+<p>一旦逻辑端点完成创建、共享给需要的对端并绑定了底层资源，设备端代码即可针对对端的逻辑端点 ID 与偏移量发起异步织物操作——包括写入（Put）、读取（Get）、原子操作（Atomics）以及规约（Reductions）。与面向已映射对端地址的加载/存储不同，织物操作会显式报告完成状态（Completion Status），供发起代码检查。一旦发生故障，应用程序可以执行重试、重路由或其他恢复动作，而不必导致整个进程异常终止。[^1]</p>
+<h2 id="4191-先决条件与适用范围">4.19.1. 先决条件与适用范围</h2>
+<p>使用逻辑端点需满足以下前提条件：</p>
+<ul>
+<li><strong>CUDA Driver API</strong>：逻辑端点相关 API 属于底层的 CUDA Driver API。</li>
+<li><strong>NVLink 织物连通性与设备支持</strong>：参与通信的各 GPU 必须能够通过 NVLink 织物彼此可达。设备是否支持逻辑端点取决于 GPU 架构、驱动程序版本以及系统配置，因此应用程序应当通过查询 4.19.2.2 节所述的设备属性来判断支持情况，而不应仅凭所安装的硬件型号自行推断。</li>
+<li><strong>IMEX 守护进程与通道</strong>：跨进程共享逻辑端点使用织物 IPC 句柄（Fabric IPC Handles），这要求 <strong>NVIDIA IMEX 守护进程（Internode Memory Exchange Daemon）</strong>处于运行状态，并且已正确配置 IMEX 通道（IMEX Channels）。</li>
+</ul>
+<p>逻辑端点既可以在同一物理节点内的进程间共享，也可以在<strong>同一 NVLink 织物（多节点 NVLink，MNNVL）内的不同物理节点进程间</strong>共享。其织物 IPC 句柄机制与虚拟内存管理（VMM）API 所使用的机制类似。关于织物句柄与 IMEX 通道的更多底层机制，可参阅指南中的「虚拟内存管理（Virtual Memory Management）」章节。</p>
+<div class="callout"><p><strong>关联背景说明：MNNVL、IMEX 域隔离与 VMM / 多播对象基础</strong>
+本节 API 构建在 CUDA 多节点 NVLink（Multi-Node NVLink，MNNVL）基础设施之上，并与 VMM 织物共享及多播共享机制共享同一套控制平面基础设施：</p>
+<ol>
+<li><strong>IMEX 守护进程与安全隔离</strong>：在 MNNVL 集群中，每个计算节点运行 <code>nvidia-imex</code> 守护进程，并由集群管理器分配共享密钥与隔离的 <strong>IMEX 域（IMEX Domain）</strong>及通道设备（<code>/dev/nvidia-caps-imex-channels/</code>）。只有同属一个 IMEX 域且拥有对应 IMEX 通道权限的进程才能导入彼此导出的织物句柄，从而在多租户作业间实现硬件与控制面双重隔离。</li>
+<li><strong>VMM 织物句柄（<code>CU_MEM_HANDLE_TYPE_FABRIC</code>）</strong>：传统地址导向的跨节点共享通过 <code>cuMemCreate</code> 请求 <code>CU_MEM_HANDLE_TYPE_FABRIC</code> 分配物理显存，再经 <code>cuMemExportToShareableHandle</code> / <code>cuMemImportFromShareableHandle</code> 交换句柄并映射为本地虚拟地址；而本节中绑定到可共享逻辑端点的支撑物理内存同样需要具备 <code>CU_MEM_HANDLE_TYPE_FABRIC</code> 外部可共享属性。</li>
+<li><strong>VMM 多播对象与 NVLS（NVLink SHARP）</strong>：传统多播内存共享通过 <code>cuMulticastCreate</code> 创建多播对象并将各设备物理显存绑定至 NVSwitch 网内规约引擎（NVLS SHARP），再通过 <code>multimem</code> 指令执行硬件广播与网内规约；本节的<strong>多播逻辑端点</strong>（<code>CU_LOGICAL_ENDPOINT_TYPE_MULTICAST</code>）正是其在计算织物传输模型中的对应抽象。</li>
+</ol>
+</div>
+<h2 id="4192-预备知识">4.19.2. 预备知识</h2>
+<p>以下定义确立了本节后续内容所使用的核心对象与操作原语。</p>
+<h3 id="41921-核心定义">4.19.2.1. 核心定义</h3>
+<p><strong>逻辑端点 ID（Logical Endpoint Id）：</strong>逻辑端点 ID（<code>CUlogicalEndpointId</code>）是一个 32 位无符号整数，用于在单个进程内部命名某个逻辑端点。端点 ID 是<strong>进程局部（Process-Local）</strong>的：每个进程通过 <code>cuLogicalEndpointIdReserve</code> 预留一段属于自己的 ID 范围，并自行决定将哪一个已预留的 ID 关联到给定的端点。织物操作通过该 ID 加上偏移量来寻址目标端点。单个端点 ID 仅命名一个端点，但多个 ID 可以同时命名同一个端点（别名）。端点 ID 通过 <code>cuLogicalEndpointCreate</code> 或 <code>cuLogicalEndpointImport</code> 与端点建立关联；在调用 <code>cuLogicalEndpointIdRelease</code> 释放端点 ID 之前，必须先通过 <code>cuLogicalEndpointDestroy</code> 解除该关联。在端点 ID 仍关联着某个端点时将其释放属于未定义行为。已释放的 ID 可在后续预留中被重新分配。4.19.6 节详细阐述了逻辑端点 ID 的完整生命周期。</p>
+<p><strong>逻辑端点（Logical Endpoint）：</strong>逻辑端点是一个传输对象，表示可通过 NVLink 织物访问的资源，对外暴露为一段有界的偏移量空间（Bounded Offset Space）。创建端点会分配用于路由发往该端点的织物操作所需的底层资源。随后，应用程序必须显式地将目标资源绑定到该端点偏移量空间的一个或多个区间上。织物操作使用与之关联的端点 ID 以及该空间内的偏移量来命名目标。当进程调用 <code>cuLogicalEndpointCreate</code> 创建端点或调用 <code>cuLogicalEndpointImport</code> 导入对端端点时，该端点便与一个已预留的 ID 建立了关联。在显式解绑资源之前直接销毁端点关联会自动解绑这些资源，但<strong>不会</strong>销毁资源本身；然而，在资源尚未从端点解绑之前就销毁底层资源属于未定义行为。4.19.3 节概述了端点的生命周期。</p>
+<p><strong>单播逻辑端点（Unicast Logical Endpoint）：</strong>单播逻辑端点表示一个点对点（Point-to-Point）传输目标。它在创建时指定唯一的所有者设备（Owner Device），端点所绑定的内存驻留在该所有者设备上。对端设备通过针对该端点 ID 发起 Put 或 Get 操作，将数据写入所有者已绑定的内存或从中读取数据。</p>
+<p><strong>多播逻辑端点（Multicast Logical Endpoint）：</strong>多播逻辑端点表示一个在每个偏移量处暴露多个资源的传输目标。在绑定自身资源之前，每个参与进程都必须先将其设备添加到该多播端点中，随后再将本地资源绑定到该端点。这些绑定共同为团队中的每个成员创建了一个副本（Replica）。针对该多播端点发起的织物操作将访问每个副本中对应的同一偏移量位置。多播逻辑端点是「多播内存共享（Multicast Memory Sharing）」章节中所述 VMM 多播对象在计算织物传输模型中的对应物。</p>
+<p><strong>计算织物传输句柄（Compute Fabric Transport Handle）：</strong>计算织物传输句柄是传统虚拟内存指针的资源导向替代品。它由一对「逻辑端点 ID + 偏移量」构成：逻辑端点 ID 在 NVLink 织物上选定目标（单播端点的所有者设备，或多播团队），而偏移量选定该目标已绑定内存中的具体位置。织物操作使用该句柄替代对端虚拟地址。</p>
+<p><strong>逻辑端点团（Logical Endpoint Clique）：</strong>逻辑端点团（Clique）是一组动态的 GPU 集合，集合内的设备在满足特定能力级别的前提下，能够通过计算织物传输操作彼此互达。<em>团类型（Clique Type）</em>描述所需的能力级别，共有两种逻辑端点团类型：<code>CU_CLIQUE_TYPE_UNICAST_LOGICAL_ENDPOINT</code> 与 <code>CU_CLIQUE_TYPE_MULTICAST_LOGICAL_ENDPOINT</code>。<em>团 ID（Clique Id）</em>是一个 32 位整数，用于命名这一动态 GPU 集合。如果尝试将逻辑端点导入到与导出设备不属于同一个团的设备上，导入将失败；如果尝试向多播逻辑端点添加不属于同一个团的设备，创建/添加也将失败。单个设备可以同时属于多个团。程序可使用 <code>cuDeviceGetCliqueCount</code> 和 <code>cuDeviceGetCliqueInfo</code> 查询设备所属的团信息。</p>
+<p><strong>端点绑定（Endpoint Binding）：</strong>端点绑定是指在逻辑端点的偏移量空间区间与应用程序提供的物理内存分配之间建立映射关联。应用程序既可以通过已映射的虚拟地址调用 <code>cuLogicalEndpointBindAddr</code> 进行绑定，也可以通过物理分配句柄调用 <code>cuLogicalEndpointBindMem</code> 进行绑定。织物操作仅对已绑定的端点区间有效，且所有绑定必须满足端点的对齐与尺寸限制（详见 4.19.8 节与 4.19.6.1 节）。</p>
+<p>所有织物操作均为<strong>异步（Asynchronous）</strong>操作：发起操作仅启动传输本身，其完成状态与错误信息会通过各操作所配置的完成机制显式上报（详见 4.19.10 节）。</p>
+<p><strong>写入与读取操作（Put and Get Operations）：</strong>Put 和 Get 是计算织物传输提供的基础数据搬运原语。Put 操作将数据从发起 GPU 搬运到目标逻辑端点；其多播变体 <code>cuda::ptx::fabric_try_put_multimem</code> 对多播逻辑端点执行广播，将源数据写入每个副本对应的偏移量处。Get 操作则将数据从目标逻辑端点搬运到发起 GPU。在两个方向上，远端目标均由逻辑端点 ID 与偏移量标识而非对端虚拟地址，远端内存分配无需映射到发起进程的虚拟地址空间中。</p>
+<p><strong>规约与拉取规约操作（Reduction and Pull-Reduction Operations）：</strong>规约操作（<em>red<em>）使用指定规约算子，将来自发起 GPU 的数据与目标逻辑端点处的数据合并。拉取规约操作（</em>pull_red</em>）从目标多播逻辑端点读取数据，使用规约算子跨多播团队的所有副本合并数值，并将合并结果返回给发起 GPU——它是 <code>multimem.ld_reduce</code> 指令在计算织物传输模型中的对应原语。</p>
+<p><strong>原子操作（Atomic Operations）：</strong>原子操作（<em>atom</em>）在目标逻辑端点上执行原子的读-改-写（Read-Modify-Write）操作。它读取目标原始值，用新值覆写该位置，并将<strong>原始值</strong>返回给发起端（相比之下，规约操作不返回原始值）。用于计算新值的算子包括 <code>add</code>、<code>min</code>、<code>max</code>，以及按位 <code>and</code>、<code>or</code>、<code>xor</code>。交换（Exchange）操作直接存入用户提供的值；比较并交换（Compare-and-Swap，CAS）仅当目标位置保存着预期的比较值时才存入新值。</p>
+<p><strong>计数操作（Counted Operation）：</strong>计数操作是一种特殊的织物操作：当数据抵达目标端时，硬件会自动将目标端的一个字节计数器按实际写入目标的字节数递增。接收方只需等待该计数器达到<em>预期字节数（Expected Byte Count）</em>后再消费数据即可。在计数器达到预期字节数之前，接收方并不知道具体哪些字节已经写入完毕；一旦计数器达到预期字节数，接收方即可安全地消费整块数据。该计数器在端点内存中必须满足 <strong>256 字节边界对齐</strong>。使用计数操作时，端点创建必须显式启用计数操作支持标志（<code>CU_LOGICAL_ENDPOINT_FLAG_COUNTED_OPS</code>），且应用程序在使用该能力前必须先查询设备支持属性（<code>CU_DEVICE_ATTRIBUTE_LOGICAL_ENDPOINT_COUNTED_OPS_SUPPORTED</code>）。</p>
+<p><strong>完成状态与错误报告（Completion Status and Error Reporting）：</strong>每项织物操作均由一个<em>完成对象（Completion Object）</em>进行追踪，该对象在操作完成时发出信号并记录操作状态。等待该对象可以得知被追踪的操作是全部成功完成，还是发生了织物错误。一旦上报失败，应用程序可以查询详细的逐操作错误状态，从而执行重试、重路由或其他恢复流程，而不会导致进程直接崩溃。[^1]</p>
+<p>由于织物操作的写入更新在网络上是<strong>乱序抵达（Delivered Out of Order）</strong>的，即使接收方观测到目标区域的某个位置已被写入（例如目标缓冲区的最后一个字节），也绝不意味着其余部分的传输已经落地。不仅如此，<strong>即使观测到目标区域的所有字节都已写入，也不代表该操作已经成功完成、目标资源可以被复用</strong>——例如，如果确认响应包在网络上丢失，发送端（生产者）会收到错误状态并触发操作重试。因此，应用程序必须显式等待完成对象并检查其上报状态，方可将操作视为真正完成（详见 4.19.10 节）。</p>
+<h3 id="41922-查询设备支持能力">4.19.2.2. 查询设备支持能力</h3>
+<p>由于逻辑端点 API 的可用性取决于 GPU 架构、驱动程序和系统配置，应用程序在使用前必须显式查询各项支持属性。下列设备属性分别描述各项独立能力，应用程序应按需精确查询其拟使用的特性。</p>
+<p><strong>单播逻辑端点支持（Unicast Logical Endpoint Support）</strong></p>
+<p>查询设备是否支持单播逻辑端点：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-type">int</span> unicastSupported = <span class="hljs-number">0</span>;
+<span class="hljs-built_in">cuDeviceGetAttribute</span>(&amp;unicastSupported,
+                     CU_DEVICE_ATTRIBUTE_LOGICAL_ENDPOINT_UNICAST_SUPPORTED,
+                     device);
+<span class="hljs-keyword">if</span> (unicastSupported != <span class="hljs-number">0</span>) {
+    <span class="hljs-comment">// `device` supports unicast logical endpoints</span>
+}
+</code></pre>
+<p><strong>多播逻辑端点支持（Multicast Logical Endpoint Support）</strong></p>
+<p>查询设备是否支持多播逻辑端点：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-type">int</span> multicastSupported = <span class="hljs-number">0</span>;
+<span class="hljs-built_in">cuDeviceGetAttribute</span>(&amp;multicastSupported,
+                     CU_DEVICE_ATTRIBUTE_LOGICAL_ENDPOINT_MULTICAST_SUPPORTED,
+                     device);
+<span class="hljs-keyword">if</span> (multicastSupported != <span class="hljs-number">0</span>) {
+    <span class="hljs-comment">// `device` supports multicast logical endpoints</span>
+}
+</code></pre>
+<p><strong>逻辑端点 IPC 句柄支持（Logical Endpoint IPC Handle Support）</strong></p>
+<p>在导出或导入端点之前，查询设备支持的逻辑端点 IPC 句柄类型。该属性返回 <code>CUlogicalEndpointIpcHandleType</code> 值的位掩码。以下代码检查是否支持用于逻辑端点的织物 IPC 句柄类型：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-type">int</span> supportedHandleTypes = <span class="hljs-number">0</span>;
+<span class="hljs-built_in">cuDeviceGetAttribute</span>(
+    &amp;supportedHandleTypes,
+    CU_DEVICE_ATTRIBUTE_LOGICAL_ENDPOINT_SUPPORTED_HANDLE_TYPES,
+    device);
+<span class="hljs-keyword">if</span> ((supportedHandleTypes &amp;
+     CU_LOGICAL_ENDPOINT_IPC_HANDLE_TYPE_FABRIC) != <span class="hljs-number">0</span>) {
+    <span class="hljs-comment">// `device` supports fabric IPC handles for logical endpoints</span>
+}
+</code></pre>
+<p><strong>计数操作支持（Counted Operations Support）</strong></p>
+<p>计数操作是一项可选能力。在为端点请求 <code>CU_LOGICAL_ENDPOINT_FLAG_COUNTED_OPS</code> 之前，应查询设备是否支持该特性：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-type">int</span> countedOpsSupported = <span class="hljs-number">0</span>;
+<span class="hljs-built_in">cuDeviceGetAttribute</span>(&amp;countedOpsSupported,
+                     CU_DEVICE_ATTRIBUTE_LOGICAL_ENDPOINT_COUNTED_OPS_SUPPORTED,
+                     device);
+<span class="hljs-keyword">if</span> (countedOpsSupported != <span class="hljs-number">0</span>) {
+    <span class="hljs-comment">// `device` supports counted operations via logical endpoints</span>
+}
+</code></pre>
+<p><strong>所有者设备上的单播访问支持（Unicast Access from Owner Device）</strong></p>
+<p>单播端点的所有者设备是在传递给 <code>cuLogicalEndpointCreate</code> 的端点属性中指定的。设备属性 <code>CU_DEVICE_ATTRIBUTE_LOGICAL_ENDPOINT_UNICAST_ACCESS_ON_OWNER_DEVICE_SUPPORTED</code> 指示该所有者设备本身是否能够通过逻辑端点访问自己拥有的单播逻辑端点。若设备不支持此类自访问，所有者设备仍可直接通过虚拟指针访问已绑定的本地内存（事实上，对所有者设备而言，直接指针访问在当前通常具备最佳性能）。除所有者之外的其他设备均可通过与该端点关联的逻辑端点 ID 访问单播端点。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-type">int</span> ownerAccessSupported = <span class="hljs-number">0</span>;
+<span class="hljs-built_in">cuDeviceGetAttribute</span>(&amp;ownerAccessSupported,
+                     CU_DEVICE_ATTRIBUTE_LOGICAL_ENDPOINT_UNICAST_ACCESS_ON_OWNER_DEVICE_SUPPORTED,
+                     device);
+<span class="hljs-keyword">if</span> (ownerAccessSupported != <span class="hljs-number">0</span>) {
+    <span class="hljs-comment">// `device` supports unicast logical endpoint access on the owner device</span>
+}
+</code></pre>
+<h2 id="4193-api-工作流概览">4.19.3. API 工作流概览</h2>
+<p>逻辑端点 API 属于底层 CUDA Driver API，其使用遵循结构清晰的生命周期流程。下列步骤概括了完整工作流，后续各小节将逐一深入展开。整个工作流划分为三个阶段：</p>
+<ul>
+<li><strong>构建阶段（Setup Phase，步骤 1–11）</strong>：验证参与设备属于同一逻辑端点团，预留端点 ID，描述并创建端点，与对端共享端点，确认端点就绪，并在数据搬运开始前分配并绑定支撑内存。</li>
+<li><strong>使用阶段（Use Phase，步骤 12）</strong>：在设备端核函数中针对目标逻辑端点发起织物操作。</li>
+<li><strong>清理阶段（Cleanup Phase，步骤 13）</strong>：在所有使用完成后，解绑并销毁端点、释放 ID 范围并释放底层支撑内存。</li>
+</ul>
+<p>完整 13 个步骤如下：</p>
+<ol>
+<li><strong>验证团成员资格（Verify clique membership）</strong>：按照 4.19.4 节所述，使用 <code>cuDeviceGetCliqueCount</code> 和 <code>cuDeviceGetCliqueInfo</code> 确认所有参与设备均属于同一逻辑端点团。</li>
+<li><strong>预留端点 ID（Reserve ids）</strong>：调用 <code>cuLogicalEndpointIdReserve</code> 预留一段逻辑端点 ID 范围。预留操作按进程独立进行，ID 生命周期及复用与释放规则详见 4.19.6 节。</li>
+<li><strong>描述端点属性（Describe the endpoint）</strong>：填充 <code>CUlogicalEndpointProp</code> 结构体，指定端点类型（单播或多播）、单播的所有者设备或多播的成员数量（group size）、端点尺寸、请求的 IPC 句柄类型（<code>ipcHandleTypes</code>）以及所需标志位——例如使用 <code>CU_LOGICAL_ENDPOINT_FLAG_COUNTED_OPS</code> 启用计数操作支持（参见「计数操作」定义）。</li>
+<li><strong>查询对齐与尺寸上限（Check alignment and size limits）</strong>：针对拟定的属性调用 <code>cuLogicalEndpointGetLimits</code>，获取所需的 <code>bindAlignment</code> 与 <code>maxSize</code>。<code>maxSize</code> 表示当前配置所允许的最大端点尺寸；端点尺寸及全部绑定都必须满足这些约束。</li>
+<li><strong>创建端点（Create the endpoint）</strong>：调用 <code>cuLogicalEndpointCreate</code>，将上述填充好的 <code>CUlogicalEndpointProp</code> 所描述的新端点关联至某个已预留的端点 ID。</li>
+<li><strong>共享端点（Share the endpoint）</strong>：使用 <code>cuLogicalEndpointExport</code> 将端点导出为织物 IPC 句柄，借助任意跨进程通信（IPC）机制将该句柄发送给需要的对端进程，再由各对端进程调用 <code>cuLogicalEndpointImport</code> 导入。<strong>导出和导入端点并不要求端点已经绑定了内存</strong>。</li>
+<li><strong>添加设备（仅多播端点，Add devices）</strong>：对于多播端点，每一个参与设备都必须调用 <code>cuLogicalEndpointAddDevice</code> 加入多播组。各进程需在本地持有该端点之后添加自己的设备，因此多播端点必须先完成共享，再由各进程分别添加设备。</li>
+<li><strong>确认就绪状态（Confirm readiness）</strong>：<code>cuLogicalEndpointCreate</code> 和 <code>cuLogicalEndpointImport</code> 均为非阻塞调用。使用前必须通过 <code>cuLogicalEndpointQuery</code> 确认端点已完全就绪：本地创建的端点需在绑定内存前确认就绪，导入的端点需在核函数对其发起织物操作前确认就绪。</li>
+<li><strong>分配支撑内存（Allocate backing memory）</strong>：使用虚拟内存管理 API（<code>cuMemCreate</code>）或 <code>cudaMallocAsync</code> 分配物理支撑内存。如果端点将被跨进程共享，则其绑定的内存必须支持外部共享（通过已导入的多播端点绑定内存时同样适用此要求）。在创建分配时，应请求织物句柄类型（<code>CU_MEM_HANDLE_TYPE_FABRIC</code>）以启用外部共享能力，并使分配尺寸同时满足 <code>bindAlignment</code> 与物理分配粒度的倍数要求。本步骤与端点创建相互独立，但两者都必须在绑定之前完成。</li>
+<li><strong>绑定内存（Bind memory）</strong>：使用 <code>cuLogicalEndpointBindMem</code>（按分配句柄绑定）或 <code>cuLogicalEndpointBindAddr</code>（按已映射虚拟地址绑定）将物理内存关联到端点。不能向已导入的<em>单播</em>端点绑定内存，但可以向已导入的<em>多播</em>端点绑定内存。织物操作仅对已绑定的区间有效。</li>
+<li><strong>绑定后同步（Synchronize after binding）</strong>：在任何进程发起织物操作之前，参与进程必须在绑定完成后进行跨进程同步（详见 4.19.8 节）。</li>
+<li><strong>使用端点（Use the endpoint）</strong>：启动设备端核函数，针对对端逻辑端点 ID 发起织物操作。</li>
+<li><strong>清理资源（Clean up）</strong>：依次解绑内存、销毁端点、释放 ID 范围并释放支撑内存。</li>
+</ol>
+<h2 id="4194-验证团成员资格">4.19.4. 验证团成员资格</h2>
+<p>在发起任何计算织物传输操作之前，必须确保所有参与设备均属于一个支持所需织物操作集合的团（Clique），并且针对特定团类型，所有参与设备都隶属于<strong>同一个团</strong>。否则，这些设备之间将无法通过该类操作在网络上互通。</p>
+<p>首先，查询当前设备所属团的数量：</p>
+<pre><code class="hljs language-cpp">  <span class="hljs-type">size_t</span> cliqueCount = <span class="hljs-number">0</span>; <span class="hljs-comment">// not modified if there are errors</span>
+  <span class="hljs-built_in">cuDeviceGetCliqueCount</span>(&amp;cliqueCount, cuDevice);
+</code></pre>
+<p>随后，查询当前设备所属全部团的详细信息，并找到我们将要使用的团类型所对应的团 ID。本示例使用的是 <code>CU_CLIQUE_TYPE_UNICAST_LOGICAL_ENDPOINT</code> 类型的团：</p>
+<pre><code class="hljs language-cpp">  <span class="hljs-function">std::vector&lt;CUcliqueInfo&gt; <span class="hljs-title">cliqueInfos</span><span class="hljs-params">(cliqueCount)</span></span>;
+  <span class="hljs-built_in">cuDeviceGetCliqueInfo</span>(cliqueInfos.<span class="hljs-built_in">data</span>(), &amp;cliqueCount, cuDevice);
+  <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> localCliqueId = <span class="hljs-number">0</span>;
+  <span class="hljs-type">bool</span> found = <span class="hljs-literal">false</span>;
+  <span class="hljs-keyword">for</span> (<span class="hljs-type">size_t</span> idx = <span class="hljs-number">0</span>; idx &lt; cliqueCount; ++idx) {
+    <span class="hljs-keyword">if</span> (cliqueInfos[idx].type == CU_CLIQUE_TYPE_UNICAST_LOGICAL_ENDPOINT) {
+      localCliqueId = cliqueInfos[idx].id;
+      found = <span class="hljs-literal">true</span>;
+      <span class="hljs-keyword">break</span>;
+    }
+  }
+</code></pre>
+<p>最后，验证所有参与设备在该团类型下拥有完全一致的团 ID：</p>
+<pre><code class="hljs language-cpp">  <span class="hljs-function">std::vector&lt;<span class="hljs-type">unsigned</span> <span class="hljs-type">int</span>&gt; <span class="hljs-title">allCliqueIds</span><span class="hljs-params">(numRanks)</span></span>;
+  <span class="hljs-built_in">MPI_Allgather</span>(&amp;localCliqueId, <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">unsigned</span> <span class="hljs-type">int</span>), MPI_BYTE,
+                          allCliqueIds.<span class="hljs-built_in">data</span>(), <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">unsigned</span> <span class="hljs-type">int</span>), MPI_BYTE, MPI_COMM_WORLD);
+  <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; numRanks; i++) {
+    <span class="hljs-keyword">if</span> (allCliqueIds[i] != localCliqueId) {
+      <span class="hljs-built_in">fprintf</span>(stderr, <span class="hljs-string">&quot;Rank %d: Clique id %u does not match expected %u\n&quot;</span>, myRank, allCliqueIds[i], localCliqueId);
+      <span class="hljs-keyword">return</span> EXIT_FAILURE;
+    }
+  }
+</code></pre>
+<h2 id="4195-创建逻辑端点">4.19.5. 创建逻辑端点</h2>
+<p>创建与导入端点的第一步是确定当前进程总共需要多少个逻辑端点 ID，然后调用 <code>cuLogicalEndpointIdReserve</code> 预留一段连续 ID 范围；该调用返回这段范围的起始基址 ID。预留的数量应当足够覆盖该进程即将创建或导入的所有端点。同一预留范围内的各个 ID 所关联的端点可以具有不同属性——例如，应用可以为集群中每个 GPU 预留一个 ID，并额外预留一个 ID 给多播端点。下方示例为每个 Rank 预留了一个 ID：</p>
+<pre><code class="hljs language-cpp">  CUlogicalEndpointId leId = <span class="hljs-number">0</span>;
+  <span class="hljs-built_in">cuLogicalEndpointIdReserve</span>(&amp;leId, (<span class="hljs-type">uint32_t</span>)numRanks);
+</code></pre>
+<p>预留 ID 范围后，即可在创建或导入端点时逐一建立关联：本地创建的端点调用 <code>cuLogicalEndpointCreate</code>，远端端点句柄到达后调用 <code>cuLogicalEndpointImport</code>。对于每个本地创建的端点，需在 <code>CUlogicalEndpointProp</code> 中描述其属性。单播端点需要指定持有其绑定内存的唯一所有者设备，并设置端点类型、请求的 IPC 句柄类型（<code>ipcHandleTypes</code>）以及各项标志位（仅在需要时开启计数操作标志）：</p>
+<pre><code class="hljs language-cpp">  CUlogicalEndpointProp endpointProp {};
+  endpointProp.type = CU_LOGICAL_ENDPOINT_TYPE_UNICAST;
+  endpointProp.unicast = {.device = cuDevice};
+  endpointProp.ipcHandleTypes = CU_LOGICAL_ENDPOINT_IPC_HANDLE_TYPE_FABRIC;
+  endpointProp.flags = useCounted ? CU_LOGICAL_ENDPOINT_FLAG_COUNTED_OPS : CU_LOGICAL_ENDPOINT_FLAG_NONE;
+</code></pre>
+<p>端点尺寸在查询到对齐要求与最大尺寸限制后再单独设置（查询与选定尺寸的方法见 4.19.6.1 节）。</p>
+<p>通过调用 <code>cuLogicalEndpointCreate</code>，即可将已预留的 ID 与上述属性描述的端点关联起来。同时创建本地端点并导入对端端点的进程，通常会按参与者数量每人预留一个 ID，以便用「基址 ID + Rank 号」的方式寻址任意对端。下方代码中，每个 Rank 在 <code>leId + myRank</code> 位置创建自身端点：</p>
+<pre><code class="hljs language-cpp">  <span class="hljs-built_in">cuLogicalEndpointCreate</span>(leId + myRank, &amp;endpointProp);
+</code></pre>
+<p><code>cuLogicalEndpointCreate</code> 是<strong>非阻塞</strong>的，因此在它返回的那一刻，端点尚未就绪可用。在向其绑定内存之前，必须按照 4.19.7.1 节所述，通过 <code>cuLogicalEndpointQuery</code> 确认端点已构造完成。</p>
+<p><strong>多播端点（Multicast Endpoint）：</strong>多播端点遵循相同的基本步骤，区别在于属性描述方式以及必须向组内添加全部参与设备。描述多播端点时，将 <code>type</code> 设为 <code>CU_LOGICAL_ENDPOINT_TYPE_MULTICAST</code>，并将 <code>multicast.numDevices</code> 设为多播组中的设备总数。端点创建并共享后，每个参与设备都必须调用 <code>cuLogicalEndpointAddDevice</code> 加入该组。每个进程仅在本地持有该端点后才添加自己的设备——创建者在 <code>cuLogicalEndpointCreate</code> 之后添加，各对端在 <code>cuLogicalEndpointImport</code> 之后添加。在多播组所有成员全部加入之前，该端点不会进入就绪状态。<strong>多播组成员资格在端点的整个生命周期内是永久不变的。</strong></p>
+<h2 id="4196-逻辑端点-id-管理">4.19.6. 逻辑端点 ID 管理</h2>
+<p>逻辑端点 ID 是一个进程局部名称，其生命周期独立于其所标识的逻辑端点对象本身。任意端点 ID 始终处于以下三种状态之一：</p>
+<ul>
+<li><strong>未预留（Not reserved）</strong>：该 ID 当前不属于本进程，不能与任何端点关联。调用 <code>cuLogicalEndpointIdReserve</code> 可将其转为已预留状态。</li>
+<li><strong>已预留（Reserved）</strong>：该 ID 归本进程所有，但尚未指向任何端点。使用已预留 ID 调用 <code>cuLogicalEndpointCreate</code> 或 <code>cuLogicalEndpointImport</code> 会将其与端点关联，转为已关联状态；调用 <code>cuLogicalEndpointIdRelease</code> 则将其归还为未预留状态。</li>
+<li><strong>已关联（Associated）</strong>：该 ID 命名了某个逻辑端点，使用该 ID 发起的织物操作将路由至该端点。调用 <code>cuLogicalEndpointDestroy</code> 会移除这一关联，并将该 ID 退回至已预留状态。</li>
+</ul>
+<p><code>cuLogicalEndpointIdReserve</code> 预留一段包含 <code>count</code> 个端点 ID 的连续区间并返回其起始值 <code>baseLeId</code>，即所预留的区间为 <code>[baseLeId, baseLeId + count)</code>。<code>baseLeId</code> 是输出参数，调用方无法自行指定具体获取哪些编号；若当前没有长度为 <code>count</code> 的可用连续区间（例如进程内其他通信库已占用了大量预留 ID），则预留调用将失败。</p>
+<p>同一个逻辑端点可以同时关联到多个端点 ID 上——例如既通过 <code>cuLogicalEndpointCreate</code> 关联到所有者进程的 ID，又通过 <code>cuLogicalEndpointImport</code> 关联到其他 ID。这些 ID 互为同一端点的<em>别名（Aliases）</em>，针对其中任何一个 ID 发起的操作都会抵达同一目标。</p>
+<p><code>cuLogicalEndpointDestroy</code> 仅移除单个 ID 上的关联；该 ID 随后无需重新预留，即可在后续的创建或导入调用中被重新关联到另一端点。销毁调用同时会解绑本进程通过该 ID 绑定的任何内存。逻辑端点对象本身仅在其<strong>最后一个别名被销毁时</strong>才会被真正释放。</p>
+<p><code>cuLogicalEndpointIdRelease(baseLeId, count)</code> 释放区间 <code>[baseLeId, baseLeId + count)</code> 中至多 <code>count</code> 个 ID。该区间内的每个 ID 都必须处于已预留状态，且此前关联到这些 ID 的所有端点都必须先被销毁。</p>
+<p>由于 ID 预留是按进程独立进行的，同一个端点在各个导入进程中不必绑定到相同的 ID 数值。一种简洁实用的工程约定是：每个进程都预留相同数量的 ID（每个参与者占一个），并在本地统一用 <code>baseLeId + peer</code> 寻址编号为 <code>peer</code> 的对端端点。各进程各自拿到的 <code>baseLeId</code> 无需跨进程一致。如果同一对端端点在不同进程中被导入到不同 ID，CUDA 不会检测或报错——维护正确的本地「对端到端点 ID 映射表」完全是应用程序的职责。</p>
+<h3 id="41961-尺寸上限与对齐约束">4.19.6.1. 尺寸上限与对齐约束</h3>
+<p>端点的对齐要求与最大尺寸限制取决于其具体属性配置，因此必须针对待创建的特定配置显式查询，切勿硬编码假设。调用 <code>cuLogicalEndpointGetLimits</code> 可获取给定 <code>CUlogicalEndpointProp</code> 对应的这两项约束值：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-type">cuuint64_t</span> bindAlignment = <span class="hljs-number">0</span>;
+<span class="hljs-type">cuuint64_t</span> maxSize = <span class="hljs-number">0</span>;
+<span class="hljs-built_in">cuLogicalEndpointGetLimits</span>(&amp;bindAlignment, &amp;maxSize, &amp;prop);
+</code></pre>
+<p>端点总尺寸以及每一次绑定的偏移量都必须是所返回 <code>bindAlignment</code> 的整数倍。<code>maxSize</code> 是单个逻辑端点允许的最大尺寸；如果 <code>maxSize</code> 小于 <code>CUlogicalEndpointProp::size</code>，应用程序必须将请求缩小至不超过 <code>maxSize</code>。为了暴露完整的目标空间，应用程序可以将大缓冲区切分到多个逻辑端点中，每个端点的尺寸不超过 <code>maxSize</code>。</p>
+<p>用单个物理内存分配覆盖整个逻辑端点是最简单的组织方式，但这并非强制要求。一个端点的偏移量空间同样可以通过多次绑定，映射到多块互不相同甚至物理不连续的内存分配上，只要每一段绑定区间的偏移量与长度均为 <code>bindAlignment</code> 的整数倍即可。</p>
+<h2 id="4197-共享逻辑端点">4.19.7. 共享逻辑端点</h2>
+<p>与对端共享逻辑端点遵循「导出—传输—导入（Export-Transfer-Import）」三步协议：所有者将端点导出为织物 IPC 句柄，将该句柄传递给需要的对端，各对端再将句柄导入并关联到自身某个已预留且尚未关联的逻辑端点 ID 上。由于共享依赖织物 IPC 句柄，端点绑定的内存必须是外部可共享内存，且运行环境需满足 4.19.1 节所述的织物 IPC 前提条件。</p>
+<p>调用 <code>cuLogicalEndpointExport</code> 导出端点时，需指定与创建端点属性中 <code>ipcHandleTypes</code> 一致的 IPC 句柄类型，从而生成表示该逻辑端点的织物 IPC 句柄 <code>CUlogicalEndpointFabricHandle</code>。应用程序可以通过任意自定义的跨进程通信机制（如 MPI、Socket、共享内存等）将该句柄发送给对端，随后各对端调用 <code>cuLogicalEndpointImport</code> 导入。导入方可以完全在本地自由选择用于绑定该导入端点的逻辑端点 ID：该 ID 必须已经成功预留且未关联其他端点，但不必与所有者创建端点时使用的 ID 相同。每个设备都可以将同一端点导入到不同的本地 ID，甚至多次导入到多个不同 ID（即允许对同一端点重复导入）。</p>
+<p>下方单播点对点示例展示了在环形（Ring）拓扑上共享端点的过程。每个 Rank 导出自己的端点，通过一次 <code>MPI_Sendrecv</code> 将自身句柄发往接收邻居（<code>recvRank</code>），同时收取发送邻居（<code>sendRank</code>）的句柄；随后将该句柄导入到 <code>leId + sendRank</code>，供后续向该导入端点的已绑定内存发起织物操作：</p>
+<pre><code class="hljs language-cpp">  <span class="hljs-comment">// Export our own endpoint to a fabric IPC handle, hand it to the peers that</span>
+  <span class="hljs-comment">// need it, and import each peer&#x27;s handle to a locally reserved id.</span>
+  CUlogicalEndpointFabricHandle localHandle;
+  CUlogicalEndpointFabricHandle sendRankHandle;
+  <span class="hljs-built_in">cuLogicalEndpointExport</span>(&amp;localHandle, leId + myRank, CU_LOGICAL_ENDPOINT_IPC_HANDLE_TYPE_FABRIC);
+  <span class="hljs-built_in">MPI_Sendrecv</span>(
+      &amp;localHandle, <span class="hljs-keyword">sizeof</span>(CUlogicalEndpointFabricHandle), MPI_BYTE, recvRank, <span class="hljs-number">0</span>,
+      &amp;sendRankHandle, <span class="hljs-keyword">sizeof</span>(CUlogicalEndpointFabricHandle), MPI_BYTE, sendRank, <span class="hljs-number">0</span>,
+      MPI_COMM_WORLD, MPI_STATUS_IGNORE);
+  <span class="hljs-built_in">cuLogicalEndpointImport</span>(leId + sendRank, &amp;sendRankHandle, CU_LOGICAL_ENDPOINT_IPC_HANDLE_TYPE_FABRIC);
+</code></pre>
+<h3 id="41971-确认端点就绪状态">4.19.7.1. 确认端点就绪状态</h3>
+<p><code>cuLogicalEndpointCreate</code> 与 <code>cuLogicalEndpointImport</code> 在请求被驱动受理后会立即返回。在 <code>cuLogicalEndpointQuery</code> 报告就绪之前，将逻辑端点 ID 传递给任何要求端点已完全构造的 API，均属于未定义行为。<code>cuLogicalEndpointQuery</code> 本身也是非阻塞的：若所查询范围内有<em>任意</em> ID 尚未就绪，它返回 0；只有当给定范围内的<em>所有</em> ID 都已就绪时，它才返回非零值。因此，实际代码中通常在轮询循环中调用它。</p>
+<p>在查询就绪状态之前，必须先预留逻辑端点 ID，并通过 <code>cuLogicalEndpointCreate</code> 或 <code>cuLogicalEndpointImport</code> 将其与端点关联。对于多播端点，直到所有参与设备都调用 <code>cuLogicalEndpointAddDevice</code> 加入多播组之前，端点都不会变为就绪状态——这意味着多进程程序必须先完成多播端点的导出（<code>cuLogicalEndpointExport</code>）与跨进程共享、并由各进程添加设备后，才能阻塞等待其就绪。</p>
+<p>在逻辑端点上执行下列任意操作之前，必须先调用 <code>cuLogicalEndpointQuery</code> 并等待其报告逻辑端点已构造完成：</p>
+<ul>
+<li>使用 <code>cuLogicalEndpointBindAddr</code> 或 <code>cuLogicalEndpointBindMem</code> 绑定内存；</li>
+<li>使用 <code>cuLogicalEndpointUnbind</code> 解绑内存；</li>
+<li>发起任何 <code>cuda::ptx::fabric_try_*</code> 设备端织物操作。</li>
+</ul>
+<p>以下 API <strong>不要求</strong> <code>cuLogicalEndpointQuery</code> 预先报告就绪：</p>
+<ul>
+<li><code>cuLogicalEndpointExport</code></li>
+<li><code>cuLogicalEndpointDestroy</code></li>
+<li><code>cuLogicalEndpointIdRelease</code></li>
+</ul>
+<p>虽然这三类 API 不要求端点就绪，但它们各自的其他生命周期前置条件依然必须严格遵守。</p>
+<h2 id="4198-绑定内存">4.19.8. 绑定内存</h2>
+<p>逻辑端点本身并不拥有内存。绑定（Binding）操作将端点偏移量空间中的一段区间与物理内存分配建立映射关联，且织物操作仅对已绑定区间有效。绑定是<strong>按设备（Per-Device）</strong>建立的：单播端点的绑定作用于其所有者设备，而多播端点的绑定作用于多播团队中的单个成员设备。</p>
+<p>根据应用程序持有内存分配的形式，可以通过以下两种方式之一完成绑定：</p>
+<ul>
+<li><code>cuLogicalEndpointBindMem</code>：按物理分配句柄绑定，使用 <code>cuMemCreate</code> 返回的 <code>CUmemGenericAllocationHandle</code>。</li>
+<li><code>cuLogicalEndpointBindAddr</code>：按已映射的虚拟地址绑定，例如 <code>cudaMallocAsync</code> 返回的指针或通过 <code>cuMemMap</code> 映射的地址区间。当前支持绑定的具体内存分配类型请参阅 CUDA 内存管理 API 文档。</li>
+</ul>
+<div class="callout"><p><strong>注意</strong>：并非所有 CUDA 可访问的内存分配类型都支持绑定到逻辑端点。请查阅 CUDA Driver API 官方文档以确认当前绑定 API 所支持的内存分配类型。</p>
+</div>
+<p>这两个接口均接收端点 ID、绑定生效的目标设备、端点偏移量空间内的起始偏移、待绑定的内存对象以及绑定尺寸。<code>cuLogicalEndpointBindMem</code> 还额外接收指向物理分配内部的 <code>memOffset</code> 参数，允许仅绑定该分配句柄的一个子区间。端点偏移量、绑定尺寸以及（针对 <code>cuLogicalEndpointBindMem</code> 的）<code>memOffset</code> 都必须是 <code>bindAlignment</code> 的整数倍，且整个绑定区间必须位于端点总尺寸之内（参见 4.19.6.1 节）。</p>
+<pre><code class="hljs language-cpp">  <span class="hljs-comment">// Bind the whole backing allocation at endpoint offset 0, by allocation handle.</span>
+  <span class="hljs-built_in">cuLogicalEndpointBindMem</span>(leId + myRank, cuDevice, <span class="hljs-number">0</span>, exportHandle, <span class="hljs-number">0</span>, exportSize, <span class="hljs-number">0</span>);
+  <span class="hljs-comment">// No rank may issue an operation until every destination has been bound.</span>
+  <span class="hljs-built_in">MPI_CHECK</span>(<span class="hljs-built_in">MPI_Barrier</span>(MPI_COMM_WORLD));
+</code></pre>
+<p>建立初始绑定之后，参与进程必须在任何进程发起织物操作之前进行同步。对于单播端点，每个导入进程都必须在所有者完成支撑内存绑定之后与导出进程同步；对于多播端点，所有参与进程必须等待直至全体成员均完成各自支撑内存的绑定。应用程序可采用任意能建立该先行（Happens-Before）序关系的跨进程同步原语。</p>
+<p>由于对端导入的是逻辑端点本身而非所有者的物理内存分配，所有者可以在无需任何对端重新导入端点的情况下，动态替换端点背后的内存：只需调用 <code>cuLogicalEndpointUnbind</code> 解绑当前区间，再通过同一个端点 ID 将新的物理分配绑定到该偏移量空间的同一区间即可。所有者与各对端必须在重新绑定前后完成同步，确保没有任何对端在端点处于未绑定状态期间发起操作。发起落在当前已绑定范围之外的操作属于未定义行为。</p>
+<h2 id="4199-织物操作">4.19.9. 织物操作</h2>
+<p>设备端线程通过执行接收<strong>计算织物传输句柄</strong>（即「逻辑端点 ID + 偏移量」二元组）的<em>织物操作（Fabric Operations）</em>来访问端点资源。织物操作均为异步操作，因此程序必须显式等待其完成才能观测到操作效果。织物操作均带有 <code>try_</code> 前缀，以表明它们<strong>可能会失败</strong>——也就是说，在等待完成后，线程必须检查该操作的完成机制（详见 4.19.10 节）以判断操作是否成功。这一点将织物操作与普通指针访问截然区分开来：普通指针访问的硬件错误会通过直接销毁 CUDA 上下文或整个应用程序进程来上报，想从指针故障中恢复的应用只能在上下文级或进程级处理；而织物操作允许应用程序在<strong>程序线程级（Thread-Level）</strong>捕获并处理错误。</p>
+<p>设备端代码通过以下 <code>cuda::ptx</code> 指令封装发起织物操作：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>指令（Instruction）</th>
+<th>操作语义（Operation）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cuda::ptx::fabric_try_put</code></td>
+<td>向计算织物传输句柄写入数据（Write）</td>
+</tr>
+<tr>
+<td><code>cuda::ptx::fabric_try_get</code></td>
+<td>从计算织物传输句柄读取数据（Read）</td>
+</tr>
+<tr>
+<td><code>cuda::ptx::fabric_try_red</code></td>
+<td>向计算织物传输句柄执行规约写入（Reduction into）</td>
+</tr>
+<tr>
+<td><code>cuda::ptx::fabric_try_pullred</code></td>
+<td>从计算织物传输句柄执行拉取规约（Pull-reduction from）</td>
+</tr>
+<tr>
+<td><code>cuda::ptx::fabric_try_atom</code></td>
+<td>在计算织物传输句柄上执行原子读-改-写（Atomic read-modify-write）</td>
+</tr>
+</tbody>
+</table></div>
+<p>除 <code>try_atom</code> 之外，上述所有操作均以 <strong>16 字节为单位</strong>搬运数据，因此传输两端都必须满足 <strong>16 字节对齐</strong>：源端指针与目标端点内的偏移量都必须是 16 字节的整数倍。</p>
+<p>下方示例发起一次织物写入（Put）。Put 从共享内存（Shared Memory）缓冲区读取数据，并将其写入目标句柄。多个线程先将输入数据写入共享内存，再调用 <code>__syncthreads</code> 与负责发起 Put 的线程同步。由于 Put 通过<strong>异步代理（async-proxy）</strong>读取共享内存，发起线程必须先调用 <code>cuda::ptx::fence_proxy_async(cuda::ptx::space_shared)</code>，将通用代理（generic-proxy）对共享内存的写入同步给异步代理。Put 调用接收目标句柄、源缓冲区基址、字节数以及用于追踪完成的 <code>mbarrier</code>：</p>
+<pre><code class="hljs language-cpp">    <span class="hljs-comment">// Make the staged shared-memory source visible to the async proxy before the put reads it.</span>
+    cuda::ptx::<span class="hljs-built_in">fence_proxy_async</span>(cuda::ptx::space_shared);
+    cuda::ptx::<span class="hljs-built_in">fabric_try_put</span>(cuda::ptx::space_shared, cuda::ptx::sem_relaxed,
+                              cuda::ptx::scope_sys, putLeId, offset, smemBuf,
+                              FABRIC_CHUNK_SIZE, &amp;putBar);
+</code></pre>
+<p>该调用指定了若干指令修饰符（Qualifiers），各指令完整支持的访问粒度、内存序模式和作用域均由 PTX ISA 规范定义（参见 PTX ISA 中的 Fabric Instructions 章节）。其中有两个关键机制将该操作与程序其余部分紧密相连：<strong>完成追踪（事务计数）</strong>与<strong>内存序（Memory Ordering）</strong>。</p>
+<p><strong>事务计数（Transaction Count）：</strong>使用 <code>mbarrier</code> 追踪完成的织物操作，遵循与 TMA 指针拷贝 <code>cuda::ptx::cp_async_bulk</code> 相同的 <code>mbarrier</code> 事务记账模型。随着 Put 操作逐步完成，每交付 <strong>16 字节</strong>数据，硬件就会将其 <code>mbarrier</code> 的事务计数减 1。当所有预期到达（Arrivals）均已完成且事务计数归零时，该屏障阶段（Barrier Phase）即告完成。需要注意，Put 指令本身不会设置预期事务计数；发起线程必须在提交操作后单独调用 <code>cuda::ptx::mbarrier_arrive_expect_tx</code>，在记录一次到达的同时，将预期事务计数增加「字节数除以 16」（即 Put 最终将递减的数量）。而<strong>拉取类操作（Fetching Operations）则采用按字节记账</strong>：<code>cuda::ptx::fabric_try_get</code> 和 <code>cuda::ptx::fabric_try_pullred</code> 每交付 <strong>1 字节</strong>数据便将事务计数减 1，因此对应的 <code>cuda::ptx::mbarrier_arrive_expect_tx</code> 必须传入完整的字节数。4.19.10 节详细说明了 <code>mbarrier</code> 的布局要求及织物状态的回读方法。</p>
+<p><strong>计数写入（Counted Put）：</strong>计数 Put 在数据抵达时还会同步递增目标端的字节计数器，使接收方可以直接轮询该计数器后再访问本地数据，无需额外交换一条完成通知消息。以下代码使用 <code>cuda::ptx::fabric_try_put_counted</code>（即普通 Put 的 <code>.counted::bytes</code> 变体），并传入第二个目标偏移量——计数器在端点内的偏移位置：</p>
+<pre><code class="hljs language-cpp">    <span class="hljs-comment">// Make the staged shared-memory source visible to the async proxy before the put reads it.</span>
+    cuda::ptx::<span class="hljs-built_in">fence_proxy_async</span>(cuda::ptx::space_shared);
+    cuda::ptx::<span class="hljs-built_in">fabric_try_put_counted</span>(cuda::ptx::space_shared, cuda::ptx::sem_relaxed,
+                                      cuda::ptx::scope_sys, putLeId, offset, counterOffset,
+                                      smemBuf, FABRIC_CHUNK_SIZE, &amp;putBar);
+</code></pre>
+<p>使用计数操作要求端点在创建时开启计数操作支持（<code>CU_LOGICAL_ENDPOINT_FLAG_COUNTED_OPS</code>，参见 4.19.2.2 节），且目标计数器在端点内存中必须按 <strong>256 字节边界对齐</strong>。应用程序可在规划端点支撑内存布局时，将计数器安放在满足对齐要求的区域内。</p>
+<p>尽管上述代码仅以 Put 为例，但 Get、规约（Red）以及拉取规约（Pull-Red）均遵循 4.19.10 节描述的相同提交、状态上报与等待序列，仅各自的事务计数单位按上述规则有所区分。</p>
+<p><strong>内存序（Memory Ordering）：</strong>上述示例以 <code>sys</code> 作用域下的 <code>relaxed</code> 内存序发起织物 Put。一次织物 Put 跨越了三个硬件代理（Proxy）：它通过<strong>织物代理（<em>fabric-proxy<em>）</strong>访问远端数据（对计数 Put 而言还包括远端计数器），通过<strong>异步代理（</em>async-proxy<em>）</strong>读取 <code>.shared::cta</code> 源数据，并通过<strong>通用代理（</em>generic-proxy</em>）</strong>更新完成 <code>mbarrier</code>。由于 <code>mbarrier</code> 是经由通用代理更新的，仅凭 CTA 作用域的屏障等待操作即可观测到传输完成。但是，<strong>与 <code>cuda::ptx::cp_async_bulk</code> 不同，观测到织物操作完成并不会自动将织物代理的访问排定在通用代理之前</strong>。在通过通用代理使用指针访问目标内存数据之前，必须显式使用 <code>cuda::ptx::fence_proxy_generic_fabric_alias</code> 将织物代理与通用代理进行同步。</p>
+<p>仅凭端点 ID 无法获得远端目标的指针访问权，因为导入端点并不会将其绑定的资源映射到导入进程的虚拟地址空间中。因此，下方示例使用一个由发起线程所在设备自行拥有的单播端点：<code>leId</code> 为端点 ID，绑定在 <code>dataOffset</code> 处的物理内存同时也映射在该设备的虚拟地址空间中，<code>dataPtr</code> 指向同一物理位置。</p>
+<p>发起 Put 后，线程等待操作完成。在经由通用代理通过 <code>dataPtr</code> 读取目标位置之前，该线程必须先以 <code>cuda::ptx::sem_release</code>、再以 <code>cuda::ptx::sem_acquire</code> 调用 <code>cuda::ptx::fence_proxy_generic_fabric_alias</code>——单靠完成等待本身并不足以保证织物代理的写入先于通用代理的指针加载。其中 <code>waitForSuccessfulCompletion</code> 代表 4.19.10 节所述的 <code>mbarrier</code> 等待与状态检查。初始时目标值为 0，<code>smemSrcData</code> 为一个 16 字节的共享内存源缓冲区，其首个 <code>uint32_t</code> 元素值为 42。</p>
+<p><em>示例一：同一线程发起织物写入并通过指针读取（Thread 0）</em></p>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">namespace</span> ptx = cuda::ptx;
+
+ptx::<span class="hljs-built_in">fabric_try_put</span>(
+    ptx::space_shared,
+    ptx::sem_relaxed,
+    ptx::scope_sys,
+    leId, dataOffset,
+    smemSrcData, <span class="hljs-number">16</span>, &amp;mBar);
+ptx::<span class="hljs-built_in">fabric_submit</span>();
+ptx::<span class="hljs-built_in">mbarrier_arrive_expect_tx</span>(
+    ptx::sem_acquire,
+    ptx::scope_cta,
+    ptx::space_shared,
+    &amp;mBar, <span class="hljs-number">1</span>);
+<span class="hljs-built_in">waitForSuccessfulCompletion</span>(&amp;mBar);
+
+<span class="hljs-comment">// Order the subsequent generic-proxy load after the fabric put.</span>
+ptx::<span class="hljs-built_in">fence_proxy_generic_fabric_alias</span>(ptx::sem_release);
+ptx::<span class="hljs-built_in">fence_proxy_generic_fabric_alias</span>(ptx::sem_acquire);
+
+<span class="hljs-built_in">assert</span>(*dataPtr == <span class="hljs-number">42</span>);
+</code></pre>
+<p>在 <code>mbarrier</code> 等待返回之后，Put 传输虽已完成，但织物代理的写入与通用代理的加载之间仍处于无序状态。随后的 Release 与 Acquire 代理栅栏建立了明确的先后序关系，从而保证指针加载必定观测到数值 42。</p>
+<p>当一个线程通过织物操作发布数据、而端点所有者设备上的另一个线程通过指针消费已绑定的目标内存时，同样需要这套 Release/Acquire 代理栅栏。在下方示意性的消息传递（Message-Passing）示例中，发送方经由<em>织物代理</em>用织物操作先后写入数据和信号标志；接收方经由<em>通用代理</em>通过指针轮询标志并读取数据。<code>dataPtr</code> 与 <code>flagPtr</code> 指向绑定在接收方所拥有端点上的目标内存，初始值均为 0。<code>smemSrcData</code> 与 <code>smemSrcFlag</code> 均为由四个 <code>uint32_t</code> 组成的 16 字节共享内存源，其首个元素分别持有 42 与 1。</p>
+<p><em>示例二：跨线程消息传递——发送方（Thread 0）</em></p>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">namespace</span> ptx = cuda::ptx;
+
+ptx::<span class="hljs-built_in">fabric_try_put</span>(
+    ptx::space_shared,
+    ptx::sem_relaxed,
+    ptx::scope_sys,
+    leId, dataOffset,
+    smemSrcData, <span class="hljs-number">16</span>, &amp;mBar);
+ptx::<span class="hljs-built_in">fabric_submit</span>();
+ptx::<span class="hljs-built_in">mbarrier_arrive_expect_tx</span>(
+    ptx::sem_acquire,
+    ptx::scope_cta,
+    ptx::space_shared,
+    &amp;mBar, <span class="hljs-number">1</span>);
+<span class="hljs-built_in">waitForSuccessfulCompletion</span>(&amp;mBar);
+
+ptx::<span class="hljs-built_in">fence_proxy_generic_fabric_alias</span>(
+    ptx::sem_release);
+
+ptx::<span class="hljs-built_in">fabric_try_put</span>(
+    ptx::space_shared,
+    ptx::sem_relaxed,
+    ptx::scope_sys,
+    leId, flagOffset,
+    smemSrcFlag, <span class="hljs-number">16</span>, &amp;mBar);
+ptx::<span class="hljs-built_in">fabric_submit</span>();
+ptx::<span class="hljs-built_in">mbarrier_arrive_expect_tx</span>(
+    ptx::sem_acquire,
+    ptx::scope_cta,
+    ptx::space_shared,
+    &amp;mBar, <span class="hljs-number">1</span>);
+<span class="hljs-built_in">waitForSuccessfulCompletion</span>(&amp;mBar);
+</code></pre>
+<p><em>示例二：跨线程消息传递——接收方（Thread 1）</em></p>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">namespace</span> ptx = cuda::ptx;
+
+<span class="hljs-function">cuda::atomic_ref&lt;<span class="hljs-type">uint32_t</span>,
+cuda::thread_scope_system&gt; <span class="hljs-title">flag</span><span class="hljs-params">(*flagPtr)</span></span>;
+
+<span class="hljs-keyword">while</span> (flag.<span class="hljs-built_in">load</span>(cuda::memory_order_relaxed) != <span class="hljs-number">1</span>);
+
+<span class="hljs-comment">// Order the data load after the observed flag update.</span>
+ptx::<span class="hljs-built_in">fence_proxy_generic_fabric_alias</span>(
+    ptx::sem_acquire);
+
+<span class="hljs-built_in">assert</span>(*dataPtr == <span class="hljs-number">42</span>);
+</code></pre>
+<p>在数据 Put 完成后，发送方在发起标志 Put 之前执行 <code>cuda::ptx::fence_proxy_generic_fabric_alias(cuda::ptx::sem_release)</code>。当接收方的标志加载观测到该 Put 写入的数值 1 时，接收方便得知发送方已经发布了数据。在消费数据之前，接收方必须执行 <code>cuda::ptx::fence_proxy_generic_fabric_alias(cuda::ptx::sem_acquire)</code>，防止后续的数据指针加载被重排到所观测的标志更新之前。发送方的 Release 栅栏与接收方的 Acquire 栅栏配对，共同将发送方的数据 Put 排定在接收方的数据加载之前；在不存在其他写入竞争的情况下，接收方加载必定观测到数值 42。</p>
+<h3 id="41991-逐线程操作与-warp-协同操作">4.19.9.1. 逐线程操作与 Warp 协同操作</h3>
+<p>每条织物指令都明确定义了其执行粒度（Execution Granularity）。<code>fabric.try_get</code>、<code>fabric.try_get.tensor</code>、<code>fabric.try_put</code>、<code>fabric.try_put.tensor</code> 以及 <code>fabric.try_red</code> 均为<strong>逐线程（Per-Thread）</strong>操作：每次执行都为发起线程启动一项独立操作。而 <code>fabric.try_pullred</code> 属于<strong>Warp 协同（Warp-Collective）</strong>操作：一个 Warp 内的全部 32 条通道（Lanes）必须共同执行该指令。每条指令所需的线程参与规则详见 PTX ISA 规范。</p>
+<p>执行粒度仅描述线程如何发起织物操作，完成追踪与执行粒度彼此正交（详见 4.19.10.1 节）。</p>
+<h2 id="41910-完成状态与错误报告">4.19.10. 完成状态与错误报告</h2>
+<p>织物操作通过其完成对象上报状态。本节讨论的操作均采用位于共享内存中的 <code>mbarrier</code> 作为完成对象，从而用同一个 <code>mbarrier</code> 同时承载完成通知与状态记录。初始化此类 <code>mbarrier</code> 时，必须传入 <code>cuda::ptx::layout_v1</code> 调用 <code>cuda::ptx::mbarrier_init</code>。<code>layout_v1</code> 布局在屏障对象中扩展了用于存放织物操作状态的字段；而默认的 <code>cuda::ptx::layout_v0</code> 仅追踪到达计数与事务计数，无法承载织物状态，因此不能用于织物错误报告机制：</p>
+<pre><code class="hljs language-cpp">    cuda::ptx::<span class="hljs-built_in">mbarrier_init</span>(cuda::ptx::layout_v1, &amp;putBar, <span class="hljs-number">1</span>);
+</code></pre>
+<p><code>cuda::ptx::fabric_try_put</code> 接收用于追踪该操作的 <code>mbarrier</code>。随着操作数据陆续交付，织物引擎（Fabric Engine）会在该屏障上完成相应事务计数并记录操作状态。因此，传输落地的完成信号是由 Put 操作本身的硬件完成路径产生的，而非由发起线程手动发出。</p>
+<p>Put 会交付字节，但不会主动告知 <code>mbarrier</code> 应当期待多少字节。对于此处展示的逐线程 Put，发起线程需要通过单独一步提供预期计数：先调用 <code>fabric_submit</code> 提交操作，使织物引擎开始消费该请求；随后调用 <code>cuda::ptx::mbarrier_arrive_expect_tx</code> 记录一次到达，并累加预期事务计数（即操作将交付的数据量，按 16 字节单位计）。每项织物操作都必须在追踪其完成的屏障阶段推进之前完成提交。提交操作后，发起线程要么亲自执行推进该阶段所需的屏障操作（例如 <code>cuda::ptx::mbarrier_arrive_expect_tx</code> 或 <code>cuda::ptx::mbarrier_expect_tx</code>），要么与执行该屏障操作的其他线程进行同步。发起线程本身不必亲自在屏障上等待，可由其他线程代为等待。一旦所有预期到达均已发生且事务计数降为零，屏障阶段即向前推进，等待调用随之返回。<strong>程序必须在核函数网格（Grid）退出前等待每一项织物操作完成；在网格退出时仍遗留未完成操作属于未定义行为。</strong></p>
+<p>以下代码序列展示了提交该 Put 操作并轮询等待其完成的完整流程：</p>
+<pre><code class="hljs language-cpp">    cuda::ptx::<span class="hljs-built_in">fabric_submit</span>();
+    cuda::ptx::<span class="hljs-built_in">mbarrier_arrive_expect_tx</span>(cuda::ptx::sem_relaxed, cuda::ptx::scope_cta,
+                                         cuda::ptx::space_shared, &amp;putBar,
+                                         (FABRIC_CHUNK_SIZE / FABRIC_TX_GRANULARITY_BYTES));
+    <span class="hljs-comment">// Spin while the barrier&#x27;s phase hasn&#x27;t flipped yet. The report outputs are</span>
+    <span class="hljs-comment">// only valid once the barrier completes, so inspect them after.</span>
+    <span class="hljs-type">bool</span> isReportSeen = <span class="hljs-literal">false</span>;
+    <span class="hljs-type">uint8_t</span> reportValue = <span class="hljs-number">0</span>;
+    <span class="hljs-type">bool</span> complete = <span class="hljs-built_in">waitWithDebugTimeout</span>(
+        [&amp;]() {
+          <span class="hljs-keyword">return</span> !cuda::ptx::<span class="hljs-built_in">mbarrier_try_wait_parity</span>(cuda::ptx::mbarrier_phase_primary, cuda::ptx::sem_relaxed,
+                                                      cuda::ptx::scope_cta, isReportSeen, reportValue, &amp;putBar,
+                                                      <span class="hljs-comment">/*phaseParity=*/</span><span class="hljs-number">0</span>);
+        },
+        <span class="hljs-string">&quot;cftTryPutKernel: mbarrier try_wait parity&quot;</span>);
+    <span class="hljs-keyword">if</span> (!complete) { __trap(); }
+    <span class="hljs-keyword">if</span> (isReportSeen) {
+      <span class="hljs-built_in">reportFabricError</span>(&amp;reportValue, offset);
+    }
+</code></pre>
+<p>采用 <code>phase_type::primary</code> 形式的 <code>cuda::ptx::mbarrier_try_wait_parity</code> 除了<em>完成谓词（Completion Predicate）</em>之外，还额外提供<em>报告谓词（Report Predicate）</em>和<em>报告值（Report Value）</em>两个输出操作数。当<em>完成谓词</em>为 <code>false</code> 时，<em>报告谓词</em>与<em>报告值</em>的内容是未指定的。一旦 <code>try_wait</code> 观测到阶段完成（即<em>完成谓词</em>返回 <code>true</code>），<em>报告谓词</em>与<em>报告值</em>便共同携带了该屏障阶段所追踪各项操作的附加状态信息：如果该屏障阶段追踪的全部操作均为织物操作，那么<em>报告谓词</em>为 <code>false</code> 表示所有织物操作均成功完成；反之，若<em>报告谓词</em>为 <code>true</code>，则<em>报告值</em>中可能包含更详细的失败信息，程序可调用 <code>cudaFabricOpErrorStatusCount</code> 与 <code>cudaFabricOpErrorStatusGet</code> 对其进行解析：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function"><span class="hljs-keyword">inline</span> __device__ <span class="hljs-type">void</span> <span class="hljs-title">reportFabricError</span><span class="hljs-params">(<span class="hljs-type">uint8_t</span> *reportValue, <span class="hljs-type">uint64_t</span> offset)</span> </span>{
+  <span class="hljs-type">const</span> <span class="hljs-type">unsigned</span> <span class="hljs-type">long</span> <span class="hljs-type">long</span> off = offset;
+  <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> errCount = <span class="hljs-number">0</span>;
+  <span class="hljs-keyword">if</span> (<span class="hljs-built_in">cudaFabricOpErrorStatusCount</span>(reportValue, cudaFabricOpStatusSourceMbarrierV1, &amp;errCount) != cudaSuccess) {
+    <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;cudaFabricOpErrorStatusCount failed at offset %llu\n&quot;</span>, off);
+    <span class="hljs-keyword">return</span>;
+  }
+  <span class="hljs-keyword">for</span> (<span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; errCount; ++i) {
+    cudaFabricOpStatusInfo info = cudaFabricOpStatusInfoSuccess;
+    <span class="hljs-keyword">if</span> (<span class="hljs-built_in">cudaFabricOpErrorStatusGet</span>(reportValue, cudaFabricOpStatusSourceMbarrierV1, i, &amp;info) == cudaSuccess) {
+      <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;fabric put error[%u/%u] at offset %llu: status=%d\n&quot;</span>, i, errCount, off, (<span class="hljs-type">int</span>)info);
+    } <span class="hljs-keyword">else</span> {
+      <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;cudaFabricOpErrorStatusGet failed for error[%u/%u] at offset %llu\n&quot;</span>, i, errCount, off);
+    }
+  }
+}
+</code></pre>
+<p>解码后的状态码指明了操作失败的具体原因，使应用程序能够执行恢复而无需导致整个进程崩溃。[^1] 面对丢包或链路复位等瞬态织物错误，通信库可以执行重试、重路由或应用自定义的回退路径。上方示例仅打印了解码后的错误码，而在生产级通信库中，通常会据此触发容错恢复逻辑以维持前向推进（Forward Progress）。</p>
+<div class="callout"><p><strong>注意：计数操作的非幂等性（Non-Idempotency）</strong>
+<strong>计数操作（Counted Operation）属于非幂等操作。</strong>应用程序在处理失败的计数操作时必须格外谨慎：不能像普通 <code>cuda::ptx::fabric_try_put</code> 那样简单地重放（Replay）一次失败的计数操作，因为该操作在失败前可能已经部分执行，从而导致目标端字节计数器处于不确定的中间状态。</p>
+</div>
+<h3 id="419101-配置屏障到达计数与事务计数">4.19.10.1. 配置屏障到达计数与事务计数</h3>
+<p>前文完成序列中由发起 Put 的线程亲自记录了到达与预期事务贡献。究竟应由哪条线程记录这两项信息，取决于操作的执行粒度：对于逐线程操作，必须由发起线程为其自身发起的操作记录到达与预期事务数；对于 Warp 协同的 <code>fabric.try_pullred</code>，既可以由参与 Warp 中的某一条代表通道（Single Lane）代整个 Warp 记录一次到达与总事务数，也可以由 Warp 内全部 32 条通道各自记录一次到达。<code>cuda::ptx::mbarrier_arrive_expect_tx</code> 是一条融合操作：它在同一步中既计入一次到达又累加预期事务计数，因此这两项动作由同一线程完成。它必须在调用 <code>fabric.submit</code> 提交操作之后、且在等待线程观测到完成之前执行；负责记录到达与预期事务数的线程不必与在屏障上等待的线程是同一条线程。</p>
+<p>多个相互独立的操作可以共享同一个 <code>mbarrier</code>。当 Warp 协同的 <code>fabric.try_pullred</code> 采用单到达模式时，由任意一条通道累加等于整个 Warp 所交付字节数的预期事务计数；而若采用全 Warp 逐通道到达模式，其余 31 条通道贡献 0 事务，此时屏障初始化的预期到达数必须包含完整的 Warp 宽度（32）。</p>
+<p>当大量操作共享同一个屏障时，按每线程记录一次到达的做法会迅速推高屏障的到达计数。<strong><code>layout::v1</code> 类型的 <code>mbarrier</code> 使用一个 9 位（9-bit）字段存储到达计数，因此其上限为 511；超过该上限将导致屏障溢出！</strong>一个包含 512 条线程的线程块，如果每条线程都在同一个共享屏障上执行一次到达，就会直接突破这一上限。因此，在执行粒度允许的情况下，应优先采用<strong>每组单次到达（One Arrival per Group）</strong>模式：先在 Warp 内同步并选举单一通道代表到达，或在线程块内同步后在块级共享屏障上记录单次到达。</p>
+<h2 id="41911-资源清理">4.19.11. 资源清理</h2>
+<p>资源清理阶段要求在「可能向端点发起操作的进程」与「向端点绑定了资源的进程」之间严格同步。对于单播端点，这意味着只要仍有导入方可能向其发起操作，所有者就绝不能解绑、销毁端点或释放底层支撑资源。对于多播端点，每个参与进程都拥有其本地绑定的副本，因此只要仍有其他进程可能向该多播端点发起操作，任何参与方都不得解绑或释放自己的副本。关键在于保证先后顺序而非具体的同步实现机制——任何能确保在移除绑定前全部在途与潜在操作都已停止的跨进程同步原语均可胜任。</p>
+<pre><code class="hljs language-cpp">  <span class="hljs-comment">// ---- Clean up endpoints and free the backing allocation. ----</span>
+  <span class="hljs-comment">// Once every rank&#x27;s stream has synchronized, all fabric puts</span>
+  <span class="hljs-comment">// have completed and no rank will issue another operation. Making that global</span>
+  <span class="hljs-comment">// with a barrier ensures no peer still targets an endpoint we clean up below.</span>
+  <span class="hljs-built_in">MPI_Barrier</span>(MPI_COMM_WORLD);
+
+  <span class="hljs-comment">// Destroy the imported endpoint (the peer target our puts addressed). An import</span>
+  <span class="hljs-comment">// is only a local reference to the peer&#x27;s endpoint id and maps no peer memory,</span>
+  <span class="hljs-comment">// so once our puts have drained this just drops that reference.</span>
+  <span class="hljs-built_in">cuLogicalEndpointDestroy</span>(leId + sendRank);
+
+  <span class="hljs-comment">// Unbind and destroy our owned endpoint, then release the reserved id range.</span>
+  <span class="hljs-built_in">cuLogicalEndpointUnbind</span>(leId + myRank, cuDevice, <span class="hljs-number">0</span>, exportSize);
+  <span class="hljs-built_in">cuLogicalEndpointDestroy</span>(leId + myRank);
+  <span class="hljs-built_in">cuLogicalEndpointIdRelease</span>(leId, numRanks);
+
+  <span class="hljs-comment">// Free the backing allocation in VMM cleanup order: unmap the range, release</span>
+  <span class="hljs-comment">// the physical handle, then free the reserved virtual address range.</span>
+  <span class="hljs-built_in">cuMemUnmap</span>(exportPtr, exportSize);
+  <span class="hljs-built_in">cuMemRelease</span>(exportHandle);
+  <span class="hljs-built_in">cuMemAddressFree</span>(exportPtr, exportSize);
+</code></pre>
+<p>清理流程由以下五个关键步骤构成：</p>
+<ol>
+<li><strong>等待全部织物操作完成并确保所有发起方停止发送</strong>：任何追踪织物操作的完成对象在其释放前都必须被等待完成。对于某个网格（Grid）发起的织物操作，网格退出前必须由网格内的线程等待其完成；未等待完成即退出网格属于未定义行为。在示例中，每个核函数在返回前都会等待完成，而流同步（Stream Synchronization）进一步确保所有核函数及其等待逻辑均已执行完毕。此外，其他进程针对同一逻辑端点所绑定资源发起的织物操作可能仍在网络在途（In Flight）。因此，移除单播绑定前，所有者必须等待所有导入方停止发起操作；移除多播绑定前，每个持有绑定副本的参与方都必须确认全体进程已停止发起操作。示例通过在各 Rank 同步其 CUDA 流后执行全局 <code>MPI_Barrier</code> 来保证这一点；若能维持所需顺序，应用也可采用范围更窄的同步方案。</li>
+<li><strong>销毁导入的端点 ID</strong>：每个导入进程调用 <code>cuLogicalEndpointDestroy</code> 销毁与其导入端点关联的本地逻辑端点 ID。该操作仅释放本进程内的本地别名引用，不会解绑所有者端上的任何内存，因此销毁动作本身无需跨进程协调。</li>
+<li><strong>销毁所有者的端点 ID</strong>：销毁所有者的逻辑端点 ID 会自动解绑本进程通过该 ID 绑定的所有内存，因此事先显式调用 <code>cuLogicalEndpointUnbind</code> 是可选的，但仍建议显式调用以保持代码语义清晰。端点自身的底层路由资源将在所有别名（所有者 ID 与全部导入别名）均被销毁后彻底释放。单播与多播端点遵循相同的销毁路径；由于多播组成员资格是永久性的，若要变更成员列表，必须先销毁现有多播端点再创建新端点——设备无法在多播端点存续期间动态退组。</li>
+<li><strong>复用或释放端点 ID</strong>：通过 <code>cuLogicalEndpointDestroy</code> 解除关联后，对应 ID 仍处于已预留（未关联）状态，可立即重新绑定新端点加以复用。若需将 ID 归还给系统，需对先前调用 <code>cuLogicalEndpointIdReserve</code> 获得的整段范围调用 <code>cuLogicalEndpointIdRelease</code>。</li>
+<li><strong>释放支撑内存分配</strong>：逻辑端点并不拥有其支撑内存，因此底层内存必须按其对应的分配方式单独释放。对于 VMM 内存分配，标准清理顺序为：先调用 <code>cuMemUnmap</code> 解除虚拟地址映射，再调用 <code>cuMemRelease</code> 释放物理内存句柄，最后调用 <code>cuMemAddressFree</code> 归还预留的虚拟地址区间。严禁在内存仍绑定于逻辑端点期间将其释放。</li>
+</ol>
+<hr>
+<p><strong>脚注</strong></p>
+<p>[^1]: 完整的错误处理与错误状态报告需要特定硬件支持，并非所有支持计算织物传输句柄（Compute Fabric Transport Handles）的 GPU 均具备此硬件能力。在缺乏该硬件支持的 GPU 上，发生错误时的行为将退化为与传统虚拟地址访问一致（即直接触发内存故障或终止上下文/进程）。</p>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../04-18-virtual-memory-management/"><span class="pager-dir">← 上一节 (4.18)</span><span class="pager-title">4.18 虚拟内存管理 (VMM)</span></a>
+        <a class="pager-card next" href="../04-20-extended-gpu-memory/"><span class="pager-dir">下一节 (4.20) →</span><span class="pager-title">4.20 扩展 GPU 内存 (EGM)</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#4191-先决条件与适用范围">4.19.1. 先决条件与适用范围</a></li><li class="toc-h2"><a href="#4192-预备知识">4.19.2. 预备知识</a></li><li class="toc-h3"><a href="#41921-核心定义">4.19.2.1. 核心定义</a></li><li class="toc-h3"><a href="#41922-查询设备支持能力">4.19.2.2. 查询设备支持能力</a></li><li class="toc-h2"><a href="#4193-api-工作流概览">4.19.3. API 工作流概览</a></li><li class="toc-h2"><a href="#4194-验证团成员资格">4.19.4. 验证团成员资格</a></li><li class="toc-h2"><a href="#4195-创建逻辑端点">4.19.5. 创建逻辑端点</a></li><li class="toc-h2"><a href="#4196-逻辑端点-id-管理">4.19.6. 逻辑端点 ID 管理</a></li><li class="toc-h3"><a href="#41961-尺寸上限与对齐约束">4.19.6.1. 尺寸上限与对齐约束</a></li><li class="toc-h2"><a href="#4197-共享逻辑端点">4.19.7. 共享逻辑端点</a></li><li class="toc-h3"><a href="#41971-确认端点就绪状态">4.19.7.1. 确认端点就绪状态</a></li><li class="toc-h2"><a href="#4198-绑定内存">4.19.8. 绑定内存</a></li><li class="toc-h2"><a href="#4199-织物操作">4.19.9. 织物操作</a></li><li class="toc-h3"><a href="#41991-逐线程操作与-warp-协同操作">4.19.9.1. 逐线程操作与 Warp 协同操作</a></li><li class="toc-h2"><a href="#41910-完成状态与错误报告">4.19.10. 完成状态与错误报告</a></li><li class="toc-h3"><a href="#419101-配置屏障到达计数与事务计数">4.19.10.1. 配置屏障到达计数与事务计数</a></li><li class="toc-h2"><a href="#41911-资源清理">4.19.11. 资源清理</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

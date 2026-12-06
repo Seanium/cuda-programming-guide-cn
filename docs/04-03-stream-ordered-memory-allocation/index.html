@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4.3 流有序内存分配器（Stream-Ordered Memory Allocator） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="cudaMallocAsync/cudaFreeAsync、内存池（MemPool）复用与跨流 IPC 共享" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/04-03-stream-ordered-memory-allocation/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link active" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">4.3 · 完整译文版</div>
+        <h1 class="chapter-title">4.3 流有序内存分配器（Stream-Ordered Memory Allocator）</h1>
+        <p class="chapter-subtitle">cudaMallocAsync/cudaFreeAsync、内存池（MemPool）复用与跨流 IPC 共享</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/04-03-stream-ordered-memory-allocation/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>使用传统的 <code>cudaMalloc</code> 和 <code>cudaFree</code> 管理显存分配会导致 GPU 在所有正在执行的 CUDA 流（Stream）之间强制同步。本节完整译介 NVIDIA CUDA 编程指南第 4.3 节——<strong>流有序内存分配器（Stream-Ordered Memory Allocator）</strong>，涵盖 <code>cudaMallocAsync</code> / <code>cudaFreeAsync</code> 异步生命周期语义、显式与默认内存池（<code>cudaMemPool_t</code>）、多 GPU 跨卡访问控制、跨进程 IPC 安全共享、物理页缓存阈值（<code>cudaMemPoolAttrReleaseThreshold</code>）、跨流复用策略以及若干关键补充规范。</p>
+<h2 id="431-简介introduction">4.3.1. 简介（Introduction）</h2>
+<p>使用 <code>cudaMalloc</code> 和 <code>cudaFree</code> 管理内存分配会导致 GPU 在所有正在执行的 CUDA 流之间执行同步。流有序内存分配器使应用程序能够将内存的分配和释放操作与提交到 CUDA 流中的其他工作（例如核函数启动和异步内存拷贝）按流顺序编排。通过利用流有序语义来复用内存分配，应用程序的内存利用率得以显著提升。该分配器还允许应用程序控制其内存缓存行为：当设置了合适的释放阈值（Release Threshold）后，若应用程序愿意接受更大的显存占用，缓存机制便能避免分配器向操作系统发起开销高昂的系统调用。此外，该分配器还支持在进程之间简单且安全地共享显存分配。</p>
+<p>流有序内存分配器具有以下核心优势：</p>
+<ul>
+<li>减少编写自定义内存管理抽象的需求，并使确有需要的应用更容易构建高性能的自定义内存管理方案。</li>
+<li>支持多个函数库共享由驱动程序统一管理的公共内存池，从而降低冗余的内存消耗。</li>
+<li>允许驱动程序基于对分配器及其他流管理 API 的全局感知执行底层优化。</li>
+</ul>
+<div class="callout"><p><strong>注</strong>：自 CUDA 11.3 起，Nsight Compute 和新一代 CUDA 调试器（Next-Gen CUDA Debugger）均已原生感知流有序内存分配器。</p>
+</div>
+<h2 id="432-内存管理memory-management">4.3.2. 内存管理（Memory Management）</h2>
+<p><code>cudaMallocAsync</code> 和 <code>cudaFreeAsync</code> 是实现流有序内存管理的核心 API。<code>cudaMallocAsync</code> 返回一段显存分配，<code>cudaFreeAsync</code> 则释放一段显存分配。两个 API 均接受流参数（Stream Argument），用于定义该内存分配何时变为可用以及何时停止可用。这些函数使内存操作能够绑定到特定的 CUDA 流上，从而在不阻塞主机（Host）或其他流的前提下完成执行。通过避免 <code>cudaMalloc</code> 和 <code>cudaFree</code> 带来的高开销同步，应用程序的整体性能可以得到明显提升。</p>
+<p>进一步地，这些 API 可与内存池（Memory Pools）结合使用以获得更高的性能收益。内存池负责管理和复用大块内存，以实现更高效的分配与释放；在内存分配操作频繁的场景下，内存池有助于降低分配开销、减少内存碎片并提升系统吞吐。</p>
+<h3 id="4321-分配内存allocating-memory">4.3.2.1. 分配内存（Allocating Memory）</h3>
+<p><code>cudaMallocAsync</code> 函数会在 GPU 上触发与特定 CUDA 流绑定的异步内存分配。它允许内存分配在不阻塞主机或其他流的情况下进行，从而消除代价高昂的同步操作。</p>
+<div class="callout"><p><strong>注</strong>：在决定内存分配驻留在哪台设备时，<code>cudaMallocAsync</code> 会忽略当前线程绑定的设备或上下文（Current Device/Context）；相反，<code>cudaMallocAsync</code> 依据显式指定的内存池或传入的 CUDA 流来确定目标设备。</p>
+</div>
+<p>以下代码清单展示了一个最基本的使用模式：在同一 CUDA 流中分配内存、使用该内存，随后将其异步释放回同一流中。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-type">void</span> *ptr;
+<span class="hljs-type">size_t</span> size = <span class="hljs-number">512</span>;
+<span class="hljs-built_in">cudaMallocAsync</span>(&amp;ptr, size, cudaStreamPerThread);
+<span class="hljs-comment">// do work using the allocation</span>
+kernel&lt;&lt;&lt;..., cudaStreamPerThread&gt;&gt;&gt;(ptr, ...);
+<span class="hljs-comment">// An asynchronous free can be specified without synchronizing the cpu and GPU</span>
+<span class="hljs-built_in">cudaFreeAsync</span>(ptr, cudaStreamPerThread);
+</code></pre>
+<div class="callout"><p><strong>注</strong>：当从执行分配操作之外的其他 CUDA 流访问该内存分配时，用户必须保证访问发生在分配操作完成之后，否则将导致未定义行为（Undefined Behavior）。</p>
+</div>
+<h3 id="4322-释放内存freeing-memory">4.3.2.2. 释放内存（Freeing Memory）</h3>
+<p><code>cudaFreeAsync()</code> 以流有序的方式异步释放设备内存，即释放操作被指派到指定的 CUDA 流中执行，不会阻塞主机或其他流。</p>
+<p>用户必须确保释放操作发生在分配操作以及对该内存的一切使用完成之后。在释放操作启动后再访问该内存，将导致未定义行为。</p>
+<p>应当使用事件（Events）和/或流同步操作来保证其他流对该内存的所有访问均在释放操作启动前完成，如下例所示：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-built_in">cudaMallocAsync</span>(&amp;ptr, size, stream1);
+<span class="hljs-built_in">cudaEventRecord</span>(event1, stream1);
+<span class="hljs-comment">//stream2 must wait for the allocation to be ready before accessing</span>
+<span class="hljs-built_in">cudaStreamWaitEvent</span>(stream2, event1);
+kernel&lt;&lt;&lt;..., stream2&gt;&gt;&gt;(ptr, ...);
+<span class="hljs-built_in">cudaEventRecord</span>(event2, stream2);
+<span class="hljs-comment">// stream3 must wait for stream2 to finish accessing the allocation before</span>
+<span class="hljs-comment">// freeing the allocation</span>
+<span class="hljs-built_in">cudaStreamWaitEvent</span>(stream3, event2);
+<span class="hljs-built_in">cudaFreeAsync</span>(ptr, stream3);
+</code></pre>
+<p>通过 <code>cudaMalloc()</code> 分配的内存可以使用 <code>cudaFreeAsync()</code> 释放。与上述规则相同，在释放操作开始前，所有对该内存的访问都必须已经完成。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-built_in">cudaMalloc</span>(&amp;ptr, size);
+kernel&lt;&lt;&lt;..., stream&gt;&gt;&gt;(ptr, ...);
+<span class="hljs-built_in">cudaFreeAsync</span>(ptr, stream);
+</code></pre>
+<p>同样地，通过 <code>cudaMallocAsync</code> 分配的内存也可以使用 <code>cudaFree()</code> 释放。当通过 <code>cudaFree()</code> API 释放此类内存分配时，<strong>驱动程序会假设所有对该分配的访问均已完成，且不会执行任何额外的同步操作</strong>。用户可以通过 <code>cudaStreamQuery</code>、<code>cudaStreamSynchronize</code>、<code>cudaEventQuery</code>、<code>cudaEventSynchronize</code> 或 <code>cudaDeviceSynchronize</code> 来确保相关的异步工作已经完成，避免 GPU 在内存释放后继续访问该区域。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-built_in">cudaMallocAsync</span>(&amp;ptr, size,stream);
+kernel&lt;&lt;&lt;..., stream&gt;&gt;&gt;(ptr, ...);
+<span class="hljs-comment">// synchronize is needed to avoid prematurely freeing the memory</span>
+<span class="hljs-built_in">cudaStreamSynchronize</span>(stream);
+<span class="hljs-built_in">cudaFree</span>(ptr);
+</code></pre>
+<h2 id="433-内存池memory-pools">4.3.3. 内存池（Memory Pools）</h2>
+<p>内存池封装了虚拟地址（Virtual Address）与物理内存（Physical Memory）资源，并依据池的属性与配置对其进行分配和管理。内存池最核心的特征在于其所管理内存的类型（Kind）和物理驻留位置（Location）。</p>
+<p>所有对 <code>cudaMallocAsync</code> 的调用均从某个内存池中获取资源。若未显式指定内存池，<code>cudaMallocAsync</code> 将使用传入流所属设备的<strong>当前内存池（Current Memory Pool）</strong>。设备的当前内存池可通过 <code>cudaDeviceSetMempool</code> 设置，并通过 <code>cudaDeviceGetMempool</code> 查询。每台设备都拥有一个默认内存池（Default Memory Pool），在未调用 <code>cudaDeviceSetMempool</code> 时处于激活状态。</p>
+<p><code>cudaMallocFromPoolAsync</code> 以及 <code>cudaMallocAsync</code> 的 C++ 重载版本允许用户在不修改设备当前内存池的情况下，为单次分配显式指定目标内存池。<code>cudaDeviceGetDefaultMempool</code> 和 <code>cudaMemPoolCreate</code> 返回内存池句柄；<code>cudaMemPoolSetAttribute</code> 和 <code>cudaMemPoolGetAttribute</code> 用于控制和查询内存池属性。</p>
+<div class="callout"><p><strong>注</strong>：设备的当前内存池必定位于该设备本地。因此，在不显式指定内存池的情况下调用分配接口，所得到的内存分配始终驻留在传入流所属的设备上。</p>
+</div>
+<h3 id="4331-默认隐式内存池defaultimplicit-pools">4.3.3.1. 默认/隐式内存池（Default/Implicit Pools）</h3>
+<p>调用 <code>cudaDeviceGetDefaultMempool</code> 可以获取指定设备的默认内存池。从设备默认内存池中分配得到的内存，是驻留在该设备上的不可迁移设备内存（Non-migratable Device Allocation），且始终可从该设备直接访问。默认内存池的跨设备可访问性可以通过 <code>cudaMemPoolSetAccess</code> 修改，并通过 <code>cudaMemPoolGetAccess</code> 查询。由于默认内存池无需显式创建，有时也被称为<strong>隐式内存池（Implicit Pools）</strong>。设备的默认内存池<strong>不支持 IPC（进程间通信）</strong>。</p>
+<h3 id="4332-显式内存池explicit-pools">4.3.3.2. 显式内存池（Explicit Pools）</h3>
+<p><code>cudaMemPoolCreate</code> 用于创建显式内存池。这使应用程序能够为其内存分配请求超出默认/隐式内存池范围的特性，例如 IPC 共享能力、最大池容量限制，或在受支持平台上将内存驻留在特定的 CPU NUMA 节点等。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// create a pool similar to the implicit pool on device 0</span>
+<span class="hljs-type">int</span> device = <span class="hljs-number">0</span>;
+cudaMemPoolProps poolProps = { };
+poolProps.allocType = cudaMemAllocationTypePinned;
+poolProps.location.id = device;
+poolProps.location.type = cudaMemLocationTypeDevice;
+
+<span class="hljs-built_in">cudaMemPoolCreate</span>(&amp;memPool, &amp;poolProps));
+</code></pre>
+<p>以下代码片段演示了如何在有效的 CPU NUMA 节点上创建一个支持 IPC 共享的内存池：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// create a pool resident on a CPU NUMA node that is capable of IPC sharing (via a file descriptor).</span>
+<span class="hljs-type">int</span> cpu_numa_id = <span class="hljs-number">0</span>;
+cudaMemPoolProps poolProps = { };
+poolProps.allocType = cudaMemAllocationTypePinned;
+poolProps.location.id = cpu_numa_id;
+poolProps.location.type = cudaMemLocationTypeHostNuma;
+poolProps.handleType = cudaMemHandleTypePosixFileDescriptor;
+
+<span class="hljs-built_in">cudaMemPoolCreate</span>(&amp;ipcMemPool, &amp;poolProps));
+</code></pre>
+<blockquote>
+<p><strong>译注（官方代码勘误）</strong>：上述两段官方原版示例中末尾多出一个右括号 <code>));</code>，且第二段结构体成员字段名在 CUDA 头文件中为 <code>poolProps.handleTypes</code>（复数形式，参见 4.3.3.4.1 节）。实际编译时应修正为 <code>cudaMemPoolCreate(&amp;memPool, &amp;poolProps);</code> 及 <code>poolProps.handleTypes = cudaMemHandleTypePosixFileDescriptor;</code>。</p>
+</blockquote>
+<h3 id="4333-多-gpu-支持下的设备可访问性device-accessibility-for-multi-gpu-support">4.3.3.3. 多 GPU 支持下的设备可访问性（Device Accessibility for Multi-GPU Support）</h3>
+<p>与虚拟内存管理（VMM）API 所控制的内存访问权限类似，内存池分配的设备可访问性<strong>并不遵循</strong> <code>cudaDeviceEnablePeerAccess</code> 或 <code>cuCtxEnablePeerAccess</code> 的设置。对于内存池而言，必须通过 <code>cudaMemPoolSetAccess</code> API 来修改哪些设备可以访问该池中的内存分配。默认情况下，内存分配仅可被其物理驻留设备访问，且该驻留设备的访问权限无法撤销。要启用其他设备对该内存池的访问，访问方设备必须具备与内存池驻留设备之间的点对点（Peer-to-Peer）访问能力，这一点可通过 <code>cudaDeviceCanAccessPeer</code> 进行验证。若未检查点对点能力直接调用 <code>cudaMemPoolSetAccess</code>，该调用可能会返回 <code>cudaErrorInvalidDevice</code>。但需特别注意：<strong>如果该内存池尚未进行过任何分配，即使两台设备不支持 Peer 访问，<code>cudaMemPoolSetAccess</code> 也可能返回成功，并在下一次从该池分配内存时触发失败</strong>。</p>
+<p>值得注意的是，<code>cudaMemPoolSetAccess</code> 会作用于该内存池中的<strong>所有</strong>内存分配（包括已存在的和未来分配的），而不仅仅影响后续分配。同理，<code>cudaMemPoolGetAccess</code> 返回的访问权限也适用于池内所有分配。官方不建议针对某台 GPU 频繁变更内存池的可访问性设置——一旦某个内存池对某台 GPU 开放了访问权限，理想做法是在该内存池的整个生命周期内保持该访问权限不变。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// snippet showing usage of cudaMemPoolSetAccess:</span>
+<span class="hljs-function">cudaError_t <span class="hljs-title">setAccessOnDevice</span><span class="hljs-params">(cudaMemPool_t memPool, <span class="hljs-type">int</span> residentDevice,
+              <span class="hljs-type">int</span> accessingDevice)</span> </span>{
+    cudaMemAccessDesc accessDesc = {};
+    accessDesc.location.type = cudaMemLocationTypeDevice;
+    accessDesc.location.id = accessingDevice;
+    accessDesc.flags = cudaMemAccessFlagsProtReadWrite;
+
+    <span class="hljs-type">int</span> canAccess = <span class="hljs-number">0</span>;
+    cudaError_t error = <span class="hljs-built_in">cudaDeviceCanAccessPeer</span>(&amp;canAccess, accessingDevice,
+              residentDevice);
+    <span class="hljs-keyword">if</span> (error != cudaSuccess) {
+        <span class="hljs-keyword">return</span> error;
+    } <span class="hljs-keyword">else</span> <span class="hljs-keyword">if</span> (canAccess == <span class="hljs-number">0</span>) {
+        <span class="hljs-keyword">return</span> cudaErrorPeerAccessUnsupported;
+    }
+
+    <span class="hljs-comment">// Make the address accessible</span>
+    <span class="hljs-keyword">return</span> <span class="hljs-built_in">cudaMemPoolSetAccess</span>(memPool, &amp;accessDesc, <span class="hljs-number">1</span>);
+}
+</code></pre>
+<h3 id="4334-为内存池启用-ipcenabling-memory-pools-for-ipc">4.3.3.4. 为内存池启用 IPC（Enabling Memory Pools for IPC）</h3>
+<p>内存池可以启用进程间通信（IPC），从而实现进程之间简单、高效且安全的 GPU 显存共享。CUDA 的 IPC 内存池提供与 CUDA 虚拟内存管理（VMM）API 同等级别的安全保障。</p>
+<p>通过内存池在进程间共享显存包含两个步骤：第一步，进程之间首先共享对<strong>内存池本身</strong>的访问权限；第二步，共享来自该内存池的<strong>具体内存分配</strong>。第一步用于建立并强制执行安全边界；第二步用于协调各进程中所使用的虚拟地址以及映射在导入进程中何时生效。</p>
+<h4>4.3.3.4.1. 创建与共享 IPC 内存池（Creating and Sharing IPC Memory Pools）</h4>
+<p>共享内存池访问权限的流程如下：通过 <code>cudaMemPoolExportToShareableHandle()</code> 获取指向该内存池的操作系统原生句柄（OS-native Handle），利用操作系统原生的 IPC 机制（如 Unix Domain Socket 的 <code>SCM_RIGHTS</code>）将该句柄传递至导入进程，再由导入进程调用 <code>cudaMemPoolImportFromShareableHandle()</code> 创建导入内存池。要使 <code>cudaMemPoolExportToShareableHandle</code> 成功执行，内存池在创建时必须在其属性结构体中指定所需的句柄类型。</p>
+<p>关于如何在进程间传递 OS 原生句柄，请参考官方 CUDA Samples。其余核心流程见如下代码片段：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// in exporting process</span>
+<span class="hljs-comment">// create an exportable IPC capable pool on device 0</span>
+cudaMemPoolProps poolProps = { };
+poolProps.allocType = cudaMemAllocationTypePinned;
+poolProps.location.id = <span class="hljs-number">0</span>;
+poolProps.location.type = cudaMemLocationTypeDevice;
+
+<span class="hljs-comment">// Setting handleTypes to a non zero value will make the pool exportable (IPC capable)</span>
+poolProps.handleTypes = CU_MEM_HANDLE_TYPE_POSIX_FILE_DESCRIPTOR;
+
+<span class="hljs-built_in">cudaMemPoolCreate</span>(&amp;memPool, &amp;poolProps));
+
+<span class="hljs-comment">// FD based handles are integer types</span>
+<span class="hljs-type">int</span> fdHandle = <span class="hljs-number">0</span>;
+
+<span class="hljs-comment">// Retrieve an OS native handle to the pool.</span>
+<span class="hljs-comment">// Note that a pointer to the handle memory is passed in here.</span>
+<span class="hljs-built_in">cudaMemPoolExportToShareableHandle</span>(&amp;fdHandle,
+             memPool,
+             CU_MEM_HANDLE_TYPE_POSIX_FILE_DESCRIPTOR,
+             <span class="hljs-number">0</span>);
+
+<span class="hljs-comment">// The handle must be sent to the importing process with the appropriate</span>
+<span class="hljs-comment">// OS-specific APIs.</span>
+</code></pre>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// in importing process</span>
+ <span class="hljs-type">int</span> fdHandle;
+<span class="hljs-comment">// The handle needs to be retrieved from the exporting process with the</span>
+<span class="hljs-comment">// appropriate OS-specific APIs.</span>
+<span class="hljs-comment">// Create an imported pool from the shareable handle.</span>
+<span class="hljs-comment">// Note that the handle is passed by value here.</span>
+<span class="hljs-built_in">cudaMemPoolImportFromShareableHandle</span>(&amp;importedMemPool,
+          (<span class="hljs-type">void</span>*)fdHandle,
+          CU_MEM_HANDLE_TYPE_POSIX_FILE_DESCRIPTOR,
+          <span class="hljs-number">0</span>);
+</code></pre>
+<blockquote>
+<p><strong>译注（官方代码勘误）</strong>：Runtime API 中对应的枚举常量为 <code>cudaMemHandleTypePosixFileDescriptor</code>（与 Driver API 的 <code>CU_MEM_HANDLE_TYPE_POSIX_FILE_DESCRIPTOR</code> 数值等价），且导入时将 <code>int</code> 强转为 <code>void*</code> 建议使用 <code>(void*)(uintptr_t)fdHandle</code> 以避免 64 位编译器告警。</p>
+</blockquote>
+<h4>4.3.3.4.2. 在导入进程中设置访问权限（Set Access in the Importing Process）</h4>
+<p>导入内存池初始时仅可从其物理驻留设备访问，<strong>不会继承</strong>导出进程设置的任何跨设备访问权限。因此，导入进程必须针对计划访问该显存的每一台 GPU 调用 <code>cudaMemPoolSetAccess</code> 以启用访问。</p>
+<p>如果导入的内存池归属于一台对导入进程不可见的设备（例如被 <code>CUDA_VISIBLE_DEVICES</code> 屏蔽），用户同样必须调用 <code>cudaMemPoolSetAccess</code> 来开启目标可见 GPU 对该池中内存分配的访问权限（参见 4.3.3.3 节）。</p>
+<h4>4.3.3.4.3. 从导出池创建与共享内存分配（Creating and Sharing Allocations from an Exported Pool）</h4>
+<p>一旦内存池完成共享，导出进程通过 <code>cudaMallocAsync()</code> 在该池上创建的分配即可共享给所有已导入该池的进程。由于安全策略已在内存池层面建立并验证，操作系统无需为单个池内分配执行额外的安全账本维护。换言之，导入单次分配所需的不透明数据结构 <code>cudaMemPoolPtrExportData</code> 可通过<strong>任意机制</strong>（如普通共享内存、管道或套接字）发送给导入进程。</p>
+<p>尽管导出和导入内存分配的操作本身无需与执行分配的流进行任何同步，导入进程在访问该内存分配时仍必须遵守与导出进程相同的流有序规则——具体而言，对内存分配的访问必须发生在导出进程分配流中的分配操作执行之后。下面两段代码演示了如何使用 <code>cudaMemPoolExportPointer()</code> 与 <code>cudaMemPoolImportPointer()</code> 共享内存分配，并借助 CUDA IPC 事件确保导入进程在分配就绪之前不会访问该显存：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// preparing an allocation in the exporting process</span>
+cudaMemPoolPtrExportData exportData;
+cudaEvent_t readyIpcEvent;
+cudaIpcEventHandle_t readyIpcEventHandle;
+
+<span class="hljs-comment">// ipc event for coordinating between processes</span>
+<span class="hljs-comment">// cudaEventInterprocess flag makes the event an ipc event</span>
+<span class="hljs-comment">// cudaEventDisableTiming  is set for performance reasons</span>
+
+<span class="hljs-built_in">cudaEventCreate</span>(&amp;readyIpcEvent, cudaEventDisableTiming | cudaEventInterprocess)
+
+<span class="hljs-comment">// allocate from the exporting mem pool</span>
+<span class="hljs-built_in">cudaMallocAsync</span>(&amp;ptr, size,exportMemPool, stream);
+
+<span class="hljs-comment">// event for sharing when the allocation is ready.</span>
+<span class="hljs-built_in">cudaEventRecord</span>(readyIpcEvent, stream);
+<span class="hljs-built_in">cudaMemPoolExportPointer</span>(&amp;exportData, ptr);
+<span class="hljs-built_in">cudaIpcGetEventHandle</span>(&amp;readyIpcEventHandle, readyIpcEvent);
+
+<span class="hljs-comment">// Share IPC event and pointer export data with the importing process using</span>
+<span class="hljs-comment">//  any mechanism. Here we copy the data into shared memory</span>
+shmem-&gt;ptrData = exportData;
+shmem-&gt;readyIpcEventHandle = readyIpcEventHandle;
+<span class="hljs-comment">// signal consumers data is ready</span>
+</code></pre>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Importing an allocation</span>
+cudaMemPoolPtrExportData *importData = &amp;shmem-&gt;prtData;
+cudaEvent_t readyIpcEvent;
+cudaIpcEventHandle_t *readyIpcEventHandle = &amp;shmem-&gt;readyIpcEventHandle;
+
+<span class="hljs-comment">// Need to retrieve the ipc event handle and the export data from the</span>
+<span class="hljs-comment">// exporting process using any mechanism.  Here we are using shmem and just</span>
+<span class="hljs-comment">// need synchronization to make sure the shared memory is filled in.</span>
+
+<span class="hljs-built_in">cudaIpcOpenEventHandle</span>(&amp;readyIpcEvent, readyIpcEventHandle);
+
+<span class="hljs-comment">// import the allocation. The operation does not block on the allocation being ready.</span>
+<span class="hljs-built_in">cudaMemPoolImportPointer</span>(&amp;ptr, importedMemPool, importData);
+
+<span class="hljs-comment">// Wait for the prior stream operations in the allocating stream to complete before</span>
+<span class="hljs-comment">// using the allocation in the importing process.</span>
+<span class="hljs-built_in">cudaStreamWaitEvent</span>(stream, readyIpcEvent);
+kernel&lt;&lt;&lt;..., stream&gt;&gt;&gt;(ptr, ...);
+</code></pre>
+<p>释放跨进程共享的内存分配时，<strong>必须在导出进程释放之前，先在导入进程中将其释放</strong>。以下代码演示了如何使用 CUDA IPC 事件来协调两个进程中 <code>cudaFreeAsync</code> 操作之间的先后顺序。显然，一旦导入进程执行了释放操作，导入进程便不再允许访问该分配。需要注意的是，两个进程中也同样可以使用 <code>cudaFree</code> 释放该分配，且除了 CUDA IPC 事件之外也可以使用其他流同步 API 来保证顺序。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// The free must happen in importing process before the exporting process</span>
+kernel&lt;&lt;&lt;..., stream&gt;&gt;&gt;(ptr, ...);
+
+<span class="hljs-comment">// Last access in importing process</span>
+<span class="hljs-built_in">cudaFreeAsync</span>(ptr, stream);
+
+<span class="hljs-comment">// Access not allowed in the importing process after the free</span>
+<span class="hljs-built_in">cudaIpcEventRecord</span>(finishedIpcEvent, stream);
+</code></pre>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Exporting process</span>
+<span class="hljs-comment">// The exporting process needs to coordinate its free with the stream order</span>
+<span class="hljs-comment">// of the importing process’s free.</span>
+<span class="hljs-built_in">cudaStreamWaitEvent</span>(stream, finishedIpcEvent);
+kernel&lt;&lt;&lt;..., stream&gt;&gt;&gt;(ptrInExportingProcess, ...);
+
+<span class="hljs-comment">// The free in the importing process doesn’t stop the exporting process</span>
+<span class="hljs-comment">// from using the allocation.</span>
+<span class="hljs-built_in">cudFreeAsync</span>(ptrInExportingProcess,stream);
+</code></pre>
+<blockquote>
+<p><strong>译注（官方代码勘误）</strong>：上面四段官方原版代码中存在几处拼写小瑕疵：<code>cudaEventCreate(...)</code> 末尾缺少分号、<code>cudaMallocFromPoolAsync(&amp;ptr, size, exportMemPool, stream)</code> 在 C++ 中通过重载也可写作 <code>cudaMallocAsync</code>、<code>shmem-&gt;prtData</code> 应为 <code>shmem-&gt;ptrData</code>、<code>cudaIpcOpenEventHandle</code> 第二参数应按值传入 <code>*readyIpcEventHandle</code>、<code>cudaIpcEventRecord</code> 实际 API 名称为 <code>cudaEventRecord</code>、<code>cudFreeAsync</code> 应为 <code>cudaFreeAsync</code>。</p>
+</blockquote>
+<h4>4.3.3.4.4. IPC 导出池限制（IPC Export Pool Limitations）</h4>
+<p>IPC 内存池当前不支持将物理内存块归还给操作系统。因此，<code>cudaMemPoolTrimTo</code> API 对 IPC 导出池不产生任何效果，且 <code>cudaMemPoolAttrReleaseThreshold</code> 实际上会被忽略。该行为由驱动程序而非运行时（Runtime）控制，未来驱动更新可能会改变此限制。</p>
+<h4>4.3.3.4.5. IPC 导入池限制（IPC Import Pool Limitations）</h4>
+<p>禁止直接从导入内存池进行分配：具体而言，导入内存池不能被设为设备当前内存池，也不能传入 <code>cudaMallocFromPoolAsync</code> API。因此，内存分配复用策略属性对导入内存池没有意义。</p>
+<p>与 IPC 导出池一样，IPC 导入池当前也不支持将物理内存块归还给操作系统。</p>
+<p>此外，针对导入内存池的资源使用统计属性查询，仅反映当前进程所导入的分配及其关联的物理内存。</p>
+<h2 id="434-最佳实践与调优best-practices-and-tuning">4.3.4. 最佳实践与调优（Best Practices and Tuning）</h2>
+<h3 id="4341-查询支持情况query-for-support">4.3.4.1. 查询支持情况（Query for Support）</h3>
+<p>应用程序可以通过调用 <code>cudaDeviceGetAttribute()</code> 并传入设备属性 <code>cudaDevAttrMemoryPoolsSupported</code> 来查询目标设备是否支持流有序内存分配器。</p>
+<p>IPC 内存池支持情况可通过 <code>cudaDevAttrMemoryPoolSupportedHandleTypes</code> 设备属性查询。该属性于 CUDA 11.3 引入，旧版本驱动在查询该属性时会返回 <code>cudaErrorInvalidValue</code>。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-type">int</span> driverVersion = <span class="hljs-number">0</span>;
+<span class="hljs-type">int</span> deviceSupportsMemoryPools = <span class="hljs-number">0</span>;
+<span class="hljs-type">int</span> poolSupportedHandleTypes = <span class="hljs-number">0</span>;
+<span class="hljs-built_in">cudaDriverGetVersion</span>(&amp;driverVersion);
+<span class="hljs-keyword">if</span> (driverVersion &gt;= <span class="hljs-number">11020</span>) {
+    <span class="hljs-built_in">cudaDeviceGetAttribute</span>(&amp;deviceSupportsMemoryPools,
+                           cudaDevAttrMemoryPoolsSupported, device);
+}
+<span class="hljs-keyword">if</span> (deviceSupportsMemoryPools != <span class="hljs-number">0</span>) {
+    <span class="hljs-comment">// `device` supports the Stream-Ordered Memory Allocator</span>
+}
+
+<span class="hljs-keyword">if</span> (driverVersion &gt;= <span class="hljs-number">11030</span>) {
+    <span class="hljs-built_in">cudaDeviceGetAttribute</span>(&amp;poolSupportedHandleTypes,
+              cudaDevAttrMemoryPoolSupportedHandleTypes, device);
+}
+<span class="hljs-keyword">if</span> (poolSupportedHandleTypes &amp; cudaMemHandleTypePosixFileDescriptor) {
+   <span class="hljs-comment">// Pools on the specified device can be created with posix file descriptor-based IPC</span>
+}
+</code></pre>
+<p>在查询前先检查驱动版本号可以避免在尚未定义该属性的旧驱动上触发 <code>cudaErrorInvalidValue</code> 错误；若不提前检查，也可通过调用 <code>cudaGetLastError</code> 清除该错误状态。</p>
+<h3 id="4342-物理页缓存行为physical-page-caching-behavior">4.3.4.2. 物理页缓存行为（Physical Page Caching Behavior）</h3>
+<p>默认情况下，流有序分配器会尽量最小化内存池所持有的物理内存总量（即默认释放阈值为 0）。为了尽量减少向操作系统申请和释放物理内存的系统调用，应用程序必须为每个内存池配置合适的常驻内存占用，这通过释放阈值属性 <strong><code>cudaMemPoolAttrReleaseThreshold</code></strong> 来实现。</p>
+<p>释放阈值定义了内存池在尝试将内存归还给操作系统之前所允许保留的内存字节数。当内存池持有的空闲物理内存超过该阈值时，分配器将在下一次调用流同步（Stream Synchronize）、事件同步（Event Synchronize）或设备同步（Device Synchronize）时尝试将超出部分的物理内存释放回操作系统。将释放阈值设置为 <code>UINT64_MAX</code> 可以防止驱动程序在每次同步后尝试缩减内存池。</p>
+<pre><code class="hljs language-cpp">Cuuint64_t setVal = UINT64_MAX;
+<span class="hljs-built_in">cudaMemPoolSetAttribute</span>(memPool, cudaMemPoolAttrReleaseThreshold, &amp;setVal);
+</code></pre>
+<p>对于将 <code>cudaMemPoolAttrReleaseThreshold</code> 设得足够高（以致基本禁用自动收缩）的应用程序，如果希望在阶段切换时主动缩减内存池的物理占用，可以调用 <strong><code>cudaMemPoolTrimTo</code></strong>。在缩减内存池占用时，<code>minBytesToKeep</code> 参数允许应用指定需要继续保留的最小内存字节数（例如下一执行阶段预计仍需使用的显存容量）。</p>
+<pre><code class="hljs language-cpp">Cuuint64_t setVal = UINT64_MAX;
+<span class="hljs-built_in">cudaMemPoolSetAttribute</span>(memPool, cudaMemPoolAttrReleaseThreshold, &amp;setVal);
+
+<span class="hljs-comment">// application phase needing a lot of memory from the stream-ordered allocator</span>
+<span class="hljs-keyword">for</span> (i=<span class="hljs-number">0</span>; i&lt;<span class="hljs-number">10</span>; i++) {
+    <span class="hljs-keyword">for</span> (j=<span class="hljs-number">0</span>; j&lt;<span class="hljs-number">10</span>; j++) {
+        <span class="hljs-built_in">cudaMallocAsync</span>(&amp;ptrs[j],size[j], stream);
+    }
+    kernel&lt;&lt;&lt;...,stream&gt;&gt;&gt;(ptrs,...);
+    <span class="hljs-keyword">for</span> (j=<span class="hljs-number">0</span>; j&lt;<span class="hljs-number">10</span>; j++) {
+        <span class="hljs-built_in">cudaFreeAsync</span>(ptrs[j], stream);
+    }
+}
+
+<span class="hljs-comment">// Process does not need as much memory for the next phase.</span>
+<span class="hljs-comment">// Synchronize so that the trim operation will know that the allocations are no</span>
+<span class="hljs-comment">// longer in use.</span>
+<span class="hljs-built_in">cudaStreamSynchronize</span>(stream);
+<span class="hljs-built_in">cudaMemPoolTrimTo</span>(mempool, <span class="hljs-number">0</span>);
+
+<span class="hljs-comment">// Some other process/allocation mechanism can now use the physical memory</span>
+<span class="hljs-comment">// released by the trimming operation.</span>
+</code></pre>
+<blockquote>
+<p><strong>译注（官方代码勘误）</strong>：上述两段官方原版代码中的类型名 <code>Cuuint64_t</code> 应为 <code>uint64_t</code>（或 <code>cuuint64_t</code>），且第二段变量名 <code>mempool</code> 应与上文 <code>memPool</code> 保持大小写一致。</p>
+</blockquote>
+<h3 id="4343-资源使用统计resource-usage-statistics">4.3.4.3. 资源使用统计（Resource Usage Statistics）</h3>
+<p>查询内存池的 <code>cudaMemPoolAttrReservedMemCurrent</code> 属性可获取该内存池当前占用的<strong>物理 GPU 内存总字节数</strong>。查询 <code>cudaMemPoolAttrUsedMemCurrent</code> 属性则返回当前已从池中分配出去、且<strong>尚不可被复用</strong>的内存总大小。</p>
+<p>以 <code>cudaMemPoolAttr*MemHigh</code> 命名的属性是高水位线（Watermarks），记录自上次重置以来对应 <code>cudaMemPoolAttr*MemCurrent</code> 属性达到的峰值。通过调用 <code>cudaMemPoolSetAttribute</code> API 将其设为 0，可将这些高水位线重置为当前值。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// sample helper functions for getting the usage statistics in bulk</span>
+<span class="hljs-keyword">struct</span> <span class="hljs-title class_">usageStatistics</span> {
+    <span class="hljs-type">cuuint64_t</span> reserved;
+    <span class="hljs-type">cuuint64_t</span> reservedHigh;
+    <span class="hljs-type">cuuint64_t</span> used;
+    <span class="hljs-type">cuuint64_t</span> usedHigh;
+};
+
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">getUsageStatistics</span><span class="hljs-params">(cudaMemoryPool_t memPool, <span class="hljs-keyword">struct</span> usageStatistics *statistics)</span>
+</span>{
+    <span class="hljs-built_in">cudaMemPoolGetAttribute</span>(memPool, cudaMemPoolAttrReservedMemCurrent, statistics-&gt;reserved);
+    <span class="hljs-built_in">cudaMemPoolGetAttribute</span>(memPool, cudaMemPoolAttrReservedMemHigh, statistics-&gt;reservedHigh);
+    <span class="hljs-built_in">cudaMemPoolGetAttribute</span>(memPool, cudaMemPoolAttrUsedMemCurrent, statistics-&gt;used);
+    <span class="hljs-built_in">cudaMemPoolGetAttribute</span>(memPool, cudaMemPoolAttrUsedMemHigh, statistics-&gt;usedHigh);
+}
+
+<span class="hljs-comment">// resetting the watermarks will make them take on the current value.</span>
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">resetStatistics</span><span class="hljs-params">(cudaMemoryPool_t memPool)</span>
+</span>{
+    <span class="hljs-type">cuuint64_t</span> value = <span class="hljs-number">0</span>;
+    <span class="hljs-built_in">cudaMemPoolSetAttribute</span>(memPool, cudaMemPoolAttrReservedMemHigh, &amp;value);
+    <span class="hljs-built_in">cudaMemPoolSetAttribute</span>(memPool, cudaMemPoolAttrUsedMemHigh, &amp;value);
+}
+</code></pre>
+<blockquote>
+<p><strong>译注（官方代码勘误）</strong>：官方原版示例中的句柄类型应为 <code>cudaMemPool_t</code>，且 <code>cudaMemPoolGetAttribute</code> 第三参数需传入输出变量的指针，即 <code>&amp;statistics-&gt;reserved</code>、<code>&amp;statistics-&gt;reservedHigh</code>、<code>&amp;statistics-&gt;used</code>、<code>&amp;statistics-&gt;usedHigh</code>。</p>
+</blockquote>
+<h3 id="4344-内存复用策略memory-reuse-policies">4.3.4.4. 内存复用策略（Memory Reuse Policies）</h3>
+<p>在响应一次新的内存分配请求时，驱动程序会优先尝试复用先前通过 <code>cudaFreeAsync()</code> 释放的内存，而非立刻向操作系统申请新的物理内存。例如，在某条 CUDA 流中被释放的内存，可以立即被同一条流上的后续分配请求复用；而当某条流与 CPU 完成同步后，该流先前释放的内存将可供<strong>任意 CUDA 流</strong>上的分配请求复用。复用策略同时适用于默认内存池和显式内存池。</p>
+<p>流有序分配器提供了若干可控的分配复用策略，分别由以下三个内存池属性控制：<code>cudaMemPoolReuseFollowEventDependencies</code>、<code>cudaMemPoolReuseAllowOpportunistic</code> 以及 <code>cudaMemPoolReuseAllowInternalDependencies</code>。这些策略均可通过 <code>cudaMemPoolSetAttribute</code> 开启或关闭。请注意，升级至更新版本的 CUDA 驱动程序可能会更改、增强、扩充或重新排列复用策略的尝试优先级顺序。</p>
+<h4>4.3.4.4.1. <code>cudaMemPoolReuseFollowEventDependencies</code></h4>
+<p>在向操作系统申请更多物理 GPU 内存之前，分配器会检查由 CUDA 事件建立的流间依赖图，并尝试复用在其他流中已释放且存在前置事件依赖的内存块。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-built_in">cudaMallocAsync</span>(&amp;ptr, size, originalStream);
+kernel&lt;&lt;&lt;..., originalStream&gt;&gt;&gt;(ptr, ...);
+<span class="hljs-built_in">cudaFreeAsync</span>(ptr, originalStream);
+<span class="hljs-built_in">cudaEventRecord</span>(event,originalStream);
+
+<span class="hljs-comment">// waiting on the event that captures the free in another stream</span>
+<span class="hljs-comment">// allows the allocator to reuse the memory to satisfy</span>
+<span class="hljs-comment">// a new allocation request in the other stream when</span>
+<span class="hljs-comment">// cudaMemPoolReuseFollowEventDependencies is enabled.</span>
+<span class="hljs-built_in">cudaStreamWaitEvent</span>(otherStream, event);
+<span class="hljs-built_in">cudaMallocAsync</span>(&amp;ptr2, size, otherStream);
+</code></pre>
+<h4>4.3.4.4.2. <code>cudaMemPoolReuseAllowOpportunistic</code></h4>
+<p>当开启 <code>cudaMemPoolReuseAllowOpportunistic</code> 策略时，分配器会检查已提交释放操作的内存块，判断其流有序释放语义是否已在 GPU 上实际满足（例如原流在硬件上的执行进度是否已经越过了该释放操作点）。当该策略被禁用时，分配器依然会复用在流与 CPU 同步后变为可用的内存；此外，禁用本策略不会阻止 <code>cudaMemPoolReuseFollowEventDependencies</code> 策略生效。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-built_in">cudaMallocAsync</span>(&amp;ptr, size, originalStream);
+kernel&lt;&lt;&lt;..., originalStream&gt;&gt;&gt;(ptr, ...);
+<span class="hljs-built_in">cudaFreeAsync</span>(ptr, originalStream);
+
+<span class="hljs-comment">// after some time, the kernel finishes running</span>
+<span class="hljs-built_in">wait</span>(<span class="hljs-number">10</span>);
+
+<span class="hljs-comment">// When cudaMemPoolReuseAllowOpportunistic is enabled this allocation request</span>
+<span class="hljs-comment">// can be fulfilled with the prior allocation based on the progress of originalStream.</span>
+<span class="hljs-built_in">cudaMallocAsync</span>(&amp;ptr2, size, otherStream);
+</code></pre>
+<h4>4.3.4.4.3. <code>cudaMemPoolReuseAllowInternalDependencies</code></h4>
+<p>当向操作系统申请并映射更多物理内存失败（例如显存即将耗尽）时，驱动程序会查找那些可用性依赖于其他流尚未完成工作的已释放内存块。如果找到此类内存，驱动程序会自动在当前分配流中插入必要的内部依赖（等效于隐式插入流等待），然后复用该内存块。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-built_in">cudaMallocAsync</span>(&amp;ptr, size, originalStream);
+kernel&lt;&lt;&lt;..., originalStream&gt;&gt;&gt;(ptr, ...);
+<span class="hljs-built_in">cudaFreeAsync</span>(ptr, originalStream);
+
+<span class="hljs-comment">// When cudaMemPoolReuseAllowInternalDependencies is enabled</span>
+<span class="hljs-comment">// and the driver fails to allocate more physical memory, the driver may</span>
+<span class="hljs-comment">// effectively perform a cudaStreamWaitEvent in the allocating stream</span>
+<span class="hljs-comment">// to make sure that future work in ‘otherStream’ happens after the work</span>
+<span class="hljs-comment">// in the original stream that would be allowed to access the original allocation.</span>
+<span class="hljs-built_in">cudaMallocAsync</span>(&amp;ptr2, size, otherStream);
+</code></pre>
+<h4>4.3.4.4.4. 禁用复用策略（Disabling Reuse Policies）</h4>
+<p>尽管上述可控复用策略能够显著提升显存复用率，用户在某些场景下仍可能希望将其关闭。开启机会主义复用（<code>cudaMemPoolReuseAllowOpportunistic</code>）会依据 CPU 与 GPU 执行的实时交错时序，在多次运行之间引入内存分配模式的非确定性波动（Run-to-Run Variance）；而内部依赖注入（<code>cudaMemPoolReuseAllowInternalDependencies</code>）可能会以非预期、非确定性的方式将原本并行的流串行化，某些用户则更倾向于在分配失败时自行显式同步特定事件或流。</p>
+<h3 id="4345-同步-api-的联动行为synchronization-api-actions">4.3.4.5. 同步 API 的联动行为（Synchronization API Actions）</h3>
+<p>将内存分配器直接集成在 CUDA 驱动程序内部带来的一项核心优化，是它与各类同步 API 的深度联动。当用户调用 CUDA 同步接口时，驱动会等待相应的异步工作完成；而在同步函数返回之前，驱动还会判定哪些 <code>cudaFreeAsync</code> 操作已由此次同步确保执行完毕。这些已彻底完成的释放块会立即对<strong>所有流</strong>开放复用——无论当时目标流是什么，也无论上述跨流复用策略是否已被禁用。与此同时，驱动还会在此刻检查 <code>cudaMemPoolAttrReleaseThreshold</code>，并尽可能将超出阈值的空闲物理内存归还给操作系统。</p>
+<h2 id="435-补充说明addendums">4.3.5. 补充说明（Addendums）</h2>
+<h3 id="4351-cudamemcpyasync-对当前上下文设备的敏感性current-contextdevice-sensitivity">4.3.5.1. <code>cudaMemcpyAsync</code> 对当前上下文/设备的敏感性（Current Context/Device Sensitivity）</h3>
+<p>在当前版本的 CUDA 驱动中，凡涉及由 <code>cudaMallocAsync</code> 分配的内存的异步拷贝（<code>cudaMemcpyAsync</code>），调用线程的当前上下文应当设置为与目标流所属上下文一致。这一要求不适用于 <code>cudaMemcpyPeerAsync</code>，因为该接口直接引用参数中显式指定的设备主上下文（Primary Contexts），而非调用线程的当前上下文。</p>
+<h3 id="4352-cudapointergetattributes-查询限制query">4.3.5.2. <code>cudaPointerGetAttributes</code> 查询限制（Query）</h3>
+<p>在某块内存上调用 <code>cudaFreeAsync</code> 之后再对其调用 <code>cudaPointerGetAttributes</code> 会导致未定义行为。特别地，无论该分配在逻辑上是否仍处于某条流的访问窗口内，只要主机端已经提交了 <code>cudaFreeAsync</code>，后续调用 <code>cudaPointerGetAttributes</code> 即属未定义行为。</p>
+<h3 id="4353-cudagraphaddmemsetnode">4.3.5.3. <code>cudaGraphAddMemsetNode</code></h3>
+<p><code>cudaGraphAddMemsetNode</code> 不支持直接操作由流有序内存分配器分配的内存。不过，针对此类内存的 <code>cudaMemsetAsync</code> 操作可以通过流捕获（Stream Capture）方式纳入 CUDA Graph。</p>
+<h3 id="4354-指针属性pointer-attributes">4.3.5.4. 指针属性（Pointer Attributes）</h3>
+<p><code>cudaPointerGetAttributes</code> 支持查询流有序内存分配的指针属性。由于流有序内存分配并不绑定于特定 CUDA 上下文，查询 <code>CU_POINTER_ATTRIBUTE_CONTEXT</code> 会返回成功，但输出指针 <code>*data</code> 为 <code>NULL</code>。若需确定该分配的驻留设备，应查询 <code>CU_POINTER_ATTRIBUTE_DEVICE_ORDINAL</code>——这在使用 <code>cudaMemcpyPeerAsync</code> 执行设备到主机再到设备（p2h2p）拷贝并选择上下文时非常有用。自 CUDA 11.3 起新增的 <code>CU_POINTER_ATTRIBUTE_MEMPOOL_HANDLE</code> 属性可用于调试，或在执行 IPC 共享前确认指针确切归属于哪个内存池。</p>
+<h3 id="4355-cpu-虚拟内存限制cpu-virtual-memory">4.3.5.5. CPU 虚拟内存限制（CPU Virtual Memory）</h3>
+<p>使用 CUDA 流有序内存分配器 API 时，请勿通过 <code>ulimit -v</code> 设置虚拟地址空间上限，CUDA 流有序分配器不支持该限制机制。</p>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../04-02-cuda-graphs/"><span class="pager-dir">← 上一节 (4.2)</span><span class="pager-title">4.2 CUDA Graphs</span></a>
+        <a class="pager-card next" href="../04-04-cooperative-groups/"><span class="pager-dir">下一节 (4.4) →</span><span class="pager-title">4.4 Cooperative Groups</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#431-简介introduction">4.3.1. 简介（Introduction）</a></li><li class="toc-h2"><a href="#432-内存管理memory-management">4.3.2. 内存管理（Memory Management）</a></li><li class="toc-h3"><a href="#4321-分配内存allocating-memory">4.3.2.1. 分配内存（Allocating Memory）</a></li><li class="toc-h3"><a href="#4322-释放内存freeing-memory">4.3.2.2. 释放内存（Freeing Memory）</a></li><li class="toc-h2"><a href="#433-内存池memory-pools">4.3.3. 内存池（Memory Pools）</a></li><li class="toc-h3"><a href="#4331-默认隐式内存池defaultimplicit-pools">4.3.3.1. 默认/隐式内存池（Default/Implicit Pools）</a></li><li class="toc-h3"><a href="#4332-显式内存池explicit-pools">4.3.3.2. 显式内存池（Explicit Pools）</a></li><li class="toc-h3"><a href="#4333-多-gpu-支持下的设备可访问性device-accessibility-for-multi-gpu-support">4.3.3.3. 多 GPU 支持下的设备可访问性（Device Accessibility for Multi-GPU Support）</a></li><li class="toc-h3"><a href="#4334-为内存池启用-ipcenabling-memory-pools-for-ipc">4.3.3.4. 为内存池启用 IPC（Enabling Memory Pools for IPC）</a></li><li class="toc-h2"><a href="#434-最佳实践与调优best-practices-and-tuning">4.3.4. 最佳实践与调优（Best Practices and Tuning）</a></li><li class="toc-h3"><a href="#4341-查询支持情况query-for-support">4.3.4.1. 查询支持情况（Query for Support）</a></li><li class="toc-h3"><a href="#4342-物理页缓存行为physical-page-caching-behavior">4.3.4.2. 物理页缓存行为（Physical Page Caching Behavior）</a></li><li class="toc-h3"><a href="#4343-资源使用统计resource-usage-statistics">4.3.4.3. 资源使用统计（Resource Usage Statistics）</a></li><li class="toc-h3"><a href="#4344-内存复用策略memory-reuse-policies">4.3.4.4. 内存复用策略（Memory Reuse Policies）</a></li><li class="toc-h3"><a href="#4345-同步-api-的联动行为synchronization-api-actions">4.3.4.5. 同步 API 的联动行为（Synchronization API Actions）</a></li><li class="toc-h2"><a href="#435-补充说明addendums">4.3.5. 补充说明（Addendums）</a></li><li class="toc-h3"><a href="#4351-cudamemcpyasync-对当前上下文设备的敏感性current-contextdevice-sensitivity">4.3.5.1. cudaMemcpyAsync 对当前上下文/设备的敏感性（Current Context/Device Sensitivity）</a></li><li class="toc-h3"><a href="#4352-cudapointergetattributes-查询限制query">4.3.5.2. cudaPointerGetAttributes 查询限制（Query）</a></li><li class="toc-h3"><a href="#4353-cudagraphaddmemsetnode">4.3.5.3. cudaGraphAddMemsetNode</a></li><li class="toc-h3"><a href="#4354-指针属性pointer-attributes">4.3.5.4. 指针属性（Pointer Attributes）</a></li><li class="toc-h3"><a href="#4355-cpu-虚拟内存限制cpu-virtual-memory">4.3.5.5. CPU 虚拟内存限制（CPU Virtual Memory）</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

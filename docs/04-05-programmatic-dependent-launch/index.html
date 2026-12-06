@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4.5 程序化依赖启动与同步（Programmatic Dependent Launch） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="Hopper/Blackwell 核间 Epilogue/Prologue 重叠执行与硬件栅栏同步" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/04-05-programmatic-dependent-launch/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link active" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">4.5 · 完整译文版</div>
+        <h1 class="chapter-title">4.5 程序化依赖启动与同步（Programmatic Dependent Launch）</h1>
+        <p class="chapter-subtitle">Hopper/Blackwell 核间 Epilogue/Prologue 重叠执行与硬件栅栏同步</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/04-05-programmatic-dependent-launch/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p><em>编程式依赖启动</em>（Programmatic Dependent Launch，PDL）机制允许处于同一 CUDA 流（CUDA Stream）中的依赖型<em>次级核函数</em>（Secondary Kernel），在其所依赖的<em>主核函数</em>（Primary Kernel）尚未执行完毕时便提前启动。该特性自计算能力（Compute Capability）9.0 的设备起提供支持；当<em>次级核函数</em>中存在大量不依赖于<em>主核函数</em>计算结果的工作时，该技术能够带来显著的性能收益。</p>
+<h2 id="451-背景background">4.5.1 背景（Background）</h2>
+<p>CUDA 应用程序通过在 GPU 上启动并执行多个核函数（Kernel）来利用 GPU 算力。典型的 GPU 活动时间线如图 42 所示。</p>
+<figure class="book-figure"><img src="../assets/images/gpu-activity.png" alt="图 42：GPU 活动时间线，展示 primary kernel、secondary kernel 与 other kernel 在同一流中按顺序串行执行，且核函数之间存在启动间隙" loading="lazy" /><figcaption>图 42：GPU 活动时间线，展示 primary kernel、secondary kernel 与 other kernel 在同一流中按顺序串行执行，且核函数之间存在启动间隙</figcaption></figure>
+<p><em>图 42：GPU 活动时间线</em></p>
+<p>在图 42 中，<code>secondary_kernel</code> 是在 <code>primary_kernel</code> 执行完成之后才启动的。通常需要这种串行化执行，是因为 <code>secondary_kernel</code> 依赖于 <code>primary_kernel</code> 所产生的结果数据。如果 <code>secondary_kernel</code> 与 <code>primary_kernel</code> 之间不存在依赖关系，则可以借助 CUDA 流（CUDA Streams）将两者并发启动。然而，即便 <code>secondary_kernel</code> 依赖于 <code>primary_kernel</code>，两者之间仍存在一定的并发执行潜力。例如，几乎所有核函数都包含某种形式的<em>前导</em>（Preamble）阶段，在该阶段内会执行诸如缓冲区清零（Zeroing Buffers）或加载常量值（Loading Constant Values）等准备工作。</p>
+<figure class="book-figure"><img src="../assets/images/secondary-kernel-preamble.png" alt="图 43：secondary_kernel 的前导（preamble）阶段，绿色竖纹阴影区域标出了次级核函数中不依赖主核函数结果、具备并发执行潜力的准备阶段" loading="lazy" /><figcaption>图 43：secondary_kernel 的前导（preamble）阶段，绿色竖纹阴影区域标出了次级核函数中不依赖主核函数结果、具备并发执行潜力的准备阶段</figcaption></figure>
+<p><em>图 43：<code>secondary_kernel</code> 的前导阶段</em></p>
+<p>图 43 展示了 <code>secondary_kernel</code> 中可以在不影响应用程序正确性的前提下并发执行的部分。需要注意的是，并发启动还允许将 <code>secondary_kernel</code> 的启动延迟（Launch Latency）隐藏在 <code>primary_kernel</code> 的执行过程背后。</p>
+<figure class="book-figure"><img src="../assets/images/preamble-overlap.png" alt="图 44：primary_kernel 与 secondary_kernel 的并发执行，借助编程式依赖启动将次级核函数的启动与前导阶段重叠到主核函数尾部执行，从而提前完成整个序列" loading="lazy" /><figcaption>图 44：primary_kernel 与 secondary_kernel 的并发执行，借助编程式依赖启动将次级核函数的启动与前导阶段重叠到主核函数尾部执行，从而提前完成整个序列</figcaption></figure>
+<p><em>图 44：<code>primary_kernel</code> 与 <code>secondary_kernel</code> 的并发执行</em></p>
+<p>图 44 所示的 <code>secondary_kernel</code> 并发启动与执行，正是通过<em>编程式依赖启动</em>（Programmatic Dependent Launch）实现的。</p>
+<p><em>编程式依赖启动</em>对 CUDA 核函数启动 API 引入了如下一节所述的扩展。这些 API 至少需要计算能力 9.0 的设备才能提供重叠执行（Overlapping Execution）能力。</p>
+<h2 id="452-api-说明api-description">4.5.2 API 说明（API Description）</h2>
+<p>在编程式依赖启动中，主核函数与次级核函数在同一个 CUDA 流中启动。当主核函数已就绪、允许次级核函数启动时，主核函数应让所有线程块（Thread Blocks）执行 <code>cudaTriggerProgrammaticLaunchCompletion</code>。次级核函数则必须使用如下所示的可扩展启动 API（Extensible Launch API，<code>cudaLaunchKernelEx</code>）进行启动。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">primary_kernel</span><span class="hljs-params">()</span> </span>{
+   <span class="hljs-comment">// Initial work that should finish before starting secondary kernel</span>
+
+   <span class="hljs-comment">// Trigger the secondary kernel</span>
+   <span class="hljs-built_in">cudaTriggerProgrammaticLaunchCompletion</span>();
+
+   <span class="hljs-comment">// Work that can coincide with the secondary kernel</span>
+}
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">secondary_kernel</span><span class="hljs-params">()</span>
+</span>{
+   <span class="hljs-comment">// Independent work</span>
+
+   <span class="hljs-comment">// Will block until all primary kernels the secondary kernel is dependent on have completed and flushed results to global memory</span>
+   <span class="hljs-built_in">cudaGridDependencySynchronize</span>();
+
+   <span class="hljs-comment">// Dependent work</span>
+}
+
+cudaLaunchAttribute attribute[<span class="hljs-number">1</span>];
+attribute[<span class="hljs-number">0</span>].id = cudaLaunchAttributeProgrammaticStreamSerialization;
+attribute[<span class="hljs-number">0</span>].val.programmaticStreamSerializationAllowed = <span class="hljs-number">1</span>;
+configSecondary.attrs = attribute;
+configSecondary.numAttrs = <span class="hljs-number">1</span>;
+
+primary_kernel&lt;&lt;&lt;grid_dim, block_dim, <span class="hljs-number">0</span>, stream&gt;&gt;&gt;();
+<span class="hljs-built_in">cudaLaunchKernelEx</span>(&amp;configSecondary, secondary_kernel);
+</code></pre>
+<p>当次级核函数使用 <code>cudaLaunchAttributeProgrammaticStreamSerialization</code> 属性启动时，CUDA 驱动程序即可安全地提前启动该次级核函数，而无需在启动之前等待主核函数执行完毕并完成内存刷新（Memory Flush）。</p>
+<p>一旦主核函数的所有线程块均已启动并执行了 <code>cudaTriggerProgrammaticLaunchCompletion</code>，CUDA 驱动程序便可以启动次级核函数。如果主核函数未显式执行该触发调用，则在主核函数的所有线程块全部退出后，该触发行为将隐式发生。</p>
+<p>无论在哪种情况下，次级核函数的线程块都可能在主核函数写入的数据尚未可见之前便已启动。因此，当次级核函数配置为使用<em>编程式依赖启动</em>时，必须始终调用 <code>cudaGridDependencySynchronize</code> 或采用其他手段来验证主核函数的结果数据已可用。当采用细粒度同步（Fine-Grained Synchronization）来实现这一目标时，次级核函数仍以<em>编程式依赖启动</em>方式启动，且仍会调用 <code>cudaGridDependencySynchronize</code>，但会在该调用之前通过检查生成数据中的哨兵值（Sentinel Value）来判断局部数据是否就绪。由此，次级核函数可以在每个数据片段刚写入时即刻消费，位于调用 <code>cudaGridDependencySynchronize</code> 之前，而无需等待整个主网格（Primary Grid）全部执行完成。</p>
+<p>请注意，这些机制仅为主核函数与次级核函数提供了并发执行的<em>机会</em>（Opportunistic），但<strong>并不保证</strong>一定会发生并发核函数执行。以依赖并发执行为前提的编程方式是不安全的，可能会导致死锁（Deadlock）。</p>
+<h2 id="453-在-cuda-图中的使用use-in-cuda-graphs">4.5.3 在 CUDA 图中的使用（Use in CUDA Graphs）</h2>
+<p>编程式依赖启动可通过流捕获（Stream Capture）或直接通过边数据（Edge Data）在 CUDA 图（CUDA Graphs）中使用。若要借助边数据在 CUDA 图中显式编程该特性，需在连接两个核函数节点的边上，将 <code>cudaGraphDependencyType</code> 设置为 <code>cudaGraphDependencyTypeProgrammatic</code>。该边类型可使上游核函数对下游核函数中的 <code>cudaGridDependencySynchronize()</code> 可见。此边类型必须配合 <code>cudaGraphKernelNodePortLaunchCompletion</code> 或 <code>cudaGraphKernelNodePortProgrammatic</code> 两种出端口（Outgoing Port）之一共同使用。</p>
+<p>流捕获（Stream Capture）所对应的等效图边（Resulting Graph Edge）映射关系如下表与各组代码所示：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>流启动属性（Stream Code 简述）</th>
+<th>对应生成的图边配置（Resulting Graph Edge）</th>
+<th>触发语义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cudaLaunchAttributeProgrammaticStreamSerialization</code>（<code>programmaticStreamSerializationAllowed = 1</code>）</td>
+<td><code>type = cudaGraphDependencyTypeProgrammatic</code><br><code>from_port = cudaGraphKernelNodePortProgrammatic</code></td>
+<td>上游所有线程块执行 <code>cudaTriggerProgrammaticLaunchCompletion()</code>（或全部退出）后触发下游启动</td>
+</tr>
+<tr>
+<td><code>cudaLaunchAttributeProgrammaticEvent</code>（<code>triggerAtBlockStart = 0</code>）</td>
+<td><code>type = cudaGraphDependencyTypeProgrammatic</code><br><code>from_port = cudaGraphKernelNodePortProgrammatic</code></td>
+<td>上游所有线程块执行显式编程式触发点后触发下游启动</td>
+</tr>
+<tr>
+<td><code>cudaLaunchAttributeProgrammaticEvent</code>（<code>triggerAtBlockStart = 1</code>）</td>
+<td><code>type = cudaGraphDependencyTypeProgrammatic</code><br><code>from_port = cudaGraphKernelNodePortLaunchCompletion</code></td>
+<td>上游所有线程块完成启动派发（Launch Completion）即触发下游启动</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>映射 1：流串行化属性（<code>cudaLaunchAttributeProgrammaticStreamSerialization</code>）</strong></p>
+<p>流代码（简写）：</p>
+<pre><code class="hljs language-cpp">cudaLaunchAttribute attribute;
+attribute.id = cudaLaunchAttributeProgrammaticStreamSerialization;
+attribute.val.programmaticStreamSerializationAllowed = <span class="hljs-number">1</span>;
+</code></pre>
+<p>对应生成的图边：</p>
+<pre><code class="hljs language-cpp">cudaGraphEdgeData edgeData;
+edgeData.type = cudaGraphDependencyTypeProgrammatic;
+edgeData.from_port = cudaGraphKernelNodePortProgrammatic;
+</code></pre>
+<p><strong>映射 2：编程式事件属性（<code>triggerAtBlockStart = 0</code>）</strong></p>
+<p>流代码（简写）：</p>
+<pre><code class="hljs language-cpp">cudaLaunchAttribute attribute;
+attribute.id = cudaLaunchAttributeProgrammaticEvent;
+attribute.val.programmaticEvent.triggerAtBlockStart = <span class="hljs-number">0</span>;
+</code></pre>
+<p>对应生成的图边：</p>
+<pre><code class="hljs language-cpp">cudaGraphEdgeData edgeData;
+edgeData.type = cudaGraphDependencyTypeProgrammatic;
+edgeData.from_port = cudaGraphKernelNodePortProgrammatic;
+</code></pre>
+<p><strong>映射 3：编程式事件属性（<code>triggerAtBlockStart = 1</code>）</strong></p>
+<p>流代码（简写）：</p>
+<pre><code class="hljs language-cpp">cudaLaunchAttribute attribute;
+attribute.id = cudaLaunchAttributeProgrammaticEvent;
+attribute.val.programmaticEvent.triggerAtBlockStart = <span class="hljs-number">1</span>;
+</code></pre>
+<p>对应生成的图边：</p>
+<pre><code class="hljs language-cpp">cudaGraphEdgeData edgeData;
+edgeData.type = cudaGraphDependencyTypeProgrammatic;
+edgeData.from_port = cudaGraphKernelNodePortLaunchCompletion;
+</code></pre>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../04-04-cooperative-groups/"><span class="pager-dir">← 上一节 (4.4)</span><span class="pager-title">4.4 Cooperative Groups</span></a>
+        <a class="pager-card next" href="../04-06-fine-grained-synchronization/"><span class="pager-dir">下一节 (4.6) →</span><span class="pager-title">4.6 细粒度同步原语</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#451-背景background">4.5.1 背景（Background）</a></li><li class="toc-h2"><a href="#452-api-说明api-description">4.5.2 API 说明（API Description）</a></li><li class="toc-h2"><a href="#453-在-cuda-图中的使用use-in-cuda-graphs">4.5.3 在 CUDA 图中的使用（Use in CUDA Graphs）</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

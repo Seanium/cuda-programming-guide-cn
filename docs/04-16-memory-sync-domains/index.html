@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4.16 内存同步域（Memory Synchronization Domains） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="Hopper/Blackwell 隔离核间 Fence 干扰、降低集群同步尾延迟" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/04-16-memory-sync-domains/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link active" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">4.16 · 完整译文版</div>
+        <h1 class="chapter-title">4.16 内存同步域（Memory Synchronization Domains）</h1>
+        <p class="chapter-subtitle">Hopper/Blackwell 隔离核间 Fence 干扰、降低集群同步尾延迟</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/04-16-memory-sync-domains/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>内存同步域（Memory Synchronization Domains）是自计算能力（Compute Capability）9.0（Hopper 架构）GPU 与 CUDA 12.0 起引入的硬件与编程模型特性。通过允许开发者显式划分并发核函数的内存同步范围，GPU 能够在严格保证 CUDA 内存一致性模型的前提下，大幅降低内存栅栏（Memory Fence）与缓存刷新（Flush）操作所等待的无关在途内存事务数量，从而消除并发本地计算核函数与远程通信核函数之间的尾延迟干扰。</p>
+<h2 id="4161-内存栅栏干扰memory-fence-interference">4.16.1 内存栅栏干扰（Memory Fence Interference）</h2>
+<p>某些 CUDA 应用程序可能会出现性能下降，其根源在于内存栅栏（Memory Fence）或刷新（Flush）操作所等待的访存事务数量，超出了 CUDA 内存一致性模型所严格要求的范围。</p>
+<pre><code class="hljs language-cpp">__managed__ <span class="hljs-type">int</span> x = <span class="hljs-number">0</span>;
+<span class="hljs-function">__device__  cuda::atomic&lt;<span class="hljs-type">int</span>, cuda::thread_scope_device&gt; <span class="hljs-title">a</span><span class="hljs-params">(<span class="hljs-number">0</span>)</span></span>;
+<span class="hljs-function">__managed__ cuda::atomic&lt;<span class="hljs-type">int</span>, cuda::thread_scope_system&gt; <span class="hljs-title">b</span><span class="hljs-params">(<span class="hljs-number">0</span>)</span></span>;
+</code></pre>
+<p>以下三段代码分别在 SM 上的线程 1、SM 上的线程 2 以及 CPU 上的线程 3 中并发执行：</p>
+<p><strong>Thread 1 (SM)</strong>：</p>
+<pre><code class="hljs language-cpp">x = <span class="hljs-number">1</span>;
+a = <span class="hljs-number">1</span>;
+</code></pre>
+<p><strong>Thread 2 (SM)</strong>：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">while</span> (a != <span class="hljs-number">1</span>) ;
+<span class="hljs-built_in">assert</span>(x == <span class="hljs-number">1</span>);
+b = <span class="hljs-number">1</span>;
+</code></pre>
+<p><strong>Thread 3 (CPU)</strong>：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">while</span> (b != <span class="hljs-number">1</span>) ;
+<span class="hljs-built_in">assert</span>(x == <span class="hljs-number">1</span>);
+</code></pre>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>线程 1（SM）</th>
+<th>线程 2（SM）</th>
+<th>线程 3（CPU）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Thread 1 (SM)</td>
+<td>Thread 2 (SM)</td>
+<td>Thread 3 (CPU)</td>
+</tr>
+</tbody>
+</table></div>
+<p>考察上述示例。CUDA 内存一致性模型保证断言条件必定为真，因此线程 1 对 <code>x</code> 的写入必须在线程 2 对 <code>b</code> 的写入之前对线程 3 可见。</p>
+<p>由于对 <code>a</code> 的释放（Release）与获取（Acquire）操作属于设备作用域（Device-Scope）操作，其提供的内存序仅足以使 <code>x</code> 对线程 2 可见，而不足以使其对线程 3 可见。因此，对 <code>b</code> 的释放与获取所提供的系统作用域（System-Scope）内存序不仅需要确保线程 2 自身发起的写入对线程 3 可见，还必须确保其他线程发起的、已经对线程 2 可见的写入同样对线程 3 可见。这一性质称为<strong>累积性（Cumulativity）</strong>。由于 GPU 在执行时刻无法获知哪些写入是在源码层面通过同步被严格保证可见的，而哪些写入仅仅是因巧合的时序碰巧可见，硬件必须对在途（In-Flight）内存操作撒下一张保守的宽网（Conservatively Wide Net）。</p>
+<p>这有时会导致<strong>干扰（Interference）</strong>：由于 GPU 正在等待源码层面实际上并不需要等待的内存操作，内存栅栏或刷新操作的耗时可能比必要时间更长。</p>
+<p>需要注意的是，内存栅栏既可能像上述示例那样以代码中的内建函数（Intrinsics）或原子操作（Atomics）的形式显式出现，也可能在任务边界处隐式发生，以实现<em>同步于（synchronizes-with）</em>关系。</p>
+<p>一个常见场景是：某个核函数正在本地 GPU 内存中执行计算，而另一个并行核函数（例如来自 NCCL 的通信核函数）正在与对等设备（Peer）执行通信。当本地核函数执行完成时，它会隐式刷新自身的写入操作，以满足面向下游工作的<em>同步于</em>关系。这一过程可能会不必要地完全或部分等待通信核函数那些更慢的 NVLink 或 PCIe 写入操作完成。</p>
+<h2 id="4162-使用同步域隔离流量isolating-traffic-with-domains">4.16.2 使用同步域隔离流量（Isolating Traffic with Domains）</h2>
+<p>自计算能力 9.0（Hopper 架构）GPU 与 CUDA 12.0 开始，<strong>内存同步域（Memory Synchronization Domains）</strong>特性提供了一种缓解此类干扰的机制。作为代码提供显式辅助信息的回报，GPU 可以缩小内存栅栏操作所撒下的范围网。每次核函数启动都会被分配一个域 ID（Domain ID）；所有写入操作与内存栅栏都会被标记上该 ID，而一个内存栅栏只会对其所属域相匹配的写入操作进行排序。在上述并发计算与通信的示例中，可以将通信核函数放置到一个不同的域中。</p>
+<p>在使用同步域时，代码必须遵守以下规则：<strong>同一 GPU 上不同同步域之间的内存排序或同步必须使用系统作用域栅栏（System-Scope Fencing）</strong>。在同一同步域内部，设备作用域栅栏（Device-Scope Fencing）仍然足够。这是满足累积性（Cumulativity）所必需的，因为一个核函数的写入操作不会被另一个同步域中的核函数所发起的栅栏覆盖。从本质上讲，累积性是通过确保跨同步域的流量预先刷新至系统作用域来满足的。</p>
+<p>请注意，这一机制修改了 <code>thread_scope_device</code> 的语义定义。但由于下文所述核函数默认会被分配到物理域 0（Domain 0），因此依然保持了向后兼容性。</p>
+<h2 id="4163-在-cuda-中使用同步域using-domains-in-cuda">4.16.3 在 CUDA 中使用同步域（Using Domains in CUDA）</h2>
+<p>同步域可通过新的启动属性（Launch Attributes）<code>cudaLaunchAttributeMemSyncDomain</code> 和 <code>cudaLaunchAttributeMemSyncDomainMap</code> 进行访问。前者用于在逻辑域 <code>cudaLaunchMemSyncDomainDefault</code> 与 <code>cudaLaunchMemSyncDomainRemote</code> 之间进行选择，后者则提供从逻辑域到物理域（Physical Domains）的映射。远程域（Remote Domain）专为执行远程内存访问的核函数设计，旨在将其内存流量与本地核函数隔离开来。不过需要注意的是，选择某个特定同步域并不会影响核函数可以合法执行哪些类型的内存访问。</p>
+<p>可通过设备属性 <code>cudaDevAttrMemSyncDomainCount</code> 查询设备支持的物理域数量。计算能力 9.0（Hopper）的设备拥有 4 个物理同步域。为了便于编写可移植代码，同步域功能可以在所有设备上使用；对于计算能力低于 9.0 的设备，CUDA 将报告域数量为 1。</p>
+<p>引入逻辑域（Logical Domains）简化了应用程序的组合与集成。软件栈底层的单次核函数启动（例如由 NCCL 发起的启动）可以直接选择具备语义含义的逻辑域，而无需关心外层应用程序的整体架构；上层框架或应用程序则可以通过映射表来调控逻辑域的去向。如果未显式设置，逻辑域的默认值为默认域（<code>cudaLaunchMemSyncDomainDefault</code>）；而在拥有超过 1 个物理域的 GPU 上，默认映射会将默认逻辑域映射到物理域 0，并将远程逻辑域映射到物理域 1。特定计算库可以在 CUDA 12.0 及更高版本中为核函数启动标记远程域——例如，NCCL 2.16 即采用了这一做法。两者结合，使得常见应用程序无需修改其他组件、框架或应用层代码，即可开箱即用地获得性能收益。作为另一种使用模式（例如在使用 NVSHMEM 的应用程序中，或者当核函数类型之间没有清晰边界划分时），也可以按并行 CUDA 流（Parallel Streams）进行分区：例如让流 A 将两个逻辑域都映射到物理域 0，让流 B 将两个逻辑域都映射到物理域 1，依此类推。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Example of launching a kernel with the remote logical domain</span>
+cudaLaunchAttribute domainAttr;
+domainAttr.id = cudaLaunchAttrMemSyncDomain;
+domainAttr.val = cudaLaunchMemSyncDomainRemote;
+cudaLaunchConfig_t config;
+<span class="hljs-comment">// Fill out other config fields</span>
+config.attrs = &amp;domainAttr;
+config.numAttrs = <span class="hljs-number">1</span>;
+<span class="hljs-built_in">cudaLaunchKernelEx</span>(&amp;config, myKernel, kernelArg1, kernelArg2...);
+</code></pre>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Example of setting a mapping for a stream</span>
+<span class="hljs-comment">// (This mapping is the default for streams starting on compute capability 9.0 (Hopper) or later if not</span>
+<span class="hljs-comment">// explicitly set, and provided for illustration)</span>
+cudaLaunchAttributeValue mapAttr;
+mapAttr.memSyncDomainMap.default_ = <span class="hljs-number">0</span>;
+mapAttr.memSyncDomainMap.remote = <span class="hljs-number">1</span>;
+<span class="hljs-built_in">cudaStreamSetAttribute</span>(stream, cudaLaunchAttributeMemSyncDomainMap, &amp;mapAttr);
+</code></pre>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Example of mapping different streams to different physical domains, ignoring</span>
+<span class="hljs-comment">// logical domain settings</span>
+cudaLaunchAttributeValue mapAttr;
+mapAttr.memSyncDomainMap.default_ = <span class="hljs-number">0</span>;
+mapAttr.memSyncDomainMap.remote = <span class="hljs-number">0</span>;
+<span class="hljs-built_in">cudaStreamSetAttribute</span>(streamA, cudaLaunchAttributeMemSyncDomainMap, &amp;mapAttr);
+mapAttr.memSyncDomainMap.default_ = <span class="hljs-number">1</span>;
+mapAttr.memSyncDomainMap.remote = <span class="hljs-number">1</span>;
+<span class="hljs-built_in">cudaStreamSetAttribute</span>(streamB, cudaLaunchAttributeMemSyncDomainMap, &amp;mapAttr);
+</code></pre>
+<p>与其他启动属性一样，这两个属性统一暴露在 CUDA 流（CUDA Streams）、使用 <code>cudaLaunchKernelEx</code> 发起的单次核函数启动以及 CUDA 图（CUDA Graphs）的核函数节点之上。如前所述，一种典型用法是在流级别设置域映射表，而在核函数启动级别（或在流的某一段使用区间前后）设置逻辑域。</p>
+<p>在流捕获（Stream Capture）期间，这两个属性都会被复制到生成的图节点（Graph Nodes）中。CUDA 图在执行时会直接采用节点自身保存的这两个属性，本质上相当于一种间接指定物理域的方式。启动 CUDA 图时所在的目标流上设置的域相关属性，不会被用于该图的执行过程。</p>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../04-15-l2-cache-control/"><span class="pager-dir">← 上一节 (4.15)</span><span class="pager-title">4.15 L2 缓存持久化控制</span></a>
+        <a class="pager-card next" href="../04-17-inter-process-communication/"><span class="pager-dir">下一节 (4.17) →</span><span class="pager-title">4.17 进程间通信 (CUDA IPC)</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#4161-内存栅栏干扰memory-fence-interference">4.16.1 内存栅栏干扰（Memory Fence Interference）</a></li><li class="toc-h2"><a href="#4162-使用同步域隔离流量isolating-traffic-with-domains">4.16.2 使用同步域隔离流量（Isolating Traffic with Domains）</a></li><li class="toc-h2"><a href="#4163-在-cuda-中使用同步域using-domains-in-cuda">4.16.3 在 CUDA 中使用同步域（Using Domains in CUDA）</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

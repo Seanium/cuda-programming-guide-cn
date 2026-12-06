@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4.5 程序化依赖启动与同步（Programmatic Dependent Launch） · 交互精学版 · CUDA Programming Guide</title>
+  <meta name="description" content="Hopper/Blackwell 核间 Epilogue/Prologue 重叠执行与硬件栅栏同步" />
+  <link rel="stylesheet" href="../../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>交互精学版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="./" class="active">交互精学版</a>
+        <a href="../../04-05-programmatic-dependent-launch/" class="">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link active" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">4.5 · 交互精学版</div>
+        <h1 class="chapter-title">4.5 程序化依赖启动与同步（Programmatic Dependent Launch）</h1>
+        <p class="chapter-subtitle">Hopper/Blackwell 核间 Epilogue/Prologue 重叠执行与硬件栅栏同步</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../../04-05-programmatic-dependent-launch/">切换至完整译文版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>在大语言模型（LLM）小批量推理、MoE 路由与专家矩阵乘（GEMM）以及高频迭代物理仿真中，大量相邻 CUDA 核函数（Kernel）的执行时间仅为 $5\text{--}30\ \mu\text{s}$，且存在严格的<strong>生产-消费数据依赖</strong>。自 Hopper（SM 9.0）与 Blackwell（SM 10.0）架构引入的<strong>编程式依赖启动</strong>（Programmatic Dependent Launch，PDL），打破了“上游全网格排空 + 全局内存刷写完成后，下游网格才能启动”的传统流串行化（Stream Serialization）铁律，使 GigaThread 硬件调度器能够将次级核函数的<strong>网格启动开销</strong>与<strong>前导阶段（Prologue / Preamble）</strong>精确折叠进主核函数的<strong>尾波（Tail Wave）与尾声阶段（Epilogue）</strong>中执行。</p>
+<hr>
+<h2 id="1-系统定位与瓶颈拆解为什么传统-cuda-流存在隐性气泡">1. 系统定位与瓶颈拆解：为什么传统 CUDA 流存在“隐性气泡”？</h2>
+<p>在经典的 CUDA 执行模型中，同一 CUDA 流（Stream）内的两个相邻核函数 <code>primary_kernel</code> 与 <code>secondary_kernel</code> 即使使用了 CUDA Graph 消除主机端（Host）API 下发开销，在 GPU 硬件命令处理器（Front-End / GigaThread Engine）边界处仍然存在四类不可忽视的串行化气泡（Bubble）：</p>
+<ol>
+<li><strong>尾波效应（Tail Wave Effect）</strong>：当 <code>primary_kernel</code> 的线程块总数 $N_{\text{CTA}}$ 不是芯片总 SM 并发槽位（例如 H100 132 个 SM $\times$ 每 SM 驻留 CTA 数）的整数倍时，最后一波（Tail Wave）仅占用部分 SM，其余 SM 处于彻底闲置状态。</li>
+<li><strong>全网格排空与内存一致点刷写（Full-Grid Drain &amp; L2 Flush）</strong>：传统流屏障要求 <code>primary_kernel</code> 的<strong>最后一个 CTA 完全退出</strong>且所有写回操作到达 L2 / HBM 全局一致点后，前端控制器才放行 <code>secondary_kernel</code> 的网格描述符。</li>
+<li><strong>次级核函数启动延迟（Grid Launch Overhead）</strong>：GigaThread 解析新网格参数、配置常驻常量内存（Parameter Bank / Grid Constant）、向各 SM 派发首批 CTA 通常耗时 $1.5\text{--}3.5\ \mu\text{s}$。</li>
+<li><strong>冷启动前导阶段（Preamble / Prologue）</strong>：次级核函数在真正消费主核函数输出数据之前，往往需要先计算块索引、清零共享内存（SMEM）累加器、初始化异步屏障（<code>mbarrier</code>），甚至通过 TMA 预取<strong>完全不依赖主核函数输出的只读权重矩阵</strong> $W$。</li>
+</ol>
+<p>以下三张官方架构图直观刻画了从传统串行执行到 PDL 并发重叠的演进过程：</p>
+<figure class="book-figure"><img src="../../assets/images/gpu-activity.png" alt="图 42：传统 CUDA 流串行时间线。primary kernel、secondary kernel 与 other kernel 依次执行，核函数边界存在明显的启动与排空空白间隙" loading="lazy" /><figcaption>图 42：传统 CUDA 流串行时间线。primary kernel、secondary kernel 与 other kernel 依次执行，核函数边界存在明显的启动与排空空白间隙</figcaption></figure>
+<p><em>图 42（官方原图）：传统流串行执行模式，核函数之间必须等待全网格排空与内存刷新。</em></p>
+<figure class="book-figure"><img src="../../assets/images/secondary-kernel-preamble.png" alt="图 43：secondary_kernel 的前导（preamble）阶段分解。绿色竖纹区域标示不依赖主核函数输出、可前置并发执行的准备计算与访存阶段" loading="lazy" /><figcaption>图 43：secondary_kernel 的前导（preamble）阶段分解。绿色竖纹区域标示不依赖主核函数输出、可前置并发执行的准备计算与访存阶段</figcaption></figure>
+<p><em>图 43（官方原图）：拆解出 <code>secondary_kernel</code> 中不依赖上游结果的 Preamble 阶段。</em></p>
+<figure class="book-figure"><img src="../../assets/images/preamble-overlap.png" alt="图 44：PDL 并发重叠执行时间线。secondary kernel 的启动与 preamble 阶段直接重叠在 primary kernel 的尾部执行，整体前移了后续 other kernel 的开始时间" loading="lazy" /><figcaption>图 44：PDL 并发重叠执行时间线。secondary kernel 的启动与 preamble 阶段直接重叠在 primary kernel 的尾部执行，整体前移了后续 other kernel 的开始时间</figcaption></figure>
+<p><em>图 44（官方原图）：启用 PDL 后，次级核函数的启动延迟与 Preamble 阶段被折叠进主核函数尾部。</em></p>
+<div class="callout"><p><strong>核心定位结论</strong>：PDL 并不试图替代算子融合（Kernel Fusion），而是<strong>算子融合的架构级补充</strong>。当两个算子因寄存器压力、共享内存容量、不同的 Grid 形状（如 <code>RMSNorm</code> 的 $B$ 个 CTA 对接 <code>GEMV</code> 的 $N/B_N$ 个 CTA）或调用预编译闭源库（cuBLASLt / CUTLASS）而<strong>无法融合成单个核函数</strong>时，PDL 能在保持算子模块化的前提下，把原本属于跨核边界的启动延迟与 Prologue 耗时压缩至接近零。</p>
+</div>
+<hr>
+<h2 id="2-hopper-blackwell-硬件机制gigathread-预启动与多-sm-重叠时序">2. Hopper / Blackwell 硬件机制：GigaThread 预启动与多 SM 重叠时序</h2>
+<p>在 SM 9.0（Hopper）及 SM 10.0（Blackwell）架构中，<strong>GigaThread 引擎（工作分发器 / Work Distributor）</strong>为每个活跃网格维护了额外的硬件状态跟踪信号，将传统的单一“网格完成（Grid Completion）”信号拆分为两个独立阶段：</p>
+<ol>
+<li><strong>启动与触发完成（Launch / Programmatic Trigger Completion）</strong>：
+<ul>
+<li>当主核函数的<strong>所有 CTA 都已派发到 SM</strong>，且每个 CTA 都已执行编程式触发点（或在 <code>LaunchCompletion</code> 模式下仅需所有 CTA 启动派发完毕）时，GigaThread 立即解除对次级核函数网格描述符的<strong>派发封锁</strong>。</li>
+<li>此时，只要芯片上存在空闲 SM（例如主核函数进入尾波阶段），或同一 SM 上剩余的寄存器文件（RF）、共享内存（SMEM）与 Warp 槽位足以容纳次级核函数的 CTA，GigaThread 就会<strong>机会主义地（Opportunistically）</strong>提前将次级核函数的 CTA 派发上线执行。</li>
+</ul>
+</li>
+<li><strong>网格依赖内存同步（Grid Dependency Memory Synchronization）</strong>：
+<ul>
+<li>提前上线的次级 CTA 立即并行执行其 <strong>Prologue / Preamble</strong>（计算地址偏移、清零独立输出缓冲、发起权重矩阵的 TMA 异步加载）。</li>
+<li>当次级 CTA 推进到必须读取主核函数输出数据的临界点时，通过硬件同步指令阻塞等待，直至主核函数的<strong>全部 CTA 退出且所有全局内存写操作刷新至可见状态</strong>。</li>
+</ul>
+</li>
+</ol>
+<p>下面的 ASCII 硬件时序图以一个拥有多个 SM 的 Hopper/Blackwell GPU 为例，对比传统流串行化与 PDL 在多 SM 层面上的真实微观调度差异（假设主核函数包含第 1 波满载 + 第 2 波尾波，次级核函数包含 Prologue 与 Dependent Compute 两个阶段）：</p>
+<pre><code class="hljs language-text">================================================================================
+(A) 传统 CUDA 流串行执行（Traditional Stream Serialization）
+================================================================================
+时间轴 t ──&gt;  0      4      8     12     16     20     24     28     32 (us)
+SM 0..27   : [=== Primary Wave 1 ===][=Primary Tail=][Flush][Launch][Prol][== Sec Compute ==]
+SM 28..131 : [=== Primary Wave 1 ===][.... IDLE ....][Flush][Launch][Prol][== Sec Compute ==]
+                                     |&lt;-- Tail空置 -&gt;|&lt;-排空+启动气泡-&gt;|
+                                                      (完全浪费的 SM 算力与延迟)
+
+================================================================================
+(B) 编程式依赖启动（PDL: Epilogue / Prologue 跨 SM 重叠）
+================================================================================
+时间轴 t ──&gt;  0      4      8     12     16     20     24     28 (us)
+SM 0..27   : [=== Primary Wave 1 ===][=Pri Tail(触发后Epilogue)=][Flush][== Sec Compute ==]
+                                      ^                          ^
+                                      | 所有Primary CTA均已派发    | Primary全网格退出+L2刷写完成
+                                      | 并触发 launch_dependents  | 硬件释放 griddepcontrol.wait
+                                      v                          v
+SM 28..131 : [=== Primary Wave 1 ===][Launch][== Sec Prologue ==][wait][== Sec Compute ==]
+                                      |&lt;---- 隐藏启动 + 权重TMA预取 ----&gt;|
+                                                                        总耗时显著前移 ΔT
+</code></pre>
+<p>观察图 (B) 可以发现两个极其关键的微架构细节：</p>
+<ul>
+<li><strong>尾波空闲 SM 的精准填补</strong>：当 <code>Primary Wave 1</code> 在 $t = 8\ \mu\text{s}$ 结束时，<code>Primary Tail</code>（仅 28 个 CTA）立即在 SM 0..27 上启动。如果主核函数采用 <code>triggerAtBlockStart = 1</code>（或尾波 CTA 很快执行 <code>cudaTriggerProgrammaticLaunchCompletion()</code>），GigaThread 在 $t = 8\ \mu\text{s}$ 便感知到<strong>主核函数的全部 CTA 均已派发</strong>，从而<strong>在 <code>Primary Tail</code> 执行的同时</strong>，将 <code>Secondary</code> 的 CTA 直接塞入空闲的 SM 28..131！</li>
+<li><strong>同 SM 内的 Epilogue / Prologue 并发</strong>：即使 <code>Primary</code> 的最后一波占满全部 132 个 SM，只要每个 SM 的占用率未打满（例如每个 CTA 仅占 SM 寄存器文件的 40% 且 <code>launch_dependents</code> 在 Epilogue 之前触发），<code>Secondary</code> 的 CTA 仍可在同一 SM 上与 <code>Primary</code> 的 Epilogue 共存，提前发起不依赖上游结果的指令与 TMA 预取。</li>
+</ul>
+<hr>
+<h2 id="3-cuda-c-apiptx-指令级映射与-cuda-graph-图边语义">3. CUDA C++ API、PTX 指令级映射与 CUDA Graph 图边语义</h2>
+<h3 id="31-核心-api-完整代码保留官方标准范式">3.1 核心 API 完整代码（保留官方标准范式）</h3>
+<p>在 CUDA C++ 层面，PDL 由主核函数触发点、次级核函数同步点以及主机端可扩展启动属性（<code>cudaLaunchKernelEx</code>）三部分构成：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">primary_kernel</span><span class="hljs-params">()</span> </span>{
+   <span class="hljs-comment">// Initial work that should finish before starting secondary kernel</span>
+
+   <span class="hljs-comment">// Trigger the secondary kernel</span>
+   <span class="hljs-built_in">cudaTriggerProgrammaticLaunchCompletion</span>();
+
+   <span class="hljs-comment">// Work that can coincide with the secondary kernel</span>
+}
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">secondary_kernel</span><span class="hljs-params">()</span>
+</span>{
+   <span class="hljs-comment">// Independent work</span>
+
+   <span class="hljs-comment">// Will block until all primary kernels the secondary kernel is dependent on have completed and flushed results to global memory</span>
+   <span class="hljs-built_in">cudaGridDependencySynchronize</span>();
+
+   <span class="hljs-comment">// Dependent work</span>
+}
+
+cudaLaunchAttribute attribute[<span class="hljs-number">1</span>];
+attribute[<span class="hljs-number">0</span>].id = cudaLaunchAttributeProgrammaticStreamSerialization;
+attribute[<span class="hljs-number">0</span>].val.programmaticStreamSerializationAllowed = <span class="hljs-number">1</span>;
+configSecondary.attrs = attribute;
+configSecondary.numAttrs = <span class="hljs-number">1</span>;
+
+primary_kernel&lt;&lt;&lt;grid_dim, block_dim, <span class="hljs-number">0</span>, stream&gt;&gt;&gt;();
+<span class="hljs-built_in">cudaLaunchKernelEx</span>(&amp;configSecondary, secondary_kernel);
+</code></pre>
+<h3 id="32-精确的-ptx-80sm-90指令映射与作用域陷阱">3.2 精确的 PTX 8.0+（SM 9.0+）指令映射与作用域陷阱</h3>
+<p><code>nvcc</code> 在针对 <code>sm_90</code> 及以上架构编译上述内建函数（Intrinsics）时，会将其直接降级为单条 PTX <code>griddepcontrol</code> 硬件指令：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>CUDA C++ 内建函数</th>
+<th>对应 PTX 指令（PTX ISA 8.0+）</th>
+<th>硬件执行语义与作用域（Scope）细节</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cudaTriggerProgrammaticLaunchCompletion()</code></td>
+<td><code>griddepcontrol.launch_dependents;</code></td>
+<td><strong>CTA 级信号触发</strong>：通知 GigaThread 当前线程块已完成次级网格启动前的前置工作。一旦主网格的<strong>全部 CTA 均已派发</strong>且<strong>每个 CTA 至少有一个线程执行该指令</strong>（同 CTA 内其余线程重复执行会被硬件幂等忽略），GigaThread 即可派发依赖的次级网格。</td>
+</tr>
+<tr>
+<td><code>cudaGridDependencySynchronize()</code></td>
+<td><code>griddepcontrol.wait;</code></td>
+<td><strong>线程级阻塞同步 + 内存可见点</strong>：挂起<strong>当前执行线程</strong>（注意：并非隐式同步整个线程块！），直到所有前置依赖主核函数完全退出且其全局内存写操作对当前线程可见后才继续执行。</td>
+</tr>
+</tbody>
+</table></div>
+<div class="callout"><p><strong>高频工程陷阱：CTA 级同步与线程级同步的错配！</strong></p>
+<ol>
+<li><strong>主核函数中过早触发</strong>：如果主核函数在 <code>cudaTriggerProgrammaticLaunchCompletion()</code> 之前有必须完成的前置计算，且仅由 <code>threadIdx.x == 0</code> 调用该触发函数，则<strong>必须先执行 <code>__syncthreads()</code></strong>，否则线程 0 可能在其他 Warp 尚未完成前置阶段时就提前向 GigaThread 发送触发信号。</li>
+<li><strong>次级核函数中漏掉 <code>__syncthreads()</code></strong>：由于 <code>griddepcontrol.wait</code> 是<strong>线程级（Thread-level）</strong>指令，若开发者为图省事写成：<pre><code class="hljs language-cpp"><span class="hljs-keyword">if</span> (threadIdx.x == <span class="hljs-number">0</span>) {
+    <span class="hljs-built_in">cudaGridDependencySynchronize</span>(); <span class="hljs-comment">// 仅阻塞 thread 0！</span>
+}
+<span class="hljs-comment">// 致命 Bug：若此处缺失 __syncthreads()，thread 1..127 将直接越过屏障读取未就绪的全局内存！</span>
+<span class="hljs-type">float</span> val = primary_out[tid];
+</code></pre>
+<strong>正确写法</strong>：要么让所有需要读取上游数据的线程统一执行 <code>cudaGridDependencySynchronize()</code>，要么在单个代表线程调用后紧跟 <code>__syncthreads()</code>（或使用 TMA 异步拷贝由单个 Warp/线程在 <code>griddepcontrol.wait</code> 后发起，其余线程等待 <code>mbarrier</code>）。</li>
+</ol>
+</div>
+<h3 id="33-cuda-graph-集成与三种启动属性对照">3.3 CUDA Graph 集成与三种启动属性对照</h3>
+<p>在 CUDA Graph 中，PDL 既可以通过<strong>流捕获（Stream Capture）</strong>自动转换为编程式图边，也可以通过 <code>cudaGraphEdgeData</code> 显式建边：将边的依赖类型设为 <code>cudaGraphDependencyTypeProgrammatic</code>，并配合 <code>cudaGraphKernelNodePortProgrammatic</code> 或 <code>cudaGraphKernelNodePortLaunchCompletion</code> 出端口。</p>
+<p>官方流属性与 CUDA Graph 边数据的精确一一对应关系如下：</p>
+<p><strong>模式 A：同流隐式串行化升级（<code>cudaLaunchAttributeProgrammaticStreamSerialization</code>）</strong></p>
+<pre><code class="hljs language-cpp">cudaLaunchAttribute attribute;
+attribute.id = cudaLaunchAttributeProgrammaticStreamSerialization;
+attribute.val.programmaticStreamSerializationAllowed = <span class="hljs-number">1</span>;
+</code></pre>
+<pre><code class="hljs language-cpp">cudaGraphEdgeData edgeData;
+edgeData.type = cudaGraphDependencyTypeProgrammatic;
+edgeData.from_port = cudaGraphKernelNodePortProgrammatic;
+</code></pre>
+<p><strong>模式 B：跨流/显式编程式事件，等待显式触发点（<code>triggerAtBlockStart = 0</code>）</strong></p>
+<pre><code class="hljs language-cpp">cudaLaunchAttribute attribute;
+attribute.id = cudaLaunchAttributeProgrammaticEvent;
+attribute.val.programmaticEvent.triggerAtBlockStart = <span class="hljs-number">0</span>;
+</code></pre>
+<pre><code class="hljs language-cpp">cudaGraphEdgeData edgeData;
+edgeData.type = cudaGraphDependencyTypeProgrammatic;
+edgeData.from_port = cudaGraphKernelNodePortProgrammatic;
+</code></pre>
+<p><strong>模式 C：跨流/显式编程式事件，全块派发即触发（<code>triggerAtBlockStart = 1</code>）</strong></p>
+<pre><code class="hljs language-cpp">cudaLaunchAttribute attribute;
+attribute.id = cudaLaunchAttributeProgrammaticEvent;
+attribute.val.programmaticEvent.triggerAtBlockStart = <span class="hljs-number">1</span>;
+</code></pre>
+<pre><code class="hljs language-cpp">cudaGraphEdgeData edgeData;
+edgeData.type = cudaGraphDependencyTypeProgrammatic;
+edgeData.from_port = cudaGraphKernelNodePortLaunchCompletion;
+</code></pre>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>属性 / 图端口模式</th>
+<th>硬件触发条件</th>
+<th>典型适用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cudaGraphKernelNodePortProgrammatic</code><br>（模式 A / 模式 B）</td>
+<td>主核函数所有 CTA 已启动 <strong>且</strong> 全部 CTA 执行了 <code>cudaTriggerProgrammaticLaunchCompletion()</code>（若未调用则退化为全网格退出）</td>
+<td>主核函数自身可划分为“核心计算 + 尾部后处理（Epilogue）”两段，开发者希望精确控制次级核函数何时抢占 SM 资源</td>
+</tr>
+<tr>
+<td><code>cudaGraphKernelNodePortLaunchCompletion</code><br>（模式 C，<code>triggerAtBlockStart = 1</code>）</td>
+<td>主核函数所有 CTA <strong>刚完成派发（Launch Completion）</strong> 即刻触发，无需修改主核函数源码</td>
+<td><strong>主核函数是闭源库或不可修改代码</strong>（如第三方内核、标准库算子），但主核函数存在尾波空置或较低 SM 占用率，希望次级核函数尽早启动执行 Prologue</td>
+</tr>
+</tbody>
+</table></div>
+<hr>
+<h2 id="4-内存可见性规则war-原地缓冲区冒险与死锁边界">4. 内存可见性规则、WAR 原地缓冲区冒险与死锁边界</h2>
+<p>PDL 打破了传统流边界“先完成一切、再开始一切”的强顺序假设，因此必须从硬件内存模型（CUDA Memory Consistency Model）角度严格审计三类并发风险：<strong>RAW 可见性</strong>、<strong>WAR / WAW 原地缓冲区冒险</strong>，以及<strong>机会主义调度下的死锁</strong>。</p>
+<h3 id="41-raw读后写内存可见性保证与细粒度哨兵轮询">4.1 RAW（读后写）内存可见性保证与细粒度哨兵轮询</h3>
+<ul>
+<li><strong>默认可见性边界</strong>：在 <code>secondary_kernel</code> 执行 <code>cudaGridDependencySynchronize()</code> 之前，硬件对 <code>primary_kernel</code> 的全局内存写入<strong>不提供任何完成或可见性保证</strong>——相关数据可能仍滞留在主核函数所在 SM 的私有 L1 缓存中，甚至尚未发出写指令。</li>
+<li><strong>同步后的强保证</strong>：一旦 <code>cudaGridDependencySynchronize()</code> 返回，硬件保证所有上游依赖网格的全部 CTA 已执行完毕，且其对全局内存的所有写入均已刷新至内存一致点并对调用线程可见（等价于传统流边界的内存语义）。</li>
+<li><strong>进阶模式：细粒度哨兵轮询（Fine-Grained Sentinel / Tile-Level Producer-Consumer）</strong>：
+<ul>
+<li>若 <code>primary_kernel</code> 以分块（Tile）粒度逐步产出数据，可在每个 Tile 写回完成后，使用设备级释放语义（<code>cuda::atomic_ref&lt;int, cuda::thread_scope_device&gt;</code> + <code>cuda::memory_order_release</code>）写入一个哨兵标记（Sentinel Flag）。</li>
+<li><code>secondary_kernel</code> 在调用 <code>cudaGridDependencySynchronize()</code> <strong>之前</strong>，可通过 <code>cuda::memory_order_acquire</code> 轮询该哨兵标记，一旦某个 Tile 就绪即刻开始消费，从而实现跨核函数的 Tile 级流水线重叠！</li>
+<li><strong>强制规范</strong>：即便已通过哨兵轮询消费了全部所需数据，次级核函数在退出前<strong>仍必须调用一次 <code>cudaGridDependencySynchronize()</code></strong>（以满足 CUDA 编程模型与驱动程序对网格依赖生命周期的完整性约束）。</li>
+</ul>
+</li>
+</ul>
+<h3 id="42-war先读后写与-waw先写后写原地缓冲区冒险">4.2 WAR（先读后写）与 WAW（先写后写）原地缓冲区冒险</h3>
+<p>这是将 PDL 引入 PyTorch Inductor、TensorRT-LLM 或自研内存池（Memory Planner）时<strong>最隐蔽、最容易引发偶发静默数据损坏（Silent Data Corruption）的工程灾难</strong>。</p>
+<p>考虑静态内存复用器（Static Memory Planner）在传统串行流下生成的常见内存布局：</p>
+<pre><code class="hljs language-text">Buffer A（静态复用池槽位 #0）  |  Buffer B（静态复用池槽位 #1）
+-------------------------------------------------------------
+1. primary_kernel  : 读取 A，计算并写入 B
+2. 内存复用器判定   : primary 结束后 A 生命周期终止，可将 A 复用为 secondary 的输出缓冲！
+3. secondary_kernel:
+   - Prologue（在 cudaGridDependencySynchronize() 之前）: 将输出缓冲 A 清零！
+   - Sync: cudaGridDependencySynchronize()
+   - Dependent Compute: 读取 B，计算并累加写入 A
+</code></pre>
+<p>在传统流中，上述代码完全正确；但开启 PDL 后，<strong>灾难立即发生</strong>：</p>
+<ol>
+<li><strong>WAR 冒险（Write-After-Read Hazard）</strong>：<code>secondary_kernel</code> 的 Prologue 在 <code>primary_kernel</code> 尚未结束时抢先将 Buffer A 清零，而此时 <code>primary_kernel</code> 的尾波 CTA <strong>仍在读取 Buffer A</strong>！结果导致 <code>primary_kernel</code> 读到被提前抹零的脏数据，继而污染 Buffer B。</li>
+<li><strong>WAW 冒险（Write-After-Write Hazard）</strong>：同理，若 <code>secondary_kernel</code> 试图在 Prologue 中对与 <code>primary_kernel</code> 共享的 Scratchpad / Workspace 执行清零或原地初始化，就会覆盖 <code>primary_kernel</code> 尚未写完的数据。</li>
+</ol>
+<div class="callout"><p><strong>PDL 内存安全铁律（Memory Aliasing Invariant）</strong>：
+在 <code>secondary_kernel</code> 调用 <code>cudaGridDependencySynchronize()</code> <strong>之前</strong>的 Prologue 阶段，任何写操作（包括清零、原子初始化、Scratchpad 写入）所访问的地址区间 $W_{\text{sec, prologue}}$，必须与 <code>primary_kernel</code> 的全部读集合 $R_{\text{pri}}$ 和写集合 $W_{\text{pri}}$ 满足严格不相交条件：
+\[W_{\text{sec, prologue}} \cap \left(R_{\text{pri}} \cup W_{\text{pri}}\right) = \varnothing\]
+在基于静态内存池的推理引擎中，启用 PDL 必须延长 <code>primary_kernel</code> 输入/临时缓冲区的生命周期至 <code>secondary_kernel</code> 的同步点之后（或在编译器层面禁止将上游活跃张量复用给下游的 Prologue 写缓冲）。</p>
+</div>
+<h3 id="43-机会主义调度与双向同步死锁">4.3 机会主义调度与双向同步死锁</h3>
+<p>CUDA 规范明确指出：<strong>PDL 的并发执行是机会主义的（Opportunistic），绝非硬件保证</strong>。在以下任意场景中，次级核函数都会退化为在主核函数完全退出后才启动：</p>
+<ul>
+<li>运行在计算能力低于 9.0（如 Ampere A100 / Ada）的 GPU 上；</li>
+<li>主核函数的并发 CTA 占满了全部 SM 的寄存器/共享内存/块槽位，无任何空闲资源可供提前派发；</li>
+<li>使用 Nsight Compute 进行单核剖析（Kernel Profiling）或驱动层强制串行化调试时。</li>
+</ul>
+<p>因此，<strong>绝对禁止在主核函数中等待次级核函数的任何信号（例如主核函数轮询次级核函数写入的标志位）</strong>。一旦硬件选择串行调度，主核函数将无限期自旋等待一个尚未被派发的次级核函数，必然触发永久死锁（Deadlock）。反过来，单向的“次级核函数轮询主核函数哨兵”在逻辑上不会因资源饥饿而死锁，因为依据触发条件，只有当主核函数的<strong>所有 CTA 都已成功驻留到 SM 上开始执行</strong>之后，次级核函数才会被派发，主核函数的推进不依赖于次级核函数释放 SM。</p>
+<hr>
+<h2 id="5-定量性能模型小批量-llm-decode-延迟收益推导">5. 定量性能模型：小批量 LLM Decode 延迟收益推导</h2>
+<p>为了准确评估 PDL 在实际 AI 基础设施中的投入产出比，我们在 <strong>NVIDIA H100 SXM5（132 个 SM，3.35 TB/s HBM3）</strong> 上建立小批量 LLM Decode 阶段的端到端延迟拆解模型。</p>
+<h3 id="51-单边界重叠收益公式">5.1 单边界重叠收益公式</h3>
+<p>考虑相邻的两个依赖算子（例如 <code>RMSNorm</code> 作为 Primary，<code>QKV Projection Small-M GEMM</code> 作为 Secondary）。设：</p>
+<ul>
+<li>$T_{\text{pri}}$：主核函数总执行时间，其中 $T_{\text{pri, post}}$ 为从所有 CTA 触发 <code>launch_dependents</code> 到主核函数全网格退出并完成 L2 刷新的剩余时间（包含尾波与 Epilogue）；</li>
+<li>$T_{\text{launch}}$：传统流或 CUDA Graph 中相邻核函数切换的启动与派发开销（典型值 $1.5\text{--}3.0\ \mu\text{s}$）；</li>
+<li>$T_{\text{prol}}$：次级核函数在 <code>cudaGridDependencySynchronize()</code> 之前可独立执行的前导工作时间（例如索引计算、SMEM 初始化、通过 TMA 预取权重矩阵 $W_{QKV}$ 的首个 $K$-Tile，典型值 $1.5\text{--}3.5\ \mu\text{s}$）；</li>
+<li>$T_{\text{dep}}$：次级核函数在同步点之后的依赖计算时间。</li>
+</ul>
+<p>在<strong>传统串行模式</strong>下，两算子总耗时为：
+\[T_{\text{serial}} = T_{\text{pri}} + T_{\text{launch}} + T_{\text{prol}} + T_{\text{dep}}\]</p>
+<p>在<strong>理想 SM 资源充足的 PDL 模式</strong>下，<code>Secondary</code> 的启动延迟与前导阶段与 <code>Primary</code> 的后段并行重叠，因此同步点最早在 $\max(T_{\text{pri, post}},\; T_{\text{launch}} + T_{\text{prol}})$ 时刻放行。由此得到单边界最大可节省的延迟为：
+\[\Delta T_{\text{saved}} = \min\!\left(T_{\text{pri, post}},\; T_{\text{launch}} + T_{\text{prol}}\right)\]</p>
+<p>对应的 PDL 总耗时为：
+\[T_{\text{PDL}} = T_{\text{serial}} - \Delta T_{\text{saved}}\]</p>
+<h3 id="52-80-层-llama-3-70b-小批量-decode-端到端收益测算">5.2 80 层 Llama-3 70B 小批量 Decode 端到端收益测算</h3>
+<p>以 Tensor Parallel = 4 或 8 部署下的 80 层 Decoder-Only 模型、Batch Size $B \in [1, 8]$ 的 Decode 步骤为例：</p>
+<ul>
+<li>单个 Transformer Layer 包含约 $6\text{--}8$ 个强数据依赖的核函数边界：
+<ol>
+<li><code>RMSNorm</code> $\to$ <code>QKV GEMV</code>（QKV 核函数在 Prologue 中预取首个权重 Tile $W_{QKV}$）</li>
+<li><code>QKV GEMV</code> $\to$ <code>RoPE + KV Cache Write</code></li>
+<li><code>RoPE</code> $\to$ <code>FlashDecoding / PagedAttention</code></li>
+<li><code>Attention</code> $\to$ <code>O-Proj GEMV</code>（O-Proj 核函数在 Prologue 中预取权重 $W_O$）</li>
+<li><code>AllReduce / Residual + RMSNorm</code> $\to$ <code>Gate/Up GEMV</code>（预取权重 $W_{\text{gate/up}}$）</li>
+<li><code>SwiGLU Activation</code> $\to$ <code>Down-Proj GEMV</code>（预取权重 $W_{\text{down}}$）</li>
+</ol>
+</li>
+<li>全模型 80 层共包含约 $N_{\text{bound}} \approx 80 \times 6.25 = 500$ 个可启用 PDL 的串行边界。</li>
+<li>在小批量 Decode 场景下，各核函数单次执行仅 $8\text{--}25\ \mu\text{s}$；由于 <code>RMSNorm</code> / <code>RoPE</code> / <code>SwiGLU</code> 的 CTA 数极少（常为 $B \sim 32$ 个 CTA，远小于 H100 的 132 个 SM），芯片上存在<strong>超过 75% 的空闲 SM</strong> 可供次级 GEMV 核函数瞬间抢占！</li>
+<li>代入典型实测参数：$T_{\text{launch}} \approx 1.8\ \mu\text{s}$，$T_{\text{prol}} \approx 1.7\ \mu\text{s}$（权重首块 TMA 加载 + 描述符与累加器初始化），$T_{\text{pri, post}} \approx 2.5\ \mu\text{s}$，则单边界平均节省：
+\[\Delta T_{\text{saved}} = \min(2.5,\; 1.8 + 1.7) = 2.5\ \mu\text{s}\]</li>
+<li>汇总至整个 Decode Step（生成一个 Token 的 Inter-Token Latency，ITL）：
+\[\Delta \text{ITL} = 500 \times 2.5\ \mu\text{s} = 1.25\ \text{ms/token}\]</li>
+<li>若基准 CUDA Graph 下的单步解码延迟为 $12.5\ \text{ms/token}$，仅通过引入 PDL 即可将 ITL 压低至 $11.25\ \text{ms/token}$，获得 <strong>约 $10\%$ 的端到端解码加速</strong>——而且<strong>零额外算力消耗、零数值精度改变、无需重写底层融合算子</strong>。</li>
+</ul>
+<h3 id="53-边界分析何时-pdl-收益趋近于零">5.3 边界分析：何时 PDL 收益趋近于零？</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>工作负载特征</th>
+<th>典型代表</th>
+<th>PDL 收益</th>
+<th>根本硬件原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>短核函数 + 低 CTA 数 / 明显尾波 + 高权重预取需求</strong></td>
+<td>LLM 小批量 Decode、MoE Router $\to$ Grouped GEMM</td>
+<td><strong>高（$6\%\text{--}15\%$ 端到端加速）</strong></td>
+<td>大量空闲 SM 可立即接纳次级核函数，启动气泡与 Prologue 占总时间比重高</td>
+</tr>
+<tr>
+<td><strong>长核函数 + 全 SM 满载多波次（Compute-Bound）</strong></td>
+<td>大批量 Prefill GEMM（$M=4096$，单核 $> 300\ \mu\text{s}$）</td>
+<td><strong>极低（$< 1\%$）</strong></td>
+<td>前 $k-1$ 波 SM 资源 100% 饱和，次级核函数无法提前上线；且 $2.5\ \mu\text{s}$ 收益在 $300\ \mu\text{s}$ 中可忽略</td>
+</tr>
+<tr>
+<td><strong>次级核函数无独立工作</strong></td>
+<td>仅读取上游标量并直接写回的极简 Elementwise 算子</td>
+<td><strong>仅隐藏 $T_{\text{launch}}$（约 $1.5\text{--}2.5\ \mu\text{s}$）</strong></td>
+<td>$T_{\text{prol}} \approx 0$，次级核函数刚上线便立刻卡死在 <code>griddepcontrol.wait</code></td>
+</tr>
+</tbody>
+</table></div>
+<hr>
+<h2 id="6-工程实战模板rmsnorm-to-gemv-权重预取与显式-cuda-graph-建边">6. 工程实战模板：RMSNorm $\to$ GEMV 权重预取与显式 CUDA Graph 建边</h2>
+<p>下面的工程级代码片段演示了如何在实际推理引擎中将 <code>RMSNorm</code> 与后续线性投影核函数通过 PDL 连接：主核函数完成归一化并触发启动后继续写出调试/量化统计信息，而次级核函数在等待上游激活值 <code>norm_out</code> 就绪之前，先将不依赖上游结果的权重分块 <code>weight_tile</code> 预取到共享内存中。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda_runtime.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda_fp16.h&gt;</span></span>
+
+<span class="hljs-comment">// 主核函数：RMSNorm（产生激活输出 norm_out，并在触发后执行尾声 Epilogue）</span>
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">rmsnorm_primary_kernel</span><span class="hljs-params">(
+    <span class="hljs-type">const</span> half* __restrict__ x,
+    <span class="hljs-type">const</span> half* __restrict__ gamma,
+    half* __restrict__ norm_out,
+    <span class="hljs-type">float</span>* __restrict__ rms_stats, <span class="hljs-comment">// 仅用于统计/动态量化缩放因子，非紧邻 GEMV 首步必需</span>
+    <span class="hljs-type">int</span> hidden_dim,
+    <span class="hljs-type">float</span> eps)</span>
+</span>{
+    <span class="hljs-type">int</span> row = blockIdx.x;
+    <span class="hljs-comment">// 1. 核心计算：归约求平方和并写出 norm_out[row, :]</span>
+    <span class="hljs-comment">// （此处省略具体 Warp/Block Reduction 细节，假设完成后执行块内同步）</span>
+    __syncthreads();
+
+    <span class="hljs-comment">// 2. 编程式触发：所有 CTA 均已完成各自前置阶段，通知 GigaThread 预启动次级网格</span>
+    <span class="hljs-comment">//    注意：必须在 __syncthreads() 之后触发，确保全块进度一致</span>
+    <span class="hljs-keyword">if</span> (threadIdx.x == <span class="hljs-number">0</span>) {
+        <span class="hljs-built_in">cudaTriggerProgrammaticLaunchCompletion</span>();
+    }
+
+    <span class="hljs-comment">// 3. 可与次级核函数 Prologue 重叠的 Epilogue 工作（例如写出独立统计量）</span>
+    <span class="hljs-keyword">if</span> (threadIdx.x == <span class="hljs-number">0</span> &amp;&amp; rms_stats != <span class="hljs-literal">nullptr</span>) {
+        rms_stats[row] = <span class="hljs-number">1.0f</span>; <span class="hljs-comment">// 示例尾声写回</span>
+    }
+}
+
+<span class="hljs-comment">// 次级核函数：Small-M 线性投影（在等待 norm_out 期间提前预取只读权重 W）</span>
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">linear_secondary_kernel</span><span class="hljs-params">(
+    <span class="hljs-type">const</span> half* __restrict__ norm_out, <span class="hljs-comment">// 依赖主核函数输出</span>
+    <span class="hljs-type">const</span> half* __restrict__ weight,   <span class="hljs-comment">// 独立只读权重矩阵，可在 Prologue 中提前加载</span>
+    half* __restrict__ y_out,          <span class="hljs-comment">// 独立输出缓冲（严格不与 x 复用！）</span>
+    <span class="hljs-type">int</span> hidden_dim,
+    <span class="hljs-type">int</span> out_features)</span>
+</span>{
+    <span class="hljs-keyword">extern</span> __shared__ half smem_w[];
+    <span class="hljs-type">int</span> out_col = blockIdx.x * blockDim.x + threadIdx.x;
+
+    <span class="hljs-comment">// 1. Prologue（不依赖 norm_out）：计算索引、初始化累加器、预取首个权重分块</span>
+    <span class="hljs-type">float</span> acc = <span class="hljs-number">0.0f</span>;
+    <span class="hljs-keyword">if</span> (out_col &lt; out_features) {
+        <span class="hljs-comment">// 提前发起只读权重加载，利用空闲内存带宽隐藏延迟</span>
+        smem_w[threadIdx.x] = weight[out_col];
+    }
+    <span class="hljs-comment">// 严禁在此处向主核函数的输入缓冲 x 执行任何写操作（防止 WAR 冒险）！</span>
+
+    <span class="hljs-comment">// 2. 网格级内存同步：阻塞直到 rmsnorm_primary_kernel 全部退出且 norm_out 全局可见</span>
+    <span class="hljs-comment">//    此处让所有线程均执行，避免漏掉 __syncthreads() 导致其他线程越界读取</span>
+    <span class="hljs-built_in">cudaGridDependencySynchronize</span>();
+    __syncthreads();
+
+    <span class="hljs-comment">// 3. Dependent Compute：安全读取 norm_out 并完成点积累加</span>
+    <span class="hljs-keyword">if</span> (out_col &lt; out_features) {
+        acc += __half2float(norm_out[<span class="hljs-number">0</span>]) * __half2float(smem_w[threadIdx.x]);
+        y_out[out_col] = __float2half(acc);
+    }
+}
+
+<span class="hljs-comment">// 显式在 CUDA Graph 中通过边数据配置 PDL 依赖</span>
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">add_pdl_edge_in_graph</span><span class="hljs-params">(
+    cudaGraph_t graph,
+    cudaGraphNode_t primary_node,
+    cudaGraphNode_t secondary_node,
+    <span class="hljs-type">bool</span> trigger_at_block_start)</span>
+</span>{
+    cudaGraphEdgeData edgeData = {};
+    edgeData.type = cudaGraphDependencyTypeProgrammatic;
+    edgeData.from_port = trigger_at_block_start
+        ? cudaGraphKernelNodePortLaunchCompletion
+        : cudaGraphKernelNodePortProgrammatic;
+    edgeData.to_port = cudaGraphKernelNodePortDefault;
+
+    <span class="hljs-comment">// 将编程式依赖边接入 CUDA Graph</span>
+    <span class="hljs-built_in">cudaGraphAddDependencies</span>(graph, &amp;primary_node, &amp;secondary_node, &amp;edgeData, <span class="hljs-number">1</span>);
+}
+</code></pre>
+<div class="callout"><p><strong>性能调优与 Profiling 检查清单（Nsight Systems / Nsight Compute）</strong>：</p>
+<ol>
+<li><strong>Nsight Systems 可视化验证</strong>：在 Nsight Systems 时间轴中放大相邻两个 Kernel，若 PDL 生效，可直接看到 <code>secondary_kernel</code> 的执行条与 <code>primary_kernel</code> 尾部在纵向上下<strong>交叠显示</strong>；若仍完全串行，需依次检查：（a）GPU 是否 $\ge \text{SM 9.0}$；（b）<code>primary_kernel</code> 是否占满全部 SM 导致无空槽位；（c）是否遗漏 <code>cudaLaunchAttributeProgrammaticStreamSerialization</code> 或图边 <code>cudaGraphDependencyTypeProgrammatic</code>。</li>
+<li><strong>控制次级核函数寄存器/共享内存占用</strong>：若 <code>primary_kernel</code> 尾波后所有 SM 均已满载，只有当单 SM 能同时容纳 1 个主 CTA 与 1 个次 CTA（即两者的寄存器总需求 $\le 65536$ 且 SMEM 总需求 $\le \text{SMEM}_{\max}$）时，才能触发同 SM 级 Epilogue/Prologue 重叠。</li>
+</ol>
+</div>
+<hr>
+<h2 id="7-深度思考与实战自测题">7. 深度思考与实战自测题</h2>
+<details class="problem-details"><summary>自测题 1：排查静态内存池引入 PDL 后的静默数据损坏（WAR 冒险诊断）</summary><div class="details-body"><p><strong>题目背景</strong>：某推理引擎针对 H100 开启了 PDL 加速。其内部静态内存规划器（Static Memory Planner）为同一流中的两个连续算子分配了如下缓冲区（两者复用同一块显存 <code>buf_0</code>）：</p>
+<ul>
+<li><code>primary_kernel(in = buf_0, out = buf_1)</code>：共启动 160 个 CTA，读取 <code>buf_0</code> 中的激活值，完成 LayerNorm 后写出至 <code>buf_1</code>，并在尾部执行统计量更新。</li>
+<li><code>secondary_kernel(in = buf_1, out = buf_0)</code>：配置了 <code>cudaLaunchAttributeProgrammaticStreamSerialization = 1</code>。开发者为了加速 GEMM 的 Split-K 累加，在 <code>secondary_kernel</code> 开头（<code>cudaGridDependencySynchronize()</code> <strong>之前</strong>）插入了一段代码，将输出缓冲区 <code>buf_0</code> 全部清零，随后调用 <code>cudaGridDependencySynchronize()</code>，再读取 <code>buf_1</code> 进行矩阵乘并原子累加到 <code>buf_0</code>。</li>
+</ul>
+<p>上线后发现在小批量请求下模型输出偶尔出现乱码，但在 A100 上测试却 100% 正确。</p>
+<p><strong>问题</strong>：</p>
+<ol>
+<li>为什么该 Bug 在 A100 上 100% 不复现，而在 H100 上却偶发乱码？</li>
+<li>画出引发数据损坏的具体微架构竞态时序。</li>
+<li>给出两种工程上完全正确的修复方案，并比较两者的性能取舍。</li>
+</ol>
+<hr>
+<p><strong>参考解答与推导</strong>：</p>
+<ol>
+<li>
+<p><strong>跨代架构表现差异的原因</strong>：</p>
+<ul>
+<li>A100 的计算能力为 SM 8.0，<strong>不支持 PDL 重叠执行</strong>；即便主机端传入了 <code>cudaLaunchAttributeProgrammaticStreamSerialization = 1</code>，驱动在 A100 上仍会退化为传统流串行化执行（等 <code>primary_kernel</code> 全部退出且刷新 L2 后才启动 <code>secondary_kernel</code>），因此 <code>buf_0</code> 的读写在时间上完全隔离，不会暴露 Bug。</li>
+<li>H100（SM 9.0）启用硬件 PDL 预启动后，<code>primary_kernel</code> 的 160 个 CTA 在 132 个 SM 上分为第 1 波（132 个 CTA）和尾波（28 个 CTA）。当尾波在 SM 0..27 上运行时，SM 28..131 处于空闲状态，GigaThread 会立即将 <code>secondary_kernel</code> 的 CTA 派发上去并发执行 Prologue。</li>
+</ul>
+</li>
+<li>
+<p><strong>WAR（Write-After-Read）冒险竞态时序</strong>：</p>
+<pre><code class="hljs language-text">SM 0..27   (Primary Tail CTA) : [正在读取 buf_0[k] ...] ──&gt; 读到已被抹零的 0.0! ──&gt; 写出错误 buf_1
+SM 28..131 (Secondary Prologue): [提前启动] ──&gt; 执行 buf_0[k] = 0.0 (WAR 覆盖!) ──&gt; griddepcontrol.wait
+</code></pre>
+<p><code>secondary_kernel</code> 的 Prologue 在 <code>cudaGridDependencySynchronize()</code> 之前覆写了 <code>primary_kernel</code> 仍在读取的输入缓冲 <code>buf_0</code>，构成典型的跨网格 <strong>WAR 冒险</strong>。由于调度重叠窗口取决于每个 CTA 的访存抖动，该 Bug 表现为难以复现的偶发静默数据损坏。</p>
+</li>
+<li>
+<p><strong>两种正确修复方案及性能权衡</strong>：</p>
+<ul>
+<li><strong>方案 A（延迟清零至同步点之后）</strong>：将 <code>buf_0</code> 的清零操作移动到 <code>cudaGridDependencySynchronize()</code> 之后执行（仅在 Prologue 中保留无副作用的只读权重预取与寄存器/SMEM 初始化）。
+<ul>
+<li><em>优点</em>：不增加任何显存峰值占用，无需改动内存规划器。</li>
+<li><em>缺点</em>：损失了原本打算通过 PDL 隐藏的“输出缓冲清零”延迟（但权重预取和网格启动延迟依然被隐藏）。</li>
+</ul>
+</li>
+<li><strong>方案 B（在内存规划器中延长上游读缓冲生命周期，解除别名）</strong>：修改静态内存规划器的活跃区间分析（Liveness Analysis），规定若边 $(u \to v)$ 启用了 PDL，则 $u$ 的所有输入缓冲（Read Set）与 $v$ 的 Prologue 写缓冲（Prologue Write Set）不可共享同一显存槽位（为 <code>secondary_kernel</code> 分配独立槽位 <code>buf_2</code>）。
+<ul>
+<li><em>优点</em>：完整保留 <code>secondary_kernel</code> 在 Prologue 中并行清零输出缓冲的性能收益。</li>
+<li><em>缺点</em>：略微增加该层激活缓冲区的显存峰值占用。</li>
+</ul>
+</li>
+</ul>
+</li>
+</ol>
+</div></details>
+<details class="problem-details"><summary>自测题 2：H100 多波次 SM 资源约束下的 PDL 收益定量推导</summary><div class="details-body"><p><strong>题目背景</strong>：在一台拥有 $S = 132$ 个 SM 的 H100 GPU 上运行一对相连的核函数 <code>Primary</code> 与 <code>Secondary</code>，两者受限于寄存器用量，<strong>每个 SM 在任意时刻最多只能驻留 1 个 CTA</strong>（即 Primary 与 Secondary 不能在同一 SM 上共存，只能跨 SM 重叠）。已知：</p>
+<ul>
+<li><code>Primary</code> 每个 CTA 耗时 $10\ \mu\text{s}$：其中前 $2\ \mu\text{s}$ 后立刻执行 <code>cudaTriggerProgrammaticLaunchCompletion()</code>，后 $8\ \mu\text{s}$ 为可重叠计算与写回；全局刷新额外耗时忽略不计（计入最后 $8\ \mu\text{s}$ 内）。</li>
+<li><code>Secondary</code> 共 100 个 CTA；网格启动派发开销 $T_{\text{launch}} = 2\ \mu\text{s}$；每个 CTA 的 Prologue 耗时 $T_{\text{prol}} = 4\ \mu\text{s}$，同步点后的 Dependent Compute 耗时 $T_{\text{dep}} = 12\ \mu\text{s}$。</li>
+</ul>
+<p><strong>问题</strong>：</p>
+<ol>
+<li>当 <code>Primary</code> 的网格规模为 <strong>160 个 CTA</strong> 时，分别计算传统串行模式与 PDL 模式的总执行时间，以及 PDL 节省的绝对时间与加速比。</li>
+<li>若业务输入变大，使 <code>Primary</code> 的网格规模恰好变为 <strong>264 个 CTA</strong>（$2 \times 132$），此时 PDL 还能节省多少时间？请从硬件资源槽位角度给出精确推导。</li>
+</ol>
+<hr>
+<p><strong>参考解答与推导</strong>：</p>
+<p><strong>第 1 问：<code>Primary</code> 为 160 个 CTA</strong></p>
+<ul>
+<li>
+<p><strong>主核函数波次分解</strong>（每 SM 限驻留 1 个 CTA）：</p>
+<ul>
+<li>第 1 波：132 个 CTA 占满 SM 0..131，执行时间 $[0,\; 10]\ \mu\text{s}$。</li>
+<li>第 2 波（尾波）：剩余 $160 - 132 = 28$ 个 CTA 在 $t = 10\ \mu\text{s}$ 派发至 SM 0..27，执行时间 $[10,\; 20]\ \mu\text{s}$。</li>
+<li>因此，主核函数总耗时 $T_{\text{pri}} = 20\ \mu\text{s}$。</li>
+</ul>
+</li>
+<li>
+<p><strong>传统串行模式总耗时</strong>：</p>
+<ul>
+<li>$t = 20\ \mu\text{s}$：<code>Primary</code> 全网格退出。</li>
+<li>$t \in [20,\; 22]\ \mu\text{s}$：<code>Secondary</code> 启动延迟 $T_{\text{launch}} = 2\ \mu\text{s}$。</li>
+<li>$t \in [22,\; 38]\ \mu\text{s}$：<code>Secondary</code> 的 100 个 CTA 一次性全部装入 132 个 SM（仅 1 波），执行 Prologue ($4\ \mu\text{s}$) + Dependent ($12\ \mu\text{s}$) $= 16\ \mu\text{s}$。</li>
+<li><strong>传统总耗时</strong>：
+\[T_{\text{serial}} = 20 + 2 + 4 + 12 = 38\ \mu\text{s}\]</li>
+</ul>
+</li>
+<li>
+<p><strong>PDL 模式精确硬件时序</strong>：</p>
+<ul>
+<li>所有 160 个 Primary CTA 何时全部触发 <code>launch_dependents</code>？
+<ul>
+<li>第 1 波（132 个 CTA）在 $t = 2\ \mu\text{s}$ 触发；</li>
+<li>尾波（最后 28 个 CTA）于 $t = 10\ \mu\text{s}$ 才上线，因此于 $t = 10 + 2 = 12\ \mu\text{s}$ 执行 <code>launch_dependents</code>。</li>
+</ul>
+</li>
+<li>$t = 12\ \mu\text{s}$：GigaThread 收到全网格触发完成信号，立即启动 <code>Secondary</code>（启动耗时 $2\ \mu\text{s}$，于 $t = 14\ \mu\text{s}$ 派发上线）。</li>
+<li>此时空闲 SM 数量为 $132 - 28 = 104$ 个，<strong>恰好足以一次性容纳 <code>Secondary</code> 的全部 100 个 CTA</strong>（SM 28..127）！</li>
+<li>$t \in [14,\; 18]\ \mu\text{s}$：<code>Secondary</code> 全部 100 个 CTA 并行执行 Prologue（耗时 $4\ \mu\text{s}$），并于 $t = 18\ \mu\text{s}$ 到达 <code>cudaGridDependencySynchronize()</code> 阻塞等待。</li>
+<li>$t = 20\ \mu\text{s}$：<code>Primary</code> 尾波全部退出，硬件立刻释放 <code>griddepcontrol.wait</code>！</li>
+<li>$t \in [20,\; 32]\ \mu\text{s}$：<code>Secondary</code> 全部 100 个 CTA 执行 Dependent Compute（$12\ \mu\text{s}$），于 $t = 32\ \mu\text{s}$ 全部完成。</li>
+<li><strong>PDL 总耗时与收益</strong>：
+\[T_{\text{PDL}} = 32\ \mu\text{s}, \qquad \Delta T_{\text{saved}} = 38 - 32 = 6\ \mu\text{s} \quad (\text{加速比 } \frac{38}{32} = 1.1875\times,\; \text{延迟降低 } 15.8\%)\]
+注意：$T_{\text{launch}} + T_{\text{prol}} = 2 + 4 = 6\ \mu\text{s}$ 被完全折叠隐藏在 <code>Primary</code> 尾波剩余的 $8\ \mu\text{s}$ 中！</li>
+</ul>
+</li>
+</ul>
+<hr>
+<p><strong>第 2 问：<code>Primary</code> 增至 264 个 CTA（恰好满 2 波）</strong></p>
+<ul>
+<li>第 1 波（132 个 CTA）：$[0,\; 10]\ \mu\text{s}$；第 2 波（132 个 CTA）：$[10,\; 20]\ \mu\text{s}$。</li>
+<li>尽管全网格在 $t = 12\ \mu\text{s}$ 就触发了 <code>launch_dependents</code>，且 GigaThread 在 $t = 14\ \mu\text{s}$ 就完成了 <code>Secondary</code> 网格的前端启动准备（<strong>注意：网格前端 Launch 准备与描述符配置仍可在 $t \in [12, 14]\ \mu\text{s}$ 提前完成，隐藏了 $T_{\text{launch}} = 2\ \mu\text{s}$！</strong>），但由于第 2 波占满了全部 132 个 SM 且每 SM 只能驻留 1 个 CTA，在 $t \in [14,\; 20]\ \mu\text{s}$ 期间<strong>没有任何空闲 SM 槽位</strong>可供 <code>Secondary</code> 的 CTA 上线执行 Prologue！</li>
+<li>直到 $t = 20\ \mu\text{s}$ <code>Primary</code> 退出释放 SM 后，<code>Secondary</code> 的 100 个 CTA 才能立刻上线执行 Prologue ($4\ \mu\text{s}$) + Dependent ($12\ \mu\text{s}$)，于 $t = 36\ \mu\text{s}$ 结束。</li>
+<li><strong>结论</strong>：
+<ul>
+<li>此时 $T_{\text{PDL}} = 36\ \mu\text{s}$（相比 $T_{\text{serial}} = 38\ \mu\text{s}$ 仅节省了前置启动开销 $T_{\text{launch}} = 2\ \mu\text{s}$，而 Prologue 的 $4\ \mu\text{s}$ <strong>无法重叠</strong>）。</li>
+<li><strong>工程启示</strong>：当上游核函数刚好打满整波次且单 SM 占用率高到无法共存第二个 CTA 时，PDL 仍能隐藏前端启动延迟，但若想同时隐藏 Prologue，必须降低单 CTA 资源占用以允许同 SM 并发，或在存在尾波不均衡（或 CTA 完成时间自然抖动）的场景中释放空闲 SM。</li>
+</ul>
+</li>
+</ul>
+</div></details>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../04-04-cooperative-groups/"><span class="pager-dir">← 上一节 (4.4)</span><span class="pager-title">4.4 Cooperative Groups</span></a>
+        <a class="pager-card next" href="../04-06-fine-grained-synchronization/"><span class="pager-dir">下一节 (4.6) →</span><span class="pager-title">4.6 细粒度同步原语</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#1-系统定位与瓶颈拆解为什么传统-cuda-流存在隐性气泡">1. 系统定位与瓶颈拆解：为什么传统 CUDA 流存在“隐性气泡”？</a></li><li class="toc-h2"><a href="#2-hopper-blackwell-硬件机制gigathread-预启动与多-sm-重叠时序">2. Hopper / Blackwell 硬件机制：GigaThread 预启动与多 SM 重叠时序</a></li><li class="toc-h2"><a href="#3-cuda-c-apiptx-指令级映射与-cuda-graph-图边语义">3. CUDA C++ API、PTX 指令级映射与 CUDA Graph 图边语义</a></li><li class="toc-h3"><a href="#31-核心-api-完整代码保留官方标准范式">3.1 核心 API 完整代码（保留官方标准范式）</a></li><li class="toc-h3"><a href="#32-精确的-ptx-80sm-90指令映射与作用域陷阱">3.2 精确的 PTX 8.0+（SM 9.0+）指令映射与作用域陷阱</a></li><li class="toc-h3"><a href="#33-cuda-graph-集成与三种启动属性对照">3.3 CUDA Graph 集成与三种启动属性对照</a></li><li class="toc-h2"><a href="#4-内存可见性规则war-原地缓冲区冒险与死锁边界">4. 内存可见性规则、WAR 原地缓冲区冒险与死锁边界</a></li><li class="toc-h3"><a href="#41-raw读后写内存可见性保证与细粒度哨兵轮询">4.1 RAW（读后写）内存可见性保证与细粒度哨兵轮询</a></li><li class="toc-h3"><a href="#42-war先读后写与-waw先写后写原地缓冲区冒险">4.2 WAR（先读后写）与 WAW（先写后写）原地缓冲区冒险</a></li><li class="toc-h3"><a href="#43-机会主义调度与双向同步死锁">4.3 机会主义调度与双向同步死锁</a></li><li class="toc-h2"><a href="#5-定量性能模型小批量-llm-decode-延迟收益推导">5. 定量性能模型：小批量 LLM Decode 延迟收益推导</a></li><li class="toc-h3"><a href="#51-单边界重叠收益公式">5.1 单边界重叠收益公式</a></li><li class="toc-h3"><a href="#52-80-层-llama-3-70b-小批量-decode-端到端收益测算">5.2 80 层 Llama-3 70B 小批量 Decode 端到端收益测算</a></li><li class="toc-h3"><a href="#53-边界分析何时-pdl-收益趋近于零">5.3 边界分析：何时 PDL 收益趋近于零？</a></li><li class="toc-h2"><a href="#6-工程实战模板rmsnorm-to-gemv-权重预取与显式-cuda-graph-建边">6. 工程实战模板：RMSNorm $\to$ GEMV 权重预取与显式 CUDA Graph 建边</a></li><li class="toc-h2"><a href="#7-深度思考与实战自测题">7. 深度思考与实战自测题</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../../assets/app.js"></script>
+  <script src="../../assets/widgets.js"></script>
+</body>
+</html>

@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2.4 编写 Tile 内核（Writing Tile Kernels） · 交互精学版 · CUDA Programming Guide</title>
+  <meta name="description" content="NVIDIA 新一代 CUDA Tile 块级抽象：Tensor 分块、自动硬件布局与张量核映射" />
+  <link rel="stylesheet" href="../../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>交互精学版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="./" class="active">交互精学版</a>
+        <a href="../../02-04-writing-tile-kernels/" class="">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link active" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">2.4 · 交互精学版</div>
+        <h1 class="chapter-title">2.4 编写 Tile 内核（Writing Tile Kernels）</h1>
+        <p class="chapter-subtitle">NVIDIA 新一代 CUDA Tile 块级抽象：Tensor 分块、自动硬件布局与张量核映射</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../../02-04-writing-tile-kernels/">切换至完整译文版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>本精学指南从<strong>编译器降级（Lowering）与 GPU 微架构映射</strong>的双重视角，深度拆解 CUDA 13.3 起正式引入的 <strong>CUDA Tile</strong> 编程模型（涵盖 <strong>cuTile Python</strong> 与 <strong>CUDA Tile C++</strong>）。如果说 SIMT 是面向“单线程 + 显式同步”的汇编级并行抽象，那么 CUDA Tile 则是 NVIDIA 面向 Hopper / Blackwell 及未来架构打造的<strong>第一方块级（Block-level）张量计算抽象</strong>——旨在把算法表达从代际剧变的 Tensor Core 指令与异步搬运硬件中彻底解耦。</p>
+<h2 id="1-学习地图为什么-nvidia-在-simt-之外引入-cuda-tile">1. 学习地图：为什么 NVIDIA 在 SIMT 之外引入 CUDA Tile？</h2>
+<p>从 Volta (<code>sm_70</code>) 到 Blackwell (<code>sm_100</code>)，NVIDIA GPU 的核心算力增长不再来自标量 SIMT ALU，而是来自<strong>异步粗粒度张量单元</strong>：</p>
+<ul>
+<li><strong>计算侧</strong>：从单线程/Warp 级 <code>mma.sync</code>（Ampere <code>sm_80</code>），演进到 4-Warp 协作的异步 <code>wgmma.mma_async</code>（Hopper <code>sm_90</code>），再演进到单线程发起、跨 CTA 协作且直接读写专用片上张量内存（TMEM）的 <code>tcgen05.mma</code>（Blackwell <code>sm_100</code>）。</li>
+<li><strong>访存侧</strong>：从线程级 <code>LDG</code> + 显式共享内存拼接，演进到 <code>cp.async</code>（Ampere），再演进到硬件多维地址计算与自动 Swizzle 的 <strong>TMA</strong>（<code>cp.async.bulk.tensor</code>，Hopper/Blackwell）以及跨 SM 的分布式共享内存多播（CGA Multicast）。</li>
+</ul>
+<p>在传统 SIMT 模型下，<strong>硬件越来越“Tile 化”，而编程语言仍停留在“单线程化”</strong>。这迫使开发者在核函数中手动维护 Warp 分工（Warp Specialization）、多级环形缓冲区（Ring Buffer）、异步屏障（<code>mbarrier</code>）、共享内存 Bank Conflict 消除（Swizzle 布局）以及架构绑定的指令形状。CUDA Tile 的核心使命，正是将编程契约上移到<strong>块级 Tile 值语义</strong>，由共享后端 <strong>CUDA Tile IR</strong> 负责将其自动降级到不同代际的硬件原语。</p>
+<h3 id="四大-gpu-编程范式硬件抽象对比矩阵">四大 GPU 编程范式硬件抽象对比矩阵</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">对比维度</th>
+<th style="text-align:left"><strong>CUDA SIMT</strong> (<code>__global__</code>)</th>
+<th style="text-align:left"><strong>CUTLASS / CuTe</strong> (C++ 模板库)</th>
+<th style="text-align:left"><strong>OpenAI Triton</strong> (Python DSL)</th>
+<th style="text-align:left"><strong>CUDA Tile</strong> (<code>cuda.tile</code> / <code>cuda::tiles</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>基本执行视角</strong></td>
+<td style="text-align:left">单线程（显式 <code>threadIdx</code> + <code>blockIdx</code>）</td>
+<td style="text-align:left">线程/Warp/Warpgroup 分层布局代数（<code>Layout</code>, <code>TiledMMA</code>, <code>TiledCopy</code>）</td>
+<td style="text-align:left">单 Block 程序（Block-level SPMD），无线程索引</td>
+<td style="text-align:left">单 Block 单控制流（Block-level Tile），无线程索引</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>核心数据抽象</strong></td>
+<td style="text-align:left">标量寄存器、裸指针、显式 <code>__shared__</code> 数组</td>
+<td style="text-align:left">逻辑坐标到物理地址的静态张量映射（<code>Tensor</code> + <code>Swizzle</code>）</td>
+<td style="text-align:left">编译期 2 的幂尺寸 Block 指针块（<code>tl.load</code> / <code>tl.dot</code>）</td>
+<td style="text-align:left">编译期 2 的幂值语义 <strong>Tile</strong> + 全局 <strong>Array / Partition View</strong></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>语言与生态</strong></td>
+<td style="text-align:left">C++ / PTX（全功能底层控制）</td>
+<td style="text-align:left">现代 C++20 模板元编程（编译期静态特化）</td>
+<td style="text-align:left">Python JIT（基于 MLIR + LLVM 开源编译栈）</td>
+<td style="text-align:left"><strong>双前端同后端</strong>：cuTile Python + CUDA Tile C++（共享 <strong>CUDA Tile IR</strong>）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>TMA 与访存映射</strong></td>
+<td style="text-align:left">手动构造 <code>CUtensorMap</code>、手写 <code>mbarrier</code> 与 <code>cp.async.bulk</code></td>
+<td style="text-align:left">通过 <code>SM90_TMA_LOAD</code> / <code>CopyAtom</code> 模板组合，仍需手写主循环流水线</td>
+<td style="text-align:left">编译器根据 Tensor Descriptor 自动或显式降级为 TMA</td>
+<td style="text-align:left"><code>partition_view</code> / <code>tiled_view</code> 原生声明式语义，自动降级为 TMA（受 <code>allow_tma</code> 与 16B 对齐约束）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Tensor Core 降级</strong></td>
+<td style="text-align:left">手写 PTX 内联汇编或 WMMA，强绑定架构指令形状</td>
+<td style="text-align:left">显式选择 <code>MMA_Atom</code>（如 <code>SM80_16x8x16</code>、<code>SM90_64xNx16</code>、<code>SM100_tcgen05</code>）</td>
+<td style="text-align:left"><code>tl.dot</code> 由后端按目标架构降级为 <code>mma</code> / <code>wgmma</code> / <code>tcgen05</code></td>
+<td style="text-align:left"><code>ct::mma</code> / <code>ct.mma</code> 统一通过官方 <strong>CUDA Tile IR</strong> 降级，与新架构同步发布</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>寄存器 / SMEM / TMEM 控制</strong></td>
+<td style="text-align:left">完全显式掌控，调优上限最高，心智负担极重</td>
+<td style="text-align:left">显式声明 SMEM 布局、Stage 数、TMEM 分配与 Warp 角色</td>
+<td style="text-align:left">隐式管理，通过 <code>num_stages</code>、<code>num_warps</code> 粗粒度调控</td>
+<td style="text-align:left">隐式管理，通过语义无关提示 <code>occupancy</code>、<code>latency</code>、<code>num_cta_in_cga</code>、<code>allow_tma</code> 引导</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>跨代际硬件可移植性</strong></td>
+<td style="text-align:left">低（Ampere→Hopper→Blackwell 往往需重写主循环）</td>
+<td style="text-align:left">中（需按代际切换 Collective Mainloop 模板）</td>
+<td style="text-align:left">高（受限于开源后端对最新硬件特性的适配滞后）</td>
+<td style="text-align:left"><strong>极高</strong>（同一份 Tile IR 源码可按 <code>ByTarget</code>/<code>cutile::hint</code> 零改动适配多代 SM）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>最适用场景</strong></td>
+<td style="text-align:left">不规则图算法、细粒度 Warp Shuffle、极端定制同步</td>
+<td style="text-align:left">极致逼近理论峰值的底层算子库（cuBLAS/FlashAttention 级）</td>
+<td style="text-align:left">快速研发深度学习自定义融合算子（Python 主导）</td>
+<td style="text-align:left">同时需要 <strong>C++ 生产部署</strong> 与 <strong>Python 快速原型</strong> 的现代张量/融合算子，且希望原生吃到 TMA + 新代际 Tensor Core 红利</td>
+</tr>
+</tbody>
+</table></div>
+<div class="callout"><p><strong>工程定位总结</strong>：CUDA Tile 并非要取代 SIMT 或 CUTLASS。对于强依赖 Warp 级细粒度通信（如自定义 Radix Sort、稀疏图遍历、持久内核自定义任务队列）的场景，SIMT 依然不可替代；而对于以规则分块访存、矩阵乘加、归约、逐元素融合为主体（覆盖大模型 90% 以上算子时间）的计算负载，CUDA Tile 在<strong>接近 CUTLASS 性能</strong>与<strong>接近 Triton 开发效率</strong>之间建立了 NVIDIA 官方原生的平衡点。</p>
+</div>
+<h2 id="2-编译器降级机制cuda-tile-ir-如何解耦代际硬件">2. 编译器降级机制：CUDA Tile IR 如何解耦代际硬件</h2>
+<p>理解 CUDA Tile 的关键，是看清从源码到 SASS 之间 <strong>CUDA Tile IR</strong> 扮演的“硬件抽象防火墙”角色。</p>
+<h3 id="simt-与-cuda-tile-编译降级流水线对比">SIMT 与 CUDA Tile 编译降级流水线对比</h3>
+<pre><code class="hljs language-text">======================= 传统 CUDA SIMT 流水线 =======================
+  开发者显式编码：threadIdx / warpIdx / __shared__ / Swizzle /
+                  mbarrier / cp.async.bulk / wgmma / tcgen05
+                              │
+                              ▼
+                  NVCC 前端 → NVVM IR (线程级 SSA)
+                              │  (绑定特定 SM 的线程映射与指令形状)
+                              ▼
+                     PTX (线程级) → ptxas → SASS
+
+======================= CUDA Tile 统一流水线 ========================
+   cuTile Python (@ct.kernel)       CUDA Tile C++ (__tile_global__)
+   ct.load / ct.mma / ct.sum        partition_view / ct::mma / ct::sum
+               │                                 │
+               └────────────────┬────────────────┘
+                                ▼
+                 ┌─────────────────────────────┐
+                 │        CUDA Tile IR         │  ← 架构无关的块级值语义 IR
+                 │  · 2 的幂 Tile 形状与类型     │  · 显式结构化视图 (partition_view)
+                 │  · 单控制流 + 结构化 irange   │  · 语义无关优化提示 (Hints)
+                 └──────────────┬──────────────┘
+                                │
+          ┌─────────────────────┼─────────────────────┐
+          ▼                     ▼                     ▼
+   [Ampere sm_80]        [Hopper sm_90]       [Blackwell sm_100]
+ · cp.async 流水线      · TMA 异步多维搬运     · TMA + CGA 多播加载
+ · ldmatrix + mma.sync  · Warp Specialization  · tcgen05.mma (单线程发射)
+ · 累加器驻留 RF         · wgmma.mma_async      · 累加器驻留 256KB TMEM
+ · SMEM 消除 Bank 冲突  · SMEM Swizzle 自动插入 · 自动 TMEM ↔ RF Epilogue 搬运
+          │                     │                     │
+          └─────────────────────┼─────────────────────┘
+                                ▼
+                         PTX / SASS 机器码
+</code></pre>
+<h3 id="为什么-cuda-tile-必须强制三项语言约束">为什么 CUDA Tile 必须强制三项语言约束？</h3>
+<p>阅读原文 2.4.4–2.4.7 节时，你会发现 CUDA Tile 施加了若干在普通 C++/Python 中看似“严格”的规则。每一条规则背后都对应着编译器自动降级的硬性前提：</p>
+<ol>
+<li><strong>Tile 各维度必须是编译期 2 的幂（Power of Two）</strong>：
+<ul>
+<li>硬件层面的 Warp 宽度（32 线程）、TMA 传输粒度（16 B / 32 B / 64 B / 128 B Swizzle 块）、Tensor Core 原子矩阵指令维度（如 $M \in \{16, 64, 128\}$，$N \in \{8, 16, \dots, 256\}$，$K \in \{16, 32\}$）以及 Shared Memory Bank 数（32 Banks）<strong>全部是 2 的幂</strong>。</li>
+<li>若 Tile 维度不是编译期 2 的幂，编译器无法在不引入昂贵除法/取模指令的前提下将 Tile 静态切分（Layout Partition）给硬件线程和 Tensor Core，也无法保证 Swizzle 映射无 Bank Conflict。</li>
+</ul>
+</li>
+<li><strong>值语义（Value Semantics）而非显式内存地址</strong>：
+<ul>
+<li>Tile 对象没有内存地址（你不能对 <code>ct::tile</code> 取指针），且每次修改在语义上产生新值（SSA 静态单赋值形式）。</li>
+<li>正因为 Tile 是纯值，编译器拥有完全的物理存储调度权：同一份 <code>acc</code> Tile 在 Ampere/Hopper 上可以存放在线程寄存器文件（RF）的分布式片段（Fragment）中，在 Blackwell 上可以直接映射到片上张量内存（TMEM）中，而临时中间 Tile 甚至可以完全融合在寄存器里不落盘到 Shared Memory。</li>
+</ul>
+</li>
+<li><strong>单控制流（Single Control Flow）与 <code>ct::irange</code></strong>：
+<ul>
+<li>Tile 核函数中所有 <code>if</code>/<code>else</code> 和循环条件均由标量驱动，整个 Block 走同一条控制流路径，从根源上消除了 Warp 内控制流发散（Control-Flow Divergence）与隐式 <code>__syncthreads()</code> 死锁风险。</li>
+<li>结合 <code>ct::irange</code> 提供的规范归纳变量（Canonical Induction Variable）和严格正步长，编译器能够精确推导软件流水线（Software Pipelining）的迭代依赖距离，自动生成多级异步预取（Prologue → Steady-State Loop → Epilogue）。</li>
+</ul>
+</li>
+</ol>
+<h3 id="跨越三代-tensor-core-的指令形状演进">跨越三代 Tensor Core 的指令形状演进</h3>
+<p>为什么在 Tile 代码里只写一行 <code>acc = ct::mma(a, b, acc)</code>（无需关心 $16 \times 8 \times 16$ 还是 $64 \times 128 \times 16$）价值如此之大？对比三代架构的原生硬件接口差异一目了然：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">架构</th>
+<th style="text-align:left">原生 Tensor Core 指令</th>
+<th style="text-align:left">参与线程范围</th>
+<th style="text-align:left">累加器物理位置</th>
+<th style="text-align:left">$A$/$B$ 操作数来源</th>
+<th style="text-align:left">手写 SIMT 切换代际的工程代价</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Ampere (<code>sm_80</code>)</strong></td>
+<td style="text-align:left"><code>mma.sync.aligned.m16n8k16</code></td>
+<td style="text-align:left">1 Warp (32 线程同步)</td>
+<td style="text-align:left">寄存器文件 (RF)</td>
+<td style="text-align:left">RF（需 <code>ldmatrix</code> 从 SMEM 搬入）</td>
+<td style="text-align:left">基准实现</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Hopper (<code>sm_90</code>)</strong></td>
+<td style="text-align:left"><code>wgmma.mma_async.m64nNk16</code></td>
+<td style="text-align:left">1 Warpgroup (128 线程异步)</td>
+<td style="text-align:left">寄存器文件 (RF)</td>
+<td style="text-align:left">$A$ 可来自 SMEM/RF，$B$ 来自 SMEM 队列</td>
+<td style="text-align:left">需重写主循环为 Producer/Consumer Warp Specialization + TMA + <code>wgmma.wait_group</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Blackwell (<code>sm_100</code>)</strong></td>
+<td style="text-align:left"><code>tcgen05.mma</code> (单 CTA / 2-CTA 协作)</td>
+<td style="text-align:left"><strong>1 个线程发射</strong>，驱动硬件张量引擎</td>
+<td style="text-align:left"><strong>专用 TMEM (256 KB/SM)</strong></td>
+<td style="text-align:left">SMEM + TMEM（无需经由 RF 倒手）</td>
+<td style="text-align:left">需彻底重构累加器生命周期，插入 <code>tcgen05.alloc</code>/<code>tcgen05.ld</code> 与 2-CTA 集群同步</td>
+</tr>
+</tbody>
+</table></div>
+<p>通过 CUDA Tile IR，算法层只表达“对形状为 $(t_m, t_k)$ 与 $(t_k, t_n)$ 的 Tile 做矩阵乘加到 $(t_m, t_n)$ 累加器”；编译器后端自动完成合法性切分（Tiling into Hardware Atoms）、操作数格式转换（如 SMEM Swizzle 描述符构建）以及 Blackwell 上 TMEM 分配与回收。</p>
+<h2 id="3-核心访存机制深度解析partition-view-vs-gatherscatter">3. 核心访存机制深度解析：Partition View vs Gather/Scatter</h2>
+<p>在 2.4.6 节中，CUDA Tile 明确区分了<strong>结构化 Tile 空间访存</strong>与<strong>非结构化 Gather/Scatter</strong>。两者在硬件执行路径上存在本质差异。</p>
+<figure class="book-figure"><img src="../../assets/images/cutile-tile-space-indexing.png" alt="Tile 空间索引示意图：10×16 的二维数组按 2×4 的 Tile 划分为 5×4 的 Tile 网格" loading="lazy" /><figcaption>Tile 空间索引示意图：10×16 的二维数组按 2×4 的 Tile 划分为 5×4 的 Tile 网格</figcaption></figure>
+<p><em>图 19（原书图示）：分区视图（Partition View）的 Tile 空间索引。形状为 <code>(10, 16)</code> 的数组按 <code>(2, 4)</code> 切分为 <code>(5, 4)</code> 的 Tile 网格，Tile 坐标 <code>(1, 2)</code> 精确对应元素区间 <code>[2:4, 8:12)</code>。</em></p>
+<h3 id="31-为什么-partitionview-能触发-tma而-gatherscatter-不能">3.1 为什么 <code>partition_view</code> 能触发 TMA，而 Gather/Scatter 不能？</h3>
+<ol>
+<li><strong>TMA 硬件协议契约</strong>：
+<ul>
+<li>Hopper/Blackwell 的 TMA 引擎本质上是一个独立于 SM 线程的硬件 DMA 协处理器，它依据主机或编译器构建的 <strong>Tensor Map 描述符</strong>（包含基址、各维全局尺寸、步长、Box/Tile 尺寸、越界填充模式与 Swizzle 模式）一次性异步搬运整块多维矩形区域。</li>
+<li><strong>关键硬性条件</strong>：TMA 要求全局内存基址与行跨度满足 <strong>16 字节对齐</strong>，且访问必须是规则的矩形子块。这正是 2.4.12.2 节要求 C++ 必须显式调用 <code>ct::assume_aligned(ptr, 16_ic)</code> 并使用 <code>ct::partition_view</code> 的根本原因——没有 16 字节对齐静态证明，编译器只能回退到普通线程级 <code>LDG</code> 合并访存，无法发射 TMA 指令！</li>
+</ul>
+</li>
+<li><strong>越界（OOB）处理的硬件成本对比</strong>：
+<ul>
+<li>在 <strong>TMA 模式</strong>下，硬件原生支持边界裁切与自动补零（Zero-fill OOB）或静默丢弃越界写（Store OOB Discard）——这意味着 <code>.load_masked()</code> / <code>PaddingMode.ZERO</code> 在 TMA 路径上几乎是<strong>零额外指令开销</strong>的！</li>
+<li>在 <strong>Gather/Scatter 模式</strong>下，每个元素都有独立的地址/指针，无法使用 TMA，只能降级为线程级谓词访存（Predicated <code>LDG</code>/<code>STG</code>）。每条车道（Lane）都需要计算偏移、执行边界比较生成谓词寄存器，若地址离散还会引发大量非合并访存（Uncoalesced Memory Transactions），有效 DRAM 带宽可能暴跌至峰值的 1/8～1/32。</li>
+</ul>
+</li>
+<li><strong>为什么“完全越界的 Tile”是未定义行为（UB）？</strong>
+<ul>
+<li>2.4.6.1.3 节特别警告：边界处理仅针对<strong>部分越界</strong>的边缘 Tile，整个 Tile 完全落在数组之外属于 UB。</li>
+<li>底层原因在于：网格尺寸按 <code>ceil(N / TILE)</code> 计算时，不会出现完全越界的块；部分硬件边界检查与地址基址计算依赖“至少起始偏移或在合法块索引范围内”的不变量，允许完全越界会迫使编译器为所有常规块插入额外的块级跳过分支。</li>
+</ul>
+</li>
+</ol>
+<h3 id="32-c-四大性能契约背后的编译器原理">3.2 C++ 四大性能契约背后的编译器原理</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">性能惯用法</th>
+<th style="text-align:left">编译器获得的静态信息</th>
+<th style="text-align:left">若缺失会引发什么退化？</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>__restrict__</code> 修饰指针</td>
+<td style="text-align:left">证明输入数组与输出数组无地址别名（No-Alias）</td>
+<td style="text-align:left">编译器必须假设 <code>load</code> 与 <code>store</code> 可能读写同一内存，强行在 Tile 的全部 <code>load</code> 完成后才发射第一条 <code>store</code>，摧毁读写交错与指令级并行（ILP）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>ct::assume_aligned(ptr, 16_ic)</code></td>
+<td style="text-align:left">静态证明全局地址满足 16 字节对齐</td>
+<td style="text-align:left"><code>partition_view</code> 无法合法降级为 TMA 或 128-bit 向量化加载（<code>LDG.E.128</code>），退化为标量 <code>LDG.E.32</code></td>
+</tr>
+<tr>
+<td style="text-align:left">优先 <code>ct::partition_view</code></td>
+<td style="text-align:left">暴露规则多维矩形访问与已知 Tile 边界</td>
+<td style="text-align:left">使用指针 Tile (<code>ptr + iota</code>) 会丢失规则张量结构，无法降级为 TMA 与硬件 Swizzle</td>
+</tr>
+<tr>
+<td style="text-align:left">使用 <code>for (auto k : ct::irange(...))</code></td>
+<td style="text-align:left">暴露规范递增归纳变量与严格正步长</td>
+<td style="text-align:left">普通 <code>for</code> 循环若边界/步长不透明，编译器难以安全实施多级软件流水线（Software Pipelining）与循环展开</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="4-tile-尺寸选择与硬件-roofline-片上资源定量建模">4. Tile 尺寸选择与硬件 Roofline / 片上资源定量建模</h2>
+<p>尽管 CUDA Tile 帮我们隐藏了线程索引和指令拼装，但<strong>Tile 形状 $(t_m, t_n, t_k)$ 与优化提示（<code>occupancy</code>, <code>latency</code>, <code>num_cta_in_cga</code>）仍然决定了核函数能否打满 GPU 算力</strong>。下面我们以 2.4.9.1 节的混合精度 GEMM（FP16 输入，FP32 累加）为例，推导完整的硬件定量约束方程。</p>
+<h3 id="41-算术强度arithmetic-intensity与-roofline-拐点">4.1 算术强度（Arithmetic Intensity）与 Roofline 拐点</h3>
+<p>单个 Tile 块每执行一次 $K$ 维内循环迭代，加载形状为 $(t_m, t_k)$ 的 $A$ 分块与 $(t_k, t_n)$ 的 $B$ 分块（元素字节数 $b_{\text{in}}$，FP16 时 $b_{\text{in}} = 2\text{ B}$），完成 $2 t_m t_n t_k$ 次浮点乘加运算：</p>
+<p>\[
+\text{FLOPs}_{\text{step}} = 2 \, t_m t_n t_k, \qquad \text{Bytes}_{\text{step}} = b_{\text{in}} (t_m t_k + t_k t_n)
+\]</p>
+<p>因此，该 Tile 块在不计 L2 复用时的<strong>单块算术强度（AI）</strong>为：</p>
+<p>\[
+\text{AI}_{\text{CTA}}(t_m, t_n) = \frac{2 \, t_m t_n t_k}{b_{\text{in}} \, t_k (t_m + t_n)} = \frac{2}{b_{\text{in}}} \cdot \frac{t_m t_n}{t_m + t_n}
+\]</p>
+<p>注意一个极具洞察力的结论：<strong>单块算术强度与 $t_k$ 无关，仅由 $(t_m, t_n)$ 的调和均值决定！</strong> 当 $t_m = t_n = T$ 时，简化为：</p>
+<p>\[
+\text{AI}_{\text{CTA}}(T, T) = \frac{T}{b_{\text{in}}}
+\]</p>
+<p>对照现代 GPU 的 FP16 Tensor Core 理论 Roofline 拐点（Ridge Point）：</p>
+<ul>
+<li><strong>H100 SXM (<code>sm_90</code>)</strong>：FP16 稠密峰值 $\approx 989\text{ TFLOP/s}$，HBM3 带宽 $\approx 3.35\text{ TB/s}$ $\implies \text{AI}_{\text{ridge}} = \frac{989}{3.35} \approx \mathbf{295\text{ FLOP/B}}$。</li>
+<li><strong>B200 (<code>sm_100</code>)</strong>：FP16 稠密峰值 $\approx 2250\text{ TFLOP/s}$，HBM3e 带宽 $\approx 8.0\text{ TB/s}$ $\implies \text{AI}_{\text{ridge}} = \frac{2250}{8.0} \approx \mathbf{281\text{ FLOP/B}}$。</li>
+</ul>
+<p>代入公式立刻看出问题：</p>
+<ul>
+<li>原文 2.4.9.1 节的教学示例采用了 $t_m = 32, t_n = 32, b_{\text{in}} = 2\text{ B}$，其 $\text{AI}_{\text{CTA}} = \frac{32}{2} = \mathbf{16\text{ FLOP/B}}$，远低于 H100/B200 的 ~290 FLOP/B 拐点！如果完全走 HBM，该核函数将严重受限于显存带宽（Memory-Bound）。</li>
+<li>当把 Tile 增大至 $t_m = 128, t_n = 256$ 时，$\text{AI}_{\text{CTA}} = \frac{2}{2} \cdot \frac{128 \times 256}{128 + 256} \approx \mathbf{85.3\text{ FLOP/B}}$。要跨过 ~290 FLOP/B 拐点，还必须依靠 <strong>L2 Cache 空间局部性</strong> 与 <strong>Thread Block Cluster (CGA) TMA 多播</strong>（通过 <code>num_cta_in_cga</code> / <code>num_ctas</code> 启用）：若 Cluster 尺寸为 $c_m \times c_n$（如 $2 \times 2$ 或 $4 \times 2$），同一份 $A$ 分块通过 TMA Multicast 广播给 $c_n$ 个 CTA，同一份 $B$ 分块广播给 $c_m$ 个 CTA，则集群级 HBM 流量降至：</li>
+</ul>
+<p>\[
+\text{Bytes}_{\text{CGA}} = b_{\text{in}} t_k \left( c_m t_m + c_n t_n \right), \qquad \text{AI}_{\text{CGA}} = \frac{2}{b_{\text{in}}} \cdot \frac{(c_m t_m)(c_n t_n)}{c_m t_m + c_n t_n}
+\]</p>
+<p>例如 $(t_m, t_n) = (128, 256)$ 配合 $2 \times 2$ 集群（<code>num_cta_in_cga=4</code>），集群级等效 Tile 达到 $256 \times 512$，$\text{AI}_{\text{CGA}}$ 直接翻倍至 $170.7\text{ FLOP/B}$；再叠加 L2 Cache 命中，即可稳定进入 Compute-Bound 区域。</p>
+<h3 id="42-片上硬件容量约束方程rf-tmem-smem">4.2 片上硬件容量约束方程（RF / TMEM / SMEM）</h3>
+<p>Tile 不能无限放大，必须满足三道硬性片上物理天花板：</p>
+<ol>
+<li>
+<p><strong>累加器容量约束（RF 或 TMEM）</strong>：
+FP32 累加器 Tile 占用字节数为：
+\[
+   M_{\text{acc}} = 4 \, t_m t_n \text{ Bytes}
+   \]</p>
+<ul>
+<li>当 $t_m = 128, t_n = 128$ 时，$M_{\text{acc}} = 64\text{ KB}$（等价于 16,384 个 32 位寄存器，占单 SM 256 KB 寄存器文件的 25%）。</li>
+<li>当 $t_m = 128, t_n = 256$ 时，$M_{\text{acc}} = 128\text{ KB}$（占 Hopper SM 寄存器文件的 50%，几乎无法再并存多个活跃 CTA；但在 Blackwell 上可直接放入独立的 256 KB <strong>TMEM</strong>，完全不挤压标量/地址寄存器！）。</li>
+</ul>
+</li>
+<li>
+<p><strong>共享内存多级流水线约束（SMEM Staging）</strong>：
+设编译器根据 <code>latency</code> 提示（<code>[1, 10]</code>）为 $K$ 循环自动调度了 $S$ 级异步预取缓冲区（Double/Multi-Buffering），每级需同时暂存 $A$ 和 $B$ 的当前分块，则单个 CTA 的 SMEM 需求为：
+\[
+   M_{\text{SMEM}} = S \cdot b_{\text{in}} \cdot t_k (t_m + t_n) \le \frac{\text{SMEM}_{\text{SM}}}{\text{occupancy}}
+   \]</p>
+<ul>
+<li>以 H100/B200（$\text{SMEM}_{\text{SM}} \approx 228\text{ KB}$）、$t_m=128, t_n=128, t_k=64, b_{\text{in}}=2\text{ B}$ 为例：单级缓冲区需要 $2 \times 64 \times (128 + 128) = 32\text{ KB}$。若 <code>occupancy=1</code>，最多可容纳 $S = \lfloor 228 / 32 \rfloor = 7$ 级流水线（充分隐藏 400+ 周期 HBM 延迟）；若强行设置 <code>occupancy=2</code>，每 CTA 仅剩 $114\text{ KB}$，流水线深度被压缩至 $S \le 3$。</li>
+<li>这也揭示了 <strong>$t_k$ 的真实作用</strong>：$t_k$ 不改变算术强度，但增大 $t_k$ 可以减少 $K$ 循环迭代次数与指令发射开销、提升单次 TMA 事务长度（更好打满 128B 缓存行与 Swizzle 效率），代价是线性增加每级 SMEM 占用并压缩最大流水线深度 $S$。</li>
+</ul>
+</li>
+<li>
+<p><strong>网格并行度与波次量化（Wave Quantization）约束</strong>：
+总 CTA 数为 $G = \lceil M / t_m \rceil \cdot \lceil N / t_n \rceil$。若 $t_m, t_n$ 过大导致 $G$ 小于设备 SM 总数（如 H100 有 132 个 SM，B200 有 148+ 个 SM），会产生严重的 SM 空置或<strong>尾波效应（Tail Effect）</strong>，此时应适当减小 $(t_m, t_n)$ 或改用 Split-K 策略。</p>
+</li>
+</ol>
+<h2 id="5-双语言语义差异与工程避坑清单">5. 双语言语义差异与工程避坑清单</h2>
+<p>虽然 cuTile Python 与 CUDA Tile C++ 共享同一个 CUDA Tile IR 后端，但两门宿主语言的类型系统与 API 哲学存在若干细微却致命的差异。开发或双语迁移时请逐项核对：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">特性维度</th>
+<th style="text-align:left"><strong>CUDA Tile C++ (<code>cuda::tiles</code>)</strong></th>
+<th style="text-align:left"><strong>cuTile Python (<code>cuda.tile</code>)</strong></th>
+<th style="text-align:left">工程避坑要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>启动配置</strong></td>
+<td style="text-align:left"><code>kernel&lt;&lt;&lt;grid, 1&gt;&gt;&gt;(...)</code>（第二参数<strong>必须为 <code>1</code></strong>）</td>
+<td style="text-align:left"><code>ct.launch(stream, grid, kernel, args)</code></td>
+<td style="text-align:left">C++ 若习惯性传入 <code>256</code> 线程会触发错误；硬件线程数由编译器独占决定</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>混合编译/运行期维度</strong></td>
+<td style="text-align:left"><code>ct::extents{8_ic, N}</code>（<code>_ic</code> 为编译期，变量为运行期）</td>
+<td style="text-align:left"><code>TILE: ct.Constant[int]</code> 嵌入编译期维度</td>
+<td style="text-align:left">Python 中任何决定 Tile 形状的参数忘加 <code>ct.Constant[int]</code> 会导致编译失败</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>默认边界检查</strong></td>
+<td style="text-align:left"><code>.load()</code>/<code>.store()</code> <strong>无检查（UB）</strong>；需显式 <code>.load_masked()</code>/<code>.store_masked()</code></td>
+<td style="text-align:left"><code>ct.load</code>/<code>ct.store</code> <strong>默认 <code>check_bounds=True</code></strong>，默认 <code>PaddingMode.UNDETERMINED</code></td>
+<td style="text-align:left"><strong>关键陷阱</strong>：Python 默认 <code>UNDETERMINED</code> 不保证越界位为 0！做累加/GEMM/归约前必须显式传 <code>padding_mode=ct.PaddingMode.ZERO</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>标量与 Tile 类型提升</strong></td>
+<td style="text-align:left">若标量会窄化（如 <code>int_tile + 2.5</code>），<strong>编译直接报错</strong></td>
+<td style="text-align:left">自动提升结果类型（<code>int32 + 2.5</code> → <code>float32</code>）</td>
+<td style="text-align:left">始终显式匹配字面量精度（如 <code>2.0f</code>），避免无意中将 FP16/BF16 提升为 FP32/FP64 导致带宽与寄存器翻倍</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>归约输出形状</strong></td>
+<td style="text-align:left"><code>ct::sum(x, 1_ic)</code> <strong>始终保留被归约轴</strong>（<code>(2, 4)</code> → <code>(2, 1)</code>）</td>
+<td style="text-align:left"><code>ct.sum(x, axis=1)</code> <strong>默认丢弃轴</strong>（<code>(2, 4)</code> → <code>(2,)</code>），需 <code>keepdims=True</code></td>
+<td style="text-align:left">在 Softmax / LayerNorm 中用归约结果回除原 Tile 时，Python 若漏写 <code>keepdims=True</code>，会触发广播维度不匹配错误</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>原子操作降级</strong></td>
+<td style="text-align:left"><code>partition_view::atomic_add(val, idx)</code> → <strong>硬件 <code>red</code> 归约</strong>；自由函数 <code>ct::atomic_add(ptrs, val)</code> → 逐元素 RMW <code>atom</code>；默认作用域为 <strong>System-wide</strong></td>
+<td style="text-align:left"><code>TiledView.atomic_store_add(idx, val)</code> → <strong>硬件 <code>red</code> 归约</strong>；<code>ct.atomic_*</code> → 逐元素 RMW；默认 <code>ACQ_REL</code> + <strong>Device</strong> 作用域</td>
+<td style="text-align:left"><strong>双陷阱</strong>：(1) 不需要旧值时务必用 View 成员方法以触发硬件无返回 <code>red</code> 指令（吞吐更高、无需写回数据路径）；(2) C++ 自由函数原子操作若省略作用域标签会退化为昂贵的 <strong>System 级</strong>（穿透到主机一致性域），跨块竞争应显式传入 <code>ct::thread_scope_device_t{}</code>！</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>SIMD/Tile 交互限制</strong></td>
+<td style="text-align:left"><code>__tile__</code> 与 <code>__device__</code> <strong>当前不可互调</strong></td>
+<td style="text-align:left">核函数内调用普通 Python 函数自动编译为 Tile 代码</td>
+<td style="text-align:left">同一 <code>.cu</code> 文件可同时包含 <code>__global__</code> 和 <code>__tile_global__</code>，但不能在核函数内部跨模型调用设备函数</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>优化提示与自动调优</strong></td>
+<td style="text-align:left"><code>[[ cutile::hint(arch, k=v) ]]</code>（静态属性，<code>arch=0</code> 表示全局）</td>
+<td style="text-align:left"><code>@ct.kernel(...)</code> + <code>ByTarget(...)</code> + <code>.replace_hints(**hints)</code></td>
+<td style="text-align:left">Python 的 <code>replace_hints</code> 自带独立 JIT 缓存，可直接驱动在线 Autotuner 搜索最优 <code>(num_ctas, occupancy, latency)</code></td>
+</tr>
+</tbody>
+</table></div>
+<div class="callout"><p><strong>高频隐蔽 Bug 提醒：<code>PaddingMode.ZERO</code> 对 Max 归约失效！</strong>
+在 GEMM 和求和归约中，把越界元素填充为 <code>0</code> 是数学等价的（加法单位元为 <code>0</code>）。但在 <strong>Softmax 的 <code>max</code> 归约</strong> 或 <strong>求最小值 <code>min</code></strong> 时，如果有效数据全为负数，补 <code>0</code> 会直接污染最大值结果！此时必须配合布尔掩码与 <code>ct::select</code> / <code>ct.where</code> 将越界通道显式置为 $-\infty$（求 max）或 $+\infty$（求 min）。</p>
+</div>
+<h2 id="6-深度推导与工程自测练习">6. 深度推导与工程自测练习</h2>
+<details class="problem-details"><summary>练习 1：Tiled GEMM 的 Roofline、SMEM 流水线深度与 CGA 多播定量分析</summary><div class="details-body"><p><strong>题目</strong>：
+假设在 H100 SXM GPU（FP16 Tensor Core 峰值 $989\text{ TFLOP/s}$，HBM3 带宽 $3.35\text{ TB/s}$，每 SM 可用 Shared Memory $228\text{ KB}$，寄存器文件 $256\text{ KB}$，共 $132$ 个 SM）上运行 2.4.9.1 节的 FP16→FP32 GEMM Tile 核函数，矩阵规模 $M = N = K = 4096$。</p>
+<ol>
+<li>对比两种 Tile 配置：配置 A $(t_m, t_n, t_k) = (32, 32, 16)$（教材示例）与配置 B $(t_m, t_n, t_k) = (128, 128, 64)$。分别计算它们的单 CTA 算术强度 $\text{AI}_{\text{CTA}}$、FP32 累加器字节数 $M_{\text{acc}}$，以及在 <code>occupancy=1</code> 时 SMEM 最多能容纳多少级 $A/B$ 预取流水线 $S_{\max}$。</li>
+<li>对配置 B 启用 <code>num_cta_in_cga=4</code>（按 $2 \times 2$ 网格构成 Thread Block Cluster 并触发 TMA Multicast），计算集群级算术强度 $\text{AI}_{\text{CGA}}$，并判断是否已经跨过 H100 的 Roofline 拐点。</li>
+<li>若保持配置 B，将 <code>occupancy</code> 提示从 <code>1</code> 提高到 <code>2</code>，对累加器寄存器占用与 SMEM 最大流水线深度会产生什么连锁影响？</li>
+</ol>
+<p><strong>参考解析</strong>：</p>
+<ol>
+<li>
+<p><strong>配置 A vs 配置 B 定量计算</strong>（$b_{\text{in}} = 2\text{ B}$）：</p>
+<ul>
+<li><strong>配置 A $(32, 32, 16)$</strong>：
+<ul>
+<li>算术强度：$\text{AI}_{\text{CTA}} = \frac{2}{2} \cdot \frac{32 \times 32}{32 + 32} = \mathbf{16\text{ FLOP/B}}$（仅为 H100 拐点 $295\text{ FLOP/B}$ 的 5.4%，严重受限于 HBM/L2 带宽）。</li>
+<li>累加器容量：$M_{\text{acc}} = 4 \times 32 \times 32 = \mathbf{4\text{ KB}}$（仅占 256 KB 寄存器文件的 1.56%）。</li>
+<li>单级 SMEM：$2 \times 16 \times (32 + 32) = 2\text{ KB}$，SMEM 远非瓶颈，但过小的 Tile 导致 TMA 每次搬运仅 1 KB（行宽仅 $16 \times 2 = 32\text{ B}$，远低于最优 128B 缓存行与 Swizzle 吞吐粒度），且单次 <code>wgmma</code>（$M=64$）甚至都喂不满。</li>
+</ul>
+</li>
+<li><strong>配置 B $(128, 128, 64)$</strong>：
+<ul>
+<li>算术强度：$\text{AI}_{\text{CTA}} = \frac{2}{2} \cdot \frac{128 \times 128}{128 + 128} = \mathbf{64\text{ FLOP/B}}$（相比配置 A 提升 $4\times$）。</li>
+<li>累加器容量：$M_{\text{acc}} = 4 \times 128 \times 128 = \mathbf{64\text{ KB}}$（占 256 KB 寄存器文件的 25%）。</li>
+<li>单级 SMEM：$2 \times 64 \times (128 + 128) = \mathbf{32\text{ KB}}$。在 <code>occupancy=1</code> 时，理论最大流水线级数为 $S_{\max} = \lfloor 228 / 32 \rfloor = \mathbf{7}$ 级（实际扣除 <code>mbarrier</code> 与 Epilogue 复用空间通常为 $4\sim 6$ 级，足以通过 <code>latency</code> 提示隐藏 HBM 延迟）。</li>
+<li>网格总 CTA 数：$(4096/128) \times (4096/128) = 32 \times 32 = 1024$ 个 CTA，在 132 个 SM 上运行约 $7.76$ 个波次，硬件利用率良好。</li>
+</ul>
+</li>
+</ul>
+</li>
+<li>
+<p><strong>配置 B + <code>num_cta_in_cga=4</code>（$2 \times 2$ 集群多播）</strong>：</p>
+<ul>
+<li>在 $2 \times 2$ Cluster 中，同一行 $A$ Tile 多播给 2 个 CTA，同一列 $B$ Tile 多播给 2 个 CTA，集群等效计算尺寸为 $(256, 256)$：
+\[\text{AI}_{\text{CGA}} = \frac{2}{2} \cdot \frac{256 \times 256}{256 + 256} = \mathbf{128\text{ FLOP/B}}\]</li>
+<li><strong>结论</strong>：$128\text{ FLOP/B}$ 仍低于 H100 的 HBM3 拐点 $295\text{ FLOP/B}$。但在 $4096 \times 4096$ 矩阵乘法中，H100 拥有 <strong>50 MB L2 Cache</strong>（足够容纳整块输入矩阵 $4096 \times 4096 \times 2\text{ B} = 32\text{ MB}$ 的大部分工作集），借助 L2 复用（将有效片外 HBM 访问量再降低 $3\times\sim 4\times$），集群级有效 HBM 算术强度轻松突破 $380\text{ FLOP/B} > 295\text{ FLOP/B}$，从而成功进入 <strong>Compute-Bound</strong> 区间。若想进一步压低对 L2 的依赖，可增大 Tile 至 $(128, 256, 64)$ 或在 Blackwell 上使用 2-CTA <code>tcgen05</code> + <code>num_cta_in_cga=8</code>。</li>
+</ul>
+</li>
+<li>
+<p><strong>将 <code>occupancy</code> 从 <code>1</code> 提高到 <code>2</code> 的连锁影响</strong>：</p>
+<ul>
+<li>累加器总寄存器需求翻倍至 $2 \times 64\text{ KB} = 128\text{ KB}$（加上地址/标量/临时寄存器仍可能逼近单 SM 256 KB 限制，引发寄存器溢出到 Local Memory 的风险）。</li>
+<li>更致命的是每 CTA 的 SMEM 预算减半为 $228 / 2 = 114\text{ KB}$，最大流水线级数从 $S_{\max} = 7$ 骤降至 $\lfloor 114 / 32 \rfloor = \mathbf{3}$ 级。对于高算力密度的 GEMM，单 CTA 内靠深度 TMA + <code>wgmma</code> 异步流水线（<code>occupancy=1</code>, $S \ge 4$）通常比强行提高 <code>occupancy=2</code> 更能隐藏延迟，因此 GEMM 往往偏好低 <code>occupancy</code>（<code>1</code> 或 <code>2</code>）配高 <code>latency</code> 提示。</li>
+</ul>
+</li>
+</ol>
+</div></details>
+<details class="problem-details"><summary>练习 2：性能诊断实战——找出下方 C++ Tile 核函数的 5 处隐蔽缺陷</summary><div class="details-body"><p><strong>题目</strong>：
+一位工程师编写了如下用于累加向量并做跨块全局归约的 CUDA Tile C++ 核函数，但在 <code>sm_90</code> 上实测既没有触发 TMA，又存在潜在正确性与性能退化问题。请逐行审查，指出所有 <strong>5 处缺陷</strong> 并给出修复方案：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__tile_global__ <span class="hljs-type">void</span> <span class="hljs-title">buggy_scale_sum</span><span class="hljs-params">(<span class="hljs-type">float</span>* in, <span class="hljs-type">float</span>* scaled_out, <span class="hljs-type">float</span>* global_sum, <span class="hljs-type">int</span> N)</span> </span>{
+    <span class="hljs-keyword">namespace</span> ct = cuda::tiles;
+    <span class="hljs-keyword">using</span> <span class="hljs-keyword">namespace</span> ct::literals;
+    <span class="hljs-keyword">using</span> f32x128 = ct::tile&lt;<span class="hljs-type">float</span>, ct::shape&lt;<span class="hljs-number">128</span>&gt;&gt;;
+    <span class="hljs-keyword">using</span> i32x128 = ct::tile&lt;<span class="hljs-type">int</span>,   ct::shape&lt;<span class="hljs-number">128</span>&gt;&gt;;
+
+    <span class="hljs-type">int</span> bx = ct::<span class="hljs-built_in">bid</span>().x;
+    <span class="hljs-keyword">auto</span> offsets = <span class="hljs-number">128</span> * bx + ct::<span class="hljs-built_in">iota</span>&lt;i32x128&gt;();
+
+    <span class="hljs-comment">// (1) 加载并缩放写回</span>
+    <span class="hljs-keyword">auto</span> tile = ct::<span class="hljs-built_in">load</span>(in + offsets);
+    <span class="hljs-keyword">auto</span> res  = tile * <span class="hljs-number">2.5</span>;
+    ct::<span class="hljs-built_in">store</span>(scaled_out + offsets, res);
+
+    <span class="hljs-comment">// (2) 跨块累加全局总和</span>
+    <span class="hljs-keyword">auto</span> partial = ct::<span class="hljs-built_in">sum</span>(res, <span class="hljs-number">0</span>_ic);
+    ct::<span class="hljs-built_in">atomic_add</span>(global_sum, (<span class="hljs-type">float</span>)partial, ct::<span class="hljs-type">memory_order_relaxed_t</span>{});
+}
+</code></pre>
+<p>主机端调用方式：<code>buggy_scale_sum&lt;&lt;&lt;(N + 127) / 128, 128&gt;&gt;&gt;(d_in, d_out, d_sum, N);</code></p>
+<p><strong>参考解析</strong>：</p>
+<ol>
+<li><strong>缺陷 1（启动配置错误）</strong>：主机端使用了 <code>&lt;&lt;&lt;..., 128&gt;&gt;&gt;</code>。在 CUDA Tile C++ 中，第二个尖括号参数<strong>必须为 <code>1</code></strong>（块内硬件线程数由编译器独占决定），正确写法为 <code>buggy_scale_sum&lt;&lt;&lt;(N + 127) / 128, 1&gt;&gt;&gt;(...)</code>。</li>
+<li><strong>缺陷 2（类型窄化编译错误）</strong>：<code>tile</code> 的元素类型是 <code>float</code>，而字面量 <code>2.5</code> 是 <code>double</code>！在 CUDA Tile C++ 中，<code>float</code> Tile 与 <code>double</code> 标量运算会产生窄化/不匹配而被判定为 <strong>ill-formed（编译报错）</strong>。应改为 <code>2.5f</code>。</li>
+<li><strong>缺陷 3（缺失 <code>__restrict__</code> 与 <code>ct::assume_aligned(ptr, 16_ic)</code>）</strong>：
+<ul>
+<li>未标注 <code>__restrict__</code> 会让编译器保守假设 <code>in</code> 与 <code>scaled_out</code> 可能内存重叠，迫使整个 Tile 的读取全部完成后才能发射写回，丧失读写交错并行度。</li>
+<li>未标注 <code>ct::assume_aligned(..., 16_ic)</code> 使编译器无法证明 16 字节对齐，无法降级为 TMA 或宽向量加载。</li>
+</ul>
+</li>
+<li><strong>缺陷 4（使用 Gather/Scatter 且缺少边界掩码）</strong>：
+<ul>
+<li>使用了指针 Tile <code>ct::load(in + offsets)</code>，导致编译器无法降级为 TMA；且当 <code>N</code> 不是 128 的整数倍时，最后一个尾部块会越界读写内存（UB），并且未清零的垃圾值会污染 <code>ct::sum</code>！</li>
+<li><strong>修复</strong>：改用 <code>ct::partition_view{ct::tensor_span{in, ct::extents{N}}, ct::shape{128_ic}}</code>，并使用 <code>.load_masked(bx)</code>（越界自动补 <code>0.0f</code>，不影响 <code>sum</code>）与 <code>.store_masked(res, bx)</code>（越界写静默丢弃）。</li>
+</ul>
+</li>
+<li><strong>缺陷 5（原子操作作用域退化 + 未使用硬件归约指令）</strong>：
+<ul>
+<li><code>ct::atomic_add(global_sum, (float)partial, ct::memory_order_relaxed_t{})</code> 省略了线程作用域参数。在 CUDA Tile C++ 中，<strong>省略线程作用域默认是 System-wide（系统级可见性）</strong>，会强制刷新到更昂贵的系统一致性域，而此处只需 <code>ct::thread_scope_device_t{}</code>。</li>
+<li>更进一步，由于不需要读取旧值，应构造 <code>auto sumView = ct::partition_view{ct::tensor_span{global_sum, ct::extents{1_ic}}, ct::shape{1_ic}};</code> 并调用成员方法 <code>sumView.atomic_add(partial, 0)</code>（或显式指定 device scope），以直接降级为无返回值的硬件 PTX <code>red</code> 归约指令。</li>
+</ul>
+</li>
+</ol>
+</div></details>
+<details class="problem-details"><summary>练习 3：融合算子设计——用 cuTile Python 与 CUDA Tile C++ 实现边界安全的 Row-wise Softmax</summary><div class="details-body"><p><strong>题目</strong>：
+对形状为 $(M, N)$ 的二维矩阵 $X$（FP32，其中 $N \le \text{TILE\_N}$，但 $N$ 未必是 2 的幂，例如 $N = 1000, \text{TILE\_N} = 1024$）按行计算数值稳定的 Softmax：</p>
+<p>\[
+y_{i, j} = \frac{\exp(x_{i, j} - m_i)}{\sum_{k=0}^{N-1} \exp(x_{i, k} - m_i)}, \qquad m_i = \max_{0 \le k < N} x_{i, k}
+\]</p>
+<p>请思考并解答：</p>
+<ol>
+<li>为什么在加载行 Tile 时，<strong>不能</strong>只用 <code>PaddingMode.ZERO</code>（或 <code>.load_masked()</code> 默认补零）就去直接做 <code>max</code> 和 <code>exp</code>？</li>
+<li>写出 <strong>cuTile Python</strong> 与 <strong>CUDA Tile C++</strong> 的核心实现代码，并指出两份代码在<strong>归约轴形状处理</strong>和<strong>越界屏蔽</strong>上的关键差异。</li>
+</ol>
+<p><strong>参考解析</strong>：</p>
+<ol>
+<li>
+<p><strong>补零陷阱的数学分析</strong>：</p>
+<ul>
+<li>假设某一行有效元素全为负数（例如全部在 $[-10, -1]$ 之间）。如果越界位置被补为 <code>0.0f</code>：
+<ul>
+<li><strong>第一重错误</strong>：$m_i = \max(\text{row})$ 会被越界通道的 <code>0.0f</code> 污染，算出错误的 $m_i = 0$；</li>
+<li><strong>第二重错误</strong>：即使 $m_i$ 算对了，越界通道计算 $\exp(0 - m_i) > 0$（绝不等于 <code>0</code>！），会被错误地累加进 Softmax 分母 $\sum_k \exp(x_{i,k} - m_i)$，导致所有有效元素的概率和严格小于 1！</li>
+</ul>
+</li>
+<li><strong>正确做法</strong>：构造列索引掩码 <code>col_mask = (col_offsets &lt; N)</code>，使用 <code>ct.where</code> / <code>ct::select</code> 将越界通道的值替换为 $-\infty$（<code>-float('inf')</code> / <code>-INFINITY</code>）。这样在 <code>max</code> 中 $-\infty$ 是单位元，且 $\exp(-\infty - m_i) = 0$，既不污染最大值也不污染分母求和！</li>
+</ul>
+</li>
+<li>
+<p><strong>双语参考实现与关键差异对比</strong>：</p>
+</li>
+</ol>
+<p><strong>cuTile Python（注意 <code>keepdims=True</code> 与 <code>ct.where</code>）</strong>：</p>
+<pre><code class="hljs language-python"><span class="hljs-keyword">import</span> cuda.tile <span class="hljs-keyword">as</span> ct
+
+<span class="hljs-meta">@ct.kernel</span>
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">row_softmax</span>(<span class="hljs-params">X, Y, N, TILE_N: ct.Constant[<span class="hljs-built_in">int</span>]</span>):
+    row = ct.bid(<span class="hljs-number">0</span>)
+    <span class="hljs-comment"># 加载第 row 行的完整 1 x TILE_N 分块（越界先安全加载，随后立即用掩码覆写）</span>
+    x = ct.load(X, index=(row, <span class="hljs-number">0</span>), shape=(<span class="hljs-number">1</span>, TILE_N),
+                padding_mode=ct.PaddingMode.ZERO)
+
+    cols = ct.arange(TILE_N, dtype=ct.int32).reshape((<span class="hljs-number">1</span>, TILE_N))
+    valid = cols &lt; N
+    <span class="hljs-comment"># 越界通道置为 -inf：同时保证 max 和 exp 求和数学精确</span>
+    x_masked = ct.where(valid, x, ct.full((<span class="hljs-number">1</span>, TILE_N), -<span class="hljs-built_in">float</span>(<span class="hljs-string">&quot;inf&quot;</span>), dtype=ct.float32))
+
+    <span class="hljs-comment"># 必须传 keepdims=True 保持 (1, 1) 形状，以便与 (1, TILE_N) 正确广播</span>
+    row_max = ct.<span class="hljs-built_in">max</span>(x_masked, axis=<span class="hljs-number">1</span>, keepdims=<span class="hljs-literal">True</span>)
+    numerator = ct.exp(x_masked - row_max)                 <span class="hljs-comment"># 越界处 exp(-inf) == 0.0</span>
+    denom = ct.<span class="hljs-built_in">sum</span>(numerator, axis=<span class="hljs-number">1</span>, keepdims=<span class="hljs-literal">True</span>)
+    y = numerator / denom
+
+    <span class="hljs-comment"># ct.store 默认开启 check_bounds=True，静默丢弃 &gt;= N 的越界写回</span>
+    ct.store(Y, index=(row, <span class="hljs-number">0</span>), tile=y)
+</code></pre>
+<p><strong>CUDA Tile C++（注意 <code>ct::max</code> / <code>ct::sum</code> 天然保秩与 <code>ct::select</code>）</strong>：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&quot;cuda_tile.h&quot;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cmath&gt;</span></span>
+
+<span class="hljs-function">__tile_global__ <span class="hljs-type">void</span> <span class="hljs-title">row_softmax</span><span class="hljs-params">(<span class="hljs-type">const</span> <span class="hljs-type">float</span>* __restrict__ X,
+                                 <span class="hljs-type">float</span>* __restrict__ Y,
+                                 <span class="hljs-type">int</span> M, <span class="hljs-type">int</span> N)</span> </span>{
+    <span class="hljs-keyword">namespace</span> ct = cuda::tiles;
+    <span class="hljs-keyword">using</span> <span class="hljs-keyword">namespace</span> ct::literals;
+    <span class="hljs-keyword">constexpr</span> <span class="hljs-keyword">auto</span> TILE_N = <span class="hljs-number">1024</span>_ic;
+    <span class="hljs-keyword">using</span> f32_row = ct::tile&lt;<span class="hljs-type">float</span>, ct::shape&lt;<span class="hljs-number">1</span>, <span class="hljs-number">1024</span>&gt;&gt;;
+    <span class="hljs-keyword">using</span> i32_row = ct::tile&lt;<span class="hljs-type">int</span>,   ct::shape&lt;<span class="hljs-number">1</span>, <span class="hljs-number">1024</span>&gt;&gt;;
+
+    X = ct::<span class="hljs-built_in">assume_aligned</span>(X, <span class="hljs-number">16</span>_ic);
+    Y = ct::<span class="hljs-built_in">assume_aligned</span>(Y, <span class="hljs-number">16</span>_ic);
+
+    <span class="hljs-keyword">auto</span> xView = ct::partition_view{ct::tensor_span{X, ct::extents{M, N}}, ct::shape{<span class="hljs-number">1</span>_ic, TILE_N}};
+    <span class="hljs-keyword">auto</span> yView = ct::partition_view{ct::tensor_span{Y, ct::extents{M, N}}, ct::shape{<span class="hljs-number">1</span>_ic, TILE_N}};
+
+    <span class="hljs-type">int</span> row = ct::<span class="hljs-built_in">bid</span>().x;
+    <span class="hljs-keyword">auto</span> x = xView.<span class="hljs-built_in">load_masked</span>(row, <span class="hljs-number">0</span>);
+
+    <span class="hljs-comment">// 构造 1 x 1024 有效列掩码；越界通道置为 -INFINITY</span>
+    <span class="hljs-keyword">auto</span> cols     = ct::<span class="hljs-built_in">iota</span>&lt;i32_row&gt;();
+    <span class="hljs-keyword">auto</span> valid    = cols &lt; N;
+    <span class="hljs-keyword">auto</span> neg_inf  = ct::<span class="hljs-built_in">full</span>&lt;f32_row&gt;(-INFINITY);
+    <span class="hljs-keyword">auto</span> x_masked = ct::<span class="hljs-built_in">select</span>(valid, x, neg_inf);
+
+    <span class="hljs-comment">// C++ 归约天然保持秩不变：输出形状自动为 (1, 1)，可直接与 (1, 1024) 广播</span>
+    <span class="hljs-keyword">auto</span> row_max   = ct::<span class="hljs-built_in">max</span>(x_masked, <span class="hljs-number">1</span>_ic);
+    <span class="hljs-keyword">auto</span> numerator = ct::<span class="hljs-built_in">exp</span>(x_masked - row_max);
+    <span class="hljs-keyword">auto</span> denom     = ct::<span class="hljs-built_in">sum</span>(numerator, <span class="hljs-number">1</span>_ic);
+    <span class="hljs-keyword">auto</span> y         = numerator / denom;
+
+    yView.<span class="hljs-built_in">store_masked</span>(y, row, <span class="hljs-number">0</span>);
+}
+</code></pre>
+<p><strong>核心差异总结</strong>：</p>
+<ul>
+<li>Python 的 <code>ct.max</code> / <code>ct.sum</code> 默认压缩被归约轴（<code>(1, 1024)</code> → <code>(1,)</code>），若不写 <code>keepdims=True</code>，后续 <code>x_masked - row_max</code> 会因 <code>(1, 1024)</code> 与 <code>(1,)</code> 右对齐广播规则（<code>1</code> vs <code>1024</code> 虽可广播，但当一次处理多行 <code>TILE_M &gt; 1</code> 如 <code>(4, 1024)</code> 与 <code>(4,)</code> 时会直接报错！）导致严重形状错误；而 C++ 的 <code>ct::max(..., 1_ic)</code> 始终输出 <code>(TILE_M, 1)</code>，天然适合多行广播。</li>
+<li>条件选择原语命名不同：Python 为 <code>ct.where</code>，C++ 为 <code>ct::select</code>。</li>
+<li>边界存储：Python <code>ct.store</code> 默认带边界丢弃，C++ 必须显式调用 <code>.store_masked()</code>。</li>
+</ul>
+</div></details>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../02-03-writing-cuda-kernels/"><span class="pager-dir">← 上一节 (2.3)</span><span class="pager-title">2.3 编写 SIMT 内核</span></a>
+        <a class="pager-card next" href="../02-05-asynchronous-execution/"><span class="pager-dir">下一节 (2.5) →</span><span class="pager-title">2.5 异步执行与 Streams</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#1-学习地图为什么-nvidia-在-simt-之外引入-cuda-tile">1. 学习地图：为什么 NVIDIA 在 SIMT 之外引入 CUDA Tile？</a></li><li class="toc-h3"><a href="#四大-gpu-编程范式硬件抽象对比矩阵">四大 GPU 编程范式硬件抽象对比矩阵</a></li><li class="toc-h2"><a href="#2-编译器降级机制cuda-tile-ir-如何解耦代际硬件">2. 编译器降级机制：CUDA Tile IR 如何解耦代际硬件</a></li><li class="toc-h3"><a href="#simt-与-cuda-tile-编译降级流水线对比">SIMT 与 CUDA Tile 编译降级流水线对比</a></li><li class="toc-h3"><a href="#为什么-cuda-tile-必须强制三项语言约束">为什么 CUDA Tile 必须强制三项语言约束？</a></li><li class="toc-h3"><a href="#跨越三代-tensor-core-的指令形状演进">跨越三代 Tensor Core 的指令形状演进</a></li><li class="toc-h2"><a href="#3-核心访存机制深度解析partition-view-vs-gatherscatter">3. 核心访存机制深度解析：Partition View vs Gather/Scatter</a></li><li class="toc-h3"><a href="#31-为什么-partitionview-能触发-tma而-gatherscatter-不能">3.1 为什么 partition_view 能触发 TMA，而 Gather/Scatter 不能？</a></li><li class="toc-h3"><a href="#32-c-四大性能契约背后的编译器原理">3.2 C++ 四大性能契约背后的编译器原理</a></li><li class="toc-h2"><a href="#4-tile-尺寸选择与硬件-roofline-片上资源定量建模">4. Tile 尺寸选择与硬件 Roofline / 片上资源定量建模</a></li><li class="toc-h3"><a href="#41-算术强度arithmetic-intensity与-roofline-拐点">4.1 算术强度（Arithmetic Intensity）与 Roofline 拐点</a></li><li class="toc-h3"><a href="#42-片上硬件容量约束方程rf-tmem-smem">4.2 片上硬件容量约束方程（RF / TMEM / SMEM）</a></li><li class="toc-h2"><a href="#5-双语言语义差异与工程避坑清单">5. 双语言语义差异与工程避坑清单</a></li><li class="toc-h2"><a href="#6-深度推导与工程自测练习">6. 深度推导与工程自测练习</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../../assets/app.js"></script>
+  <script src="../../assets/widgets.js"></script>
+</body>
+</html>

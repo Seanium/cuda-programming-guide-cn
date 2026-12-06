@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4.12 异步流水线（cuda::pipeline） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="多阶段生产者-消费者软件流水线抽象、Thread/Block 作用域与重叠调度" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/04-12-pipelines/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link active" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">4.12 · 完整译文版</div>
+        <h1 class="chapter-title">4.12 异步流水线（cuda::pipeline）</h1>
+        <p class="chapter-subtitle">多阶段生产者-消费者软件流水线抽象、Thread/Block 作用域与重叠调度</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/04-12-pipelines/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>流水线（Pipelines，最初在“高级同步原语”一节中引入）是一种用于分阶段组织工作并协调多缓冲生产者-消费者（Producer-Consumer）模式的机制，通常用于将计算任务与异步数据拷贝重叠执行。</p>
+<p>本节主要介绍如何通过 <code>cuda::pipeline</code> API 使用流水线（并在适用处给出底层原语接口的对应参考）。</p>
+<h2 id="4121-初始化initialization">4.12.1 初始化（Initialization）</h2>
+<p><code>cuda::pipeline</code> 可以在不同的线程作用域（Thread Scope）上创建。对于除 <code>cuda::thread_scope_thread</code> 以外的所有作用域，都需要提供一个 <code>cuda::pipeline_shared_state&lt;scope, count&gt;</code> 对象来协调参与流水线的各个线程。该状态对象封装了有限的硬件/共享内存同步资源，使流水线最多能够并发处理 <code>count</code> 个阶段（Stage）。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Create a pipeline at thread scope</span>
+<span class="hljs-keyword">constexpr</span> <span class="hljs-keyword">auto</span> scope = cuda::thread_scope_thread;
+cuda::pipeline&lt;scope&gt; pipeline = cuda::<span class="hljs-built_in">make_pipeline</span>();
+</code></pre>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Create a pipeline at block scope</span>
+<span class="hljs-keyword">constexpr</span> <span class="hljs-keyword">auto</span> scope = cuda::thread_scope_block;
+<span class="hljs-keyword">constexpr</span> <span class="hljs-keyword">auto</span> stages_count = <span class="hljs-number">2</span>;
+__shared__ cuda::pipeline_shared_state&lt;scope, stages_count&gt; shared_state;
+<span class="hljs-keyword">auto</span> pipeline = cuda::<span class="hljs-built_in">make_pipeline</span>(group, &amp;shared_state);
+</code></pre>
+<p>流水线分为<strong>统一型（Unified）</strong>与<strong>分区型（Partitioned）</strong>两种模式。在统一型流水线中，所有参与线程同时承担生产者与消费者两种角色；而在分区型流水线中，每个参与线程只能是生产者或消费者之一，且其角色在流水线对象的整个生命周期内不可更改。线程局部（Thread-Local）流水线不支持分区。若要创建分区型流水线，需要在调用 <code>cuda::make_pipeline()</code> 时显式提供生产者线程数量或当前线程的角色。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Create a partitioned pipeline at block scope where only thread 0 is a producer</span>
+<span class="hljs-keyword">constexpr</span> <span class="hljs-keyword">auto</span> scope = cuda::thread_scope_block;
+<span class="hljs-keyword">constexpr</span> <span class="hljs-keyword">auto</span> stages_count = <span class="hljs-number">2</span>;
+__shared__ cuda::pipeline_shared_state&lt;scope, stages_count&gt; shared_state;
+<span class="hljs-keyword">auto</span> thread_role = (group.<span class="hljs-built_in">thread_rank</span>() == <span class="hljs-number">0</span>) ? cuda::pipeline_role::producer : cuda::pipeline_role::consumer;
+<span class="hljs-keyword">auto</span> pipeline = cuda::<span class="hljs-built_in">make_pipeline</span>(group, &amp;shared_state, thread_role);
+</code></pre>
+<p>为了支持角色分区，共享作用域的 <code>cuda::pipeline</code> 会引入额外开销，包括在每个流水线阶段使用一组共享内存屏障（Shared Memory Barriers）进行同步。即便该共享流水线是统一型的（理论上原本可以使用 <code>__syncthreads()</code> 替代），这些屏障开销依然存在。因此，在条件允许的情况下，优先使用线程局部流水线以避免此类同步开销。</p>
+<h2 id="4122-提交工作submitting-work">4.12.2 提交工作（Submitting Work）</h2>
+<p>向流水线阶段提交工作包含以下三个步骤：</p>
+<ul>
+<li>由一组生产者线程协作调用 <code>pipeline.producer_acquire()</code>，<strong>获取（Acquire）</strong>流水线<strong>头部（Head）</strong>阶段的资源所有权。</li>
+<li>向该流水线头部阶段提交异步操作（例如 <code>memcpy_async</code>）。</li>
+<li>由生产者线程协作调用 <code>pipeline.producer_commit()</code>，<strong>提交（Commit）</strong>并推进流水线头部指针。</li>
+</ul>
+<p>如果流水线的所有阶段资源均处于占用状态，<code>pipeline.producer_acquire()</code> 会阻塞生产者线程，直到消费者线程释放下一个流水线阶段的资源为止。</p>
+<h2 id="4123-消费工作consuming-work">4.12.3 消费工作（Consuming Work）</h2>
+<p>消费先前已提交阶段中的工作包含以下两个步骤：</p>
+<ul>
+<li>由一组消费者线程协作等待该阶段完成，例如调用 <code>pipeline.consumer_wait()</code> 等待流水线尾部（Tail，即最早提交）的阶段完成。</li>
+<li>由消费者线程协作调用 <code>pipeline.consumer_release()</code>，<strong>释放（Release）</strong>该阶段的资源以供生产者复用。</li>
+</ul>
+<p>对于线程局部流水线 <code>cuda::pipeline&lt;cuda::thread_scope_thread&gt;</code>，还可以使用友元函数 <code>cuda::pipeline_consumer_wait_prior&lt;N&gt;()</code>，等待除最近 <code>N</code> 个阶段之外的所有先前阶段完成，其语义类似于底层原语 API 中的 <code>__pipeline_wait_prior(N)</code>。</p>
+<h2 id="4124-warp-纠缠warp-entanglement">4.12.4 Warp 纠缠（Warp Entanglement）</h2>
+<p>底层流水线机制由同一个 Warp 内的所有 CUDA 线程共享。这种共享特性会导致同一 Warp 内各线程提交的操作序列相互纠缠（Entangled），从而在特定场景下对性能产生影响。</p>
+<p><strong>提交（Commit）</strong>。提交操作在 Warp 内具有合并（Coalesced）语义：对于所有处于收敛（Converged）状态且共同调用提交操作的线程，流水线的提交序列号仅递增一次，这些线程提交的所有异步操作将被打包至同一个批次（Stage）中。若整个 Warp 完全收敛，序列号递增 $1$，所有提交的操作归入流水线的同一阶段；若整个 Warp 完全分叉（Fully Diverged），序列号将递增 $32$，各线程提交的操作会被分散到 $32$ 个不同阶段中。</p>
+<ul>
+<li>令 $PB$ 表示 Warp 共享流水线的<strong>实际（Actual）</strong>操作批次序列：$PB = \{BP_0, BP_1, BP_2, \dots, BP_L\}$。</li>
+<li>令 $TB$ 表示单个线程所<strong>感知（Perceived）</strong>的操作批次序列，仿佛流水线序列仅由该线程自身的提交调用所递增：$TB = \{BT_0, BT_1, BT_2, \dots, BT_L\}$。</li>
+</ul>
+<blockquote>
+<p><code>pipeline::producer_commit()</code> 的返回值取自调用线程的<strong>感知</strong>批次序列。</p>
+</blockquote>
+<ul>
+<li>线程感知序列中的某个索引，总是对应于 Warp 共享实际序列中一个相等或更大的索引；只有当所有提交操作都由完全收敛的线程共同调用时，两个序列才完全一致，即：</li>
+</ul>
+<p>\[
+BT_n \equiv BP_m, \quad n \le m
+\]</p>
+<p>例如，当一个 Warp 处于完全分叉状态时：</p>
+<ul>
+<li>Warp 共享流水线的实际批次序列为：$PB = \{0, 1, 2, 3, \dots, 31\}$（$PL = 31$）。</li>
+<li>该 Warp 中每个线程的感知批次序列分别为：
+<ul>
+<li>Thread 0：$TB = \{0\}$（$TL = 0$）</li>
+<li>Thread 1：$TB = \{0\}$（$TL = 0$）</li>
+<li>$\dots$</li>
+<li>Thread 31：$TB = \{0\}$（$TL = 0$）</li>
+</ul>
+</li>
+</ul>
+<p><strong>等待（Wait）</strong>。CUDA 线程通过调用 <code>pipeline::consumer_wait()</code> 或 <code>pipeline_consumer_wait_prior&lt;N&gt;()</code> 来等待其<strong>感知</strong>序列 $TB$ 中的批次完成。需要注意的是，<code>pipeline::consumer_wait()</code> 等价于 $N = PL$ 时的 <code>pipeline_consumer_wait_prior&lt;N&gt;()</code>。</p>
+<p><em>wait prior</em> 系列操作会等待<strong>实际</strong>序列中至少直至并包含 $PL - N$ 的所有批次完成。由于 $TL \le PL$，等待实际序列直至 $PL - N$ 必然涵盖了等待感知序列中的 $TL - N$。因此，当 $TL < PL$ 时，线程会无意中等待额外提交的、更新的批次。在上述 Warp 完全分叉的极端示例中，每个线程最终都可能被迫等待全部 $32$ 个批次完成。</p>
+<blockquote>
+<p><strong>注意（Note）</strong></p>
+<p>建议始终由收敛的线程共同调用提交操作，使线程的感知批次序列与 Warp 实际序列保持对齐，从而避免过度等待（Over-Wait）。</p>
+<p>如果在执行提交操作之前的代码引起了线程分支分叉，应当在调用提交操作之前先通过 <code>__syncwarp</code> 使 Warp 重新收敛。</p>
+</blockquote>
+<h2 id="4125-提前退出early-exit">4.12.5 提前退出（Early Exit）</h2>
+<p>当参与流水线的某个线程必须提前退出时，该线程必须在退出前显式调用 <code>cuda::pipeline::quit()</code> 以退出流水线协作。此后，其余仍在参与的线程可以正常继续执行后续流水线操作。</p>
+<h2 id="4126-跟踪异步内存操作tracking-asynchronous-memory-operations">4.12.6 跟踪异步内存操作（Tracking Asynchronous Memory Operations）</h2>
+<p>以下示例展示了如何使用异步内存拷贝将数据从全局内存协作拷贝至共享内存，并借助流水线跟踪这些拷贝操作的完成状态。每个线程使用独立的线程局部流水线自主提交内存拷贝，随后等待拷贝完成并消费数据。有关异步数据拷贝的更多细节，请参阅第 3.2.5 节。</p>
+<h3 id="cuda-c-cudapipeline">CUDA C++ <code>cuda::pipeline</code></h3>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/pipeline&gt;</span></span>
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">example_kernel</span><span class="hljs-params">(<span class="hljs-type">const</span> <span class="hljs-type">float</span> *in)</span>
+</span>{
+    <span class="hljs-keyword">constexpr</span> <span class="hljs-type">int</span> block_size = <span class="hljs-number">128</span>;
+    __shared__ __align__(<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>)) <span class="hljs-type">float</span> buffer[<span class="hljs-number">4</span> * block_size];
+
+    <span class="hljs-comment">// Create a unified pipeline per thread</span>
+    cuda::pipeline&lt;cuda::thread_scope_thread&gt; pipeline = cuda::<span class="hljs-built_in">make_pipeline</span>();
+
+    <span class="hljs-comment">// First stage of memory copies</span>
+    pipeline.<span class="hljs-built_in">producer_acquire</span>();
+    <span class="hljs-comment">// Every thread fetches one element of the first block</span>
+    cuda::<span class="hljs-built_in">memcpy_async</span>(buffer, in, <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>), pipeline);
+    pipeline.<span class="hljs-built_in">producer_commit</span>();
+
+    <span class="hljs-comment">// Second stage of memory copies</span>
+    pipeline.<span class="hljs-built_in">producer_acquire</span>();
+    <span class="hljs-comment">// Every thread fetches one element of the second and third block</span>
+    cuda::<span class="hljs-built_in">memcpy_async</span>(buffer + block_size, in + block_size, <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>), pipeline);
+    cuda::<span class="hljs-built_in">memcpy_async</span>(buffer + <span class="hljs-number">2</span> * block_size, in + <span class="hljs-number">2</span> * block_size, <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>), pipeline);
+    pipeline.<span class="hljs-built_in">producer_commit</span>();
+
+    <span class="hljs-comment">// Third stage of memory copies</span>
+    pipeline.<span class="hljs-built_in">producer_acquire</span>();
+    <span class="hljs-comment">// Every thread fetches one element of the last block</span>
+    cuda::<span class="hljs-built_in">memcpy_async</span>(buffer + <span class="hljs-number">3</span> * block_size, in + <span class="hljs-number">3</span> * block_size, <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>), pipeline);
+    pipeline.<span class="hljs-built_in">producer_commit</span>();
+
+    <span class="hljs-comment">// Wait for the oldest stage (waits for first stage)</span>
+    pipeline.<span class="hljs-built_in">consumer_wait</span>();
+    pipeline.<span class="hljs-built_in">consumer_release</span>();
+
+    <span class="hljs-comment">// __syncthreads();</span>
+    <span class="hljs-comment">// Use data from the first stage</span>
+
+    <span class="hljs-comment">// Wait for the oldest stage (waits for second stage)</span>
+    pipeline.<span class="hljs-built_in">consumer_wait</span>();
+    pipeline.<span class="hljs-built_in">consumer_release</span>();
+
+    <span class="hljs-comment">// __syncthreads();</span>
+    <span class="hljs-comment">// Use data from the second stage</span>
+
+    <span class="hljs-comment">// Wait for the oldest stage (waits for third stage)</span>
+    pipeline.<span class="hljs-built_in">consumer_wait</span>();
+    pipeline.<span class="hljs-built_in">consumer_release</span>();
+
+    <span class="hljs-comment">// __syncthreads();</span>
+    <span class="hljs-comment">// Use data from the third stage</span>
+}
+</code></pre>
+<h3 id="cuda-c-原语primitives">CUDA C 原语（Primitives）</h3>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda_pipeline.h&gt;</span></span>
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">example_kernel</span><span class="hljs-params">(<span class="hljs-type">const</span> <span class="hljs-type">float</span> *in)</span>
+</span>{
+    <span class="hljs-keyword">constexpr</span> <span class="hljs-type">int</span> block_size = <span class="hljs-number">128</span>;
+    __shared__ __align__(<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>)) <span class="hljs-type">float</span> buffer[<span class="hljs-number">4</span> * block_size];
+
+    <span class="hljs-comment">// First batch of memory copies</span>
+    <span class="hljs-comment">// Every thread fetches one element of the first block</span>
+    __pipeline_memcpy_async(buffer, in, <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>));
+    __pipeline_commit();
+
+    <span class="hljs-comment">// Second batch of memory copies</span>
+    <span class="hljs-comment">// Every thread fetches one element of the second and third block</span>
+    __pipeline_memcpy_async(buffer + block_size, in + block_size, <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>));
+    __pipeline_memcpy_async(buffer + <span class="hljs-number">2</span> * block_size, in + <span class="hljs-number">2</span> * block_size, <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>));
+    __pipeline_commit();
+
+    <span class="hljs-comment">// Third batch of memory copies</span>
+    <span class="hljs-comment">// Every thread fetches one element of the last block</span>
+    __pipeline_memcpy_async(buffer + <span class="hljs-number">3</span> * block_size, in + <span class="hljs-number">3</span> * block_size, <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>));
+    __pipeline_commit();
+
+    <span class="hljs-comment">// Wait for all except the last two batches of memory copies (waits for first batch)</span>
+    __pipeline_wait_prior(<span class="hljs-number">2</span>);
+
+    <span class="hljs-comment">// __syncthreads();</span>
+    <span class="hljs-comment">// Use data from the first batch</span>
+
+    <span class="hljs-comment">// Wait for all except the last batch of memory copies (waits for second batch)</span>
+    __pipeline_wait_prior(<span class="hljs-number">1</span>);
+
+    <span class="hljs-comment">// __syncthreads();</span>
+    <span class="hljs-comment">// Use data from the second batch</span>
+
+    <span class="hljs-comment">// Wait for all batches of memory copies (waits for third batch)</span>
+    __pipeline_wait_prior(<span class="hljs-number">0</span>);
+
+    <span class="hljs-comment">// __syncthreads();</span>
+    <span class="hljs-comment">// Use data from the last batch</span>
+}
+</code></pre>
+<h2 id="4127-使用流水线实现生产者-消费者模式producer-consumer-pattern-using-pipelines">4.12.7 使用流水线实现生产者-消费者模式（Producer-Consumer Pattern using Pipelines）</h2>
+<p>在第 4.11.7 节中，我们演示了如何对线程块进行空间分区（Spatial Partitioning），并借助异步屏障实现生产者-消费者模式。使用 <code>cuda::pipeline</code> 可以大幅简化这一模式：无需为每个数据缓冲区手动维护两个异步屏障，只需创建一个带有与缓冲区数量对应阶段数的分区型流水线即可。</p>
+<h3 id="cuda-c-cudapipeline-2">CUDA C++ <code>cuda::pipeline</code></h3>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/pipeline&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups.h&gt;</span></span>
+
+<span class="hljs-meta">#<span class="hljs-keyword">pragma</span> nv_diag_suppress static_var_with_dynamic_init</span>
+
+<span class="hljs-keyword">using</span> pipeline = cuda::pipeline&lt;cuda::thread_scope_block&gt;;
+
+<span class="hljs-function">__device__ <span class="hljs-type">void</span> <span class="hljs-title">produce</span><span class="hljs-params">(pipeline &amp;pipe, <span class="hljs-type">int</span> num_stages, <span class="hljs-type">int</span> stage, <span class="hljs-type">int</span> num_batches, <span class="hljs-type">int</span> batch, <span class="hljs-type">float</span> *buffer, <span class="hljs-type">int</span> buffer_len, <span class="hljs-type">float</span> *in, <span class="hljs-type">int</span> N)</span>
+</span>{
+  <span class="hljs-keyword">if</span> (batch &lt; num_batches)
+  {
+    pipe.<span class="hljs-built_in">producer_acquire</span>();
+    <span class="hljs-comment">/* copy data from in(batch) to buffer(stage) using asynchronous memory copies */</span>
+    pipe.<span class="hljs-built_in">producer_commit</span>();
+  }
+}
+
+<span class="hljs-function">__device__ <span class="hljs-type">void</span> <span class="hljs-title">consume</span><span class="hljs-params">(pipeline &amp;pipe, <span class="hljs-type">int</span> num_stages, <span class="hljs-type">int</span> stage, <span class="hljs-type">int</span> num_batches, <span class="hljs-type">int</span> batch, <span class="hljs-type">float</span> *buffer, <span class="hljs-type">int</span> buffer_len, <span class="hljs-type">float</span> *out, <span class="hljs-type">int</span> N)</span>
+</span>{
+  pipe.<span class="hljs-built_in">consumer_wait</span>();
+  <span class="hljs-comment">/* consume buffer(stage) and update out(batch) */</span>
+  pipe.<span class="hljs-built_in">consumer_release</span>();
+}
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">producer_consumer_pattern</span><span class="hljs-params">(<span class="hljs-type">float</span> *in, <span class="hljs-type">float</span> *out, <span class="hljs-type">int</span> N, <span class="hljs-type">int</span> buffer_len)</span>
+</span>{
+  <span class="hljs-keyword">auto</span> block = cooperative_groups::this_thread_block();
+
+  <span class="hljs-comment">/* Shared memory buffer declared below is of size 2 * buffer_len
+     so that we can alternatively work between two buffers.
+     buffer_0 = buffer and buffer_1 = buffer + buffer_len */</span>
+  __shared__ <span class="hljs-keyword">extern</span> <span class="hljs-type">float</span> buffer[];
+
+  <span class="hljs-type">const</span> <span class="hljs-type">int</span> num_batches = N / buffer_len;
+
+  <span class="hljs-comment">// Create a partitioned pipeline with 2 stages where half the threads are producers and the other half are consumers.</span>
+  <span class="hljs-keyword">constexpr</span> <span class="hljs-keyword">auto</span> scope = cuda::thread_scope_block;
+  <span class="hljs-keyword">constexpr</span> <span class="hljs-type">int</span> num_stages = <span class="hljs-number">2</span>;
+  cuda::std::<span class="hljs-type">size_t</span> producer_count = block.<span class="hljs-built_in">size</span>() / <span class="hljs-number">2</span>;
+  __shared__ cuda::pipeline_shared_state&lt;scope, num_stages&gt; shared_state;
+  pipeline pipe = cuda::<span class="hljs-built_in">make_pipeline</span>(block, &amp;shared_state, producer_count);
+
+  <span class="hljs-comment">// Fill the pipeline</span>
+  <span class="hljs-keyword">if</span> (block.<span class="hljs-built_in">thread_rank</span>() &lt; producer_count)
+  {
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> s = <span class="hljs-number">0</span>; s &lt; num_stages; ++s)
+    {
+      <span class="hljs-built_in">produce</span>(pipe, num_stages, s, num_batches, s, buffer, buffer_len, in, N);
+    }
+  }
+
+  <span class="hljs-comment">// Process the batches</span>
+  <span class="hljs-type">int</span> stage = <span class="hljs-number">0</span>;
+  <span class="hljs-keyword">for</span> (<span class="hljs-type">size_t</span> b = <span class="hljs-number">0</span>; b &lt; num_batches; ++b)
+  {
+    <span class="hljs-keyword">if</span> (block.<span class="hljs-built_in">thread_rank</span>() &lt; producer_count)
+    {
+      <span class="hljs-comment">// Prefetch the next batch</span>
+      <span class="hljs-built_in">produce</span>(pipe, num_stages, stage, num_batches, b + num_stages, buffer, buffer_len, in, N);
+    }
+    <span class="hljs-keyword">else</span>
+    {
+      <span class="hljs-comment">// Consume the oldest batch</span>
+      <span class="hljs-built_in">consume</span>(pipe, num_stages, stage, num_batches, b, buffer, buffer_len, out, N);
+    }
+    stage = (stage + <span class="hljs-number">1</span>) % num_stages;
+  }
+}
+</code></pre>
+<p>在此示例中，我们将线程块中的一半线程划分为生产者，另一半划分为消费者。第一步是创建一个 <code>cuda::pipeline</code> 对象：由于部分线程仅担任生产者而另一部分仅担任消费者，必须使用作用域为 <code>cuda::thread_scope_block</code> 的<strong>分区型</strong>流水线。分区型流水线需要一个 <code>cuda::pipeline_shared_state</code> 对象来协调参与线程。我们在线程块作用域下初始化一个包含 $2$ 个阶段的共享状态对象，并调用 <code>cuda::make_pipeline()</code> 完成构造。接着，生产者线程向流水线填充初始任务，提交从 <code>in</code> 到 <code>buffer</code> 的异步拷贝；此时所有初始批次的数据拷贝均处于在途（In-Flight）状态。最后，在主循环中遍历全部数据批次，根据线程所属角色分别推进：生产者为后续批次提交新的异步预取拷贝，消费者则等待并消费当前最早的已就绪批次。</p>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../04-11-async-barriers/"><span class="pager-dir">← 上一节 (4.11)</span><span class="pager-title">4.11 异步屏障 (Async Barriers)</span></a>
+        <a class="pager-card next" href="../04-13-async-copies/"><span class="pager-dir">下一节 (4.13) →</span><span class="pager-title">4.13 异步拷贝与 TMA</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#4121-初始化initialization">4.12.1 初始化（Initialization）</a></li><li class="toc-h2"><a href="#4122-提交工作submitting-work">4.12.2 提交工作（Submitting Work）</a></li><li class="toc-h2"><a href="#4123-消费工作consuming-work">4.12.3 消费工作（Consuming Work）</a></li><li class="toc-h2"><a href="#4124-warp-纠缠warp-entanglement">4.12.4 Warp 纠缠（Warp Entanglement）</a></li><li class="toc-h2"><a href="#4125-提前退出early-exit">4.12.5 提前退出（Early Exit）</a></li><li class="toc-h2"><a href="#4126-跟踪异步内存操作tracking-asynchronous-memory-operations">4.12.6 跟踪异步内存操作（Tracking Asynchronous Memory Operations）</a></li><li class="toc-h3"><a href="#cuda-c-cudapipeline">CUDA C++ cuda::pipeline</a></li><li class="toc-h3"><a href="#cuda-c-原语primitives">CUDA C 原语（Primitives）</a></li><li class="toc-h2"><a href="#4127-使用流水线实现生产者-消费者模式producer-consumer-pattern-using-pipelines">4.12.7 使用流水线实现生产者-消费者模式（Producer-Consumer Pattern using Pipelines）</a></li><li class="toc-h3"><a href="#cuda-c-cudapipeline-2">CUDA C++ cuda::pipeline</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

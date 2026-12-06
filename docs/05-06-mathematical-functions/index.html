@@ -1,0 +1,1850 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>5.6 浮点计算与数学函数（Floating-Point Computation） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="IEEE 754 合规性、FMA 融合舍入、ULP 误差界、快速内置函数与低精度类型" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/05-06-mathematical-functions/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link active" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">5.6 · 完整译文版</div>
+        <h1 class="chapter-title">5.6 浮点计算与数学函数（Floating-Point Computation）</h1>
+        <p class="chapter-subtitle">IEEE 754 合规性、FMA 融合舍入、ULP 误差界、快速内置函数与低精度类型</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/05-06-mathematical-functions/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>本节系统阐述 CUDA 中的浮点计算规范与数学函数体系，涵盖 IEEE-754 二进制浮点表示、规格化与次规格化数、特殊值、浮点非结合性、融合乘加（FMA）、舍入模式、CUDA 浮点数据类型、IEEE-754 与 C/C++ 合规性差异、各类数学库函数及设备端内建函数（Intrinsics）的 ULP 误差上界，以及 <code>--use_fast_math</code> 等编译器选项的具体影响。</p>
+<h2 id="561-浮点计算简介">5.6.1. 浮点计算简介</h2>
+<p>自 1985 年 IEEE-754 二进制浮点算术标准被广泛采纳以来，几乎所有主流计算系统（包括 NVIDIA 的 CUDA 架构）都实现了该标准。IEEE-754 标准明确规定了浮点算术结果的近似方式。</p>
+<p>为了在满足所需精度的前提下获得准确结果并实现最高性能，必须综合考量浮点行为的诸多细节。在由不同类型硬件协同执行运算的异构计算环境中，这一点尤为关键。</p>
+<p>以下各小节回顾浮点计算的基本属性，并重点讨论融合乘加（Fused Multiply-Add，FMA）运算与点积（Dot Product）示例，借此阐明不同实现选择如何影响计算精度。</p>
+<h3 id="5611-浮点格式">5.6.1.1. 浮点格式</h3>
+<p>浮点数的表示格式与功能行为均由 IEEE-754 标准定义。</p>
+<p>该标准规定，二进制浮点数据必须由以下三个字段编码构成：</p>
+<ul>
+<li><strong>符号位（Sign）</strong>：占用 1 位，用于指示数值的正负。</li>
+<li><strong>指数位（Exponent）</strong>：编码以 2 为底、叠加了数值偏置（Bias）的指数。</li>
+<li><strong>有效数位（Significand）</strong>（亦称<em>尾数（Mantissa）</em>或<em>小数部分（Fraction）</em>）：编码数值的小数部分。</li>
+</ul>
+<figure class="book-figure"><img src="../assets/images/floating-point-encoding.drawio.png" alt="图 1：IEEE-754 浮点编码的三大基本字段——符号位、指数位与有效数位" loading="lazy" /><figcaption>图 1：IEEE-754 浮点编码的三大基本字段——符号位、指数位与有效数位</figcaption></figure>
+<p>最新版的 IEEE-754 标准定义了以下几种二进制格式的编码与属性：</p>
+<ul>
+<li><strong>16 位</strong>：又称半精度（Half-Precision），对应 CUDA 中的 <code>__half</code> 数据类型。</li>
+<li><strong>32 位</strong>：又称单精度（Single-Precision），对应 C、C++ 和 CUDA 中的 <code>float</code> 数据类型。</li>
+<li><strong>64 位</strong>：又称双精度（Double-Precision），对应 C、C++ 和 CUDA 中的 <code>double</code> 数据类型。</li>
+<li><strong>128 位</strong>：又称四精度（Quad-Precision），对应 CUDA 中的 <code>__float128</code> 或 <code>_Float128</code> 数据类型。</li>
+</ul>
+<p>上述各类型的位宽分配如下图所示：</p>
+<figure class="book-figure"><img src="../assets/images/floating-point-ieee.drawio.png" alt="图 2：IEEE-754 半精度、单精度、双精度与四精度浮点编码的位宽分布" loading="lazy" /><figcaption>图 2：IEEE-754 半精度、单精度、双精度与四精度浮点编码的位宽分布</figcaption></figure>
+<p>对于<strong>规格化数（Normal Values）</strong>，浮点编码对应的数学值按如下公式计算：</p>
+<p>\[(-1)^{\mathrm{sign}} \times 1.\mathrm{mantissa} \times 2^{\mathrm{exponent} - \mathrm{bias}}\]</p>
+<p>对于<strong>次规格化数（Subnormal Values）</strong>，计算公式调整为：</p>
+<p>\[(-1)^{\mathrm{sign}} \times 0.\mathrm{mantissa} \times 2^{1 - \mathrm{bias}}\]</p>
+<p>单精度和双精度的指数偏置（Bias）分别为 $127$ 和 $1023$。规格化数的小数部分隐含了前导整数位 $1.$。例如，数值 $-192 = (-1)^1 \times 2^7 \times 1.5$ 被编码为负号、指数 $7$ 以及小数部分 $0.5$。因此，指数 $7$ 在 <code>float</code> 中由位串 <code>7 + 127 = 134 = 10000110</code> 表示，在 <code>double</code> 中由位串 <code>7 + 1023 = 1030 = 10000000110</code> 表示；尾数 $0.5 = 2^{-1}$ 则由最高有效位为 <code>1</code>、其余位为 <code>0</code> 的二进制串表示。$-192$ 在单精度和双精度下的二进制编码如下图所示：</p>
+<figure class="book-figure"><img src="../assets/images/floating-point-192.drawio.png" alt="图 3：数值 -192 在单精度（float）与双精度（double）下的二进制浮点表示" loading="lazy" /><figcaption>图 3：数值 -192 在单精度（float）与双精度（double）下的二进制浮点表示</figcaption></figure>
+<p>由于小数域位数有限，并非所有实数都能被精确表示。例如，分数 $2 / 3$ 的二进制数学表示为 <code>0.10101010...</code>，二进制小数点后有无穷多位。因此，$2 / 3$ 必须先经过舍入（Rounding），才能在有限精度的浮点格式中表示。IEEE-754 标准规定了舍入规则与舍入模式，其中最常用的是<em>向最近值舍入、平局向偶数舍入（Round-to-Nearest-Ties-to-Even）</em>，常简称为向最近值舍入（Round-to-Nearest）。</p>
+<h3 id="5612-规格化数与次规格化数">5.6.1.2. 规格化数与次规格化数</h3>
+<p>任何指数域既非全 <code>0</code> 也非全 <code>1</code> 的浮点值都称为<em>规格化数（Normal）</em>。</p>
+<p>浮点数分布的一个重要特性在于：最小可表示正规格化数 <code>FLT_MIN</code> 与零之间存在一个显著的间隙，该间隙远大于 <code>FLT_MIN</code> 与次小规格化数之间的步长。</p>
+<p>为了解决这一问题，IEEE-754 引入了浮点<em>次规格化数（Subnormal Numbers）</em>，亦称<em>非规格化数（Denormals）</em>。次规格化数的编码特征是指数域全为 <code>0</code> 且有效数域至少有一位为 <code>1</code>。次规格化数是 IEEE-754 浮点标准的强制组成部分。</p>
+<p>次规格化数允许数值在趋近于零时实现渐进式精度损失（渐进下溢，Gradual Underflow），而不是突然截断归零。然而，处理次规格化数的计算开销更高。因此，对严格精度要求不高的应用可以选择禁用次规格化数以换取性能提升。<code>nvcc</code> 编译器允许通过设置 <code>-ftz=true</code> 选项（Flush-to-Zero，刷新为零）来禁用次规格化数；该选项同样包含在 <code>--use_fast_math</code> 中。</p>
+<p>下图给出了单精度下最小规格化数与次规格化数位编码的简化示意图（其中 <code>X</code> 表示该位可为 <code>0</code> 或 <code>1</code>）：</p>
+<figure class="book-figure"><img src="../assets/images/floating-point-subnormal.drawio.png" alt="图 4：单精度浮点格式中最小规格化数与次规格化数的编码模式示意" loading="lazy" /><figcaption>图 4：单精度浮点格式中最小规格化数与次规格化数的编码模式示意</figcaption></figure>
+<h3 id="5613-特殊值">5.6.1.3. 特殊值</h3>
+<p>IEEE-754 标准为浮点数定义了三类特殊值：</p>
+<p><strong>零（Zero）：</strong></p>
+<ul>
+<li>表示数学意义上的零。</li>
+<li>请注意，浮点零有两种编码表示：<code>+0</code> 和 <code>-0</code>。这与整数零的唯一表示不同。</li>
+<li>比较表达式 <code>+0 == -0</code> 的求值结果为 <code>true</code>。</li>
+<li>零的编码为指数域与有效数域全为 <code>0</code>。</li>
+</ul>
+<p><strong>无穷大（Infinity）：</strong></p>
+<ul>
+<li>浮点数遵循饱和算术语义：当运算结果溢出可表示范围时，产生 <code>+Infinity</code> 或 <code>-Infinity</code>。</li>
+<li>无穷大的编码为指数域全为 <code>1</code> 且有效数域全为 <code>0</code>。无穷大恰好只有两种编码（正无穷与负无穷）。</li>
+<li>无穷大与有限非零值之间的算术运算通常仍得无穷大；而不定式（如 <code>Inf * 0.0</code>、<code>Inf - Inf</code>、<code>Inf / Inf</code> 以及 <code>0.0 / 0.0</code>）的结果为 NaN。</li>
+</ul>
+<p><strong>非数字（Not-a-Number，NaN）：</strong></p>
+<ul>
+<li>NaN 是一种特殊符号，用于表示未定义或不可表示的数值，常见触发场景包括 <code>0.0 / 0.0</code>、<code>sqrt(-1.0)</code> 或 <code>+Inf - Inf</code>。</li>
+<li>NaN 的编码为指数域全为 <code>1</code> 且有效数域为除全 <code>0</code> 以外的任意位模式。共有 $2^{\mathrm{mantissa} + 1} - 2$ 种可能的编码。</li>
+<li>任何包含 NaN 操作数的算术运算结果均为 NaN。</li>
+<li>任何涉及 NaN 的有序比较（<code>&lt;</code>、<code>&lt;=</code>、<code>&gt;</code>、<code>&gt;=</code>、<code>==</code>）结果均为 <code>false</code>，包括 <code>NaN == NaN</code>（不满足自反性）；而无序比较 <code>NaN != NaN</code> 返回 <code>true</code>。</li>
+<li>NaN 分为两种形式：
+<ul>
+<li><strong>静默 NaN（Quiet NaN，<code>qNaN</code>）</strong>：用于传播因非法运算或非法值产生的错误。非法算术运算通常生成静默 NaN，其编码中有效数域的最高有效位（MSB）为 <code>1</code>。</li>
+<li><strong>信号 NaN（Signaling NaN，<code>sNaN</code>）</strong>：设计用于触发无效操作异常，通常需要显式构造，其编码中有效数域的最高有效位（MSB）为 <code>0</code>。</li>
+<li>静默 NaN 与信号 NaN 的具体位模式由实现定义。CUDA 提供了 <code>cuda::std::numeric_limits&lt;T&gt;::quiet_NaN</code> 和 <code>cuda::std::numeric_limits&lt;T&gt;::signaling_NaN</code> 来获取对应的特殊值。</li>
+</ul>
+</li>
+</ul>
+<p>下图展示了无穷大与 NaN 编码的简化示意图（其中 <code>X</code> 表示该位可为 <code>0</code> 或 <code>1</code>）：</p>
+<figure class="book-figure"><img src="../assets/images/floating-point-special-values.drawio.png" alt="图 5：无穷大（Infinity）与非数字（NaN）在浮点格式中的位编码示意" loading="lazy" /><figcaption>图 5：无穷大（Infinity）与非数字（NaN）在浮点格式中的位编码示意</figcaption></figure>
+<h3 id="5614-结合律">5.6.1.4. 结合律</h3>
+<p>必须注意，由于精度有限，实数算术的运算律与性质并不能直接套用于浮点算术。下面的示例展示了三个单精度浮点数 <code>A</code>、<code>B</code>、<code>C</code> 及其在不同结合顺序下的精确数学和：</p>
+<p>\[
+\begin{aligned}
+A &= 2^{1} \times 1.00000000000000000000001 \\
+B &= 2^{0} \times 1.00000000000000000000001 \\
+C &= 2^{3} \times 1.00000000000000000000001 \\
+(A + B) + C &= 2^{3} \times 1.01100000000000000000001011 \\
+A + (B + C) &= 2^{3} \times 1.01100000000000000000001011
+\end{aligned}
+\]</p>
+<p>在数学上，$(A + B) + C$ 与 $A + (B + C)$ 完全相等。</p>
+<p>令 $\mathrm{rn}(x)$ 表示对 $x$ 执行一次舍入操作。按照 IEEE-754 单精度浮点算术的向最近值舍入模式执行上述运算，可得：</p>
+<p>\[
+\begin{aligned}
+A + B &= 2^{1} \times 1.1000000000000000000000110000\ldots \\
+\mathrm{rn}(A+B) &= 2^{1} \times 1.10000000000000000000010 \\
+B + C &= 2^{3} \times 1.0010000000000000000000100100\ldots \\
+\mathrm{rn}(B+C) &= 2^{3} \times 1.00100000000000000000001 \\
+A + B + C &= 2^{3} \times 1.0110000000000000000000101100\ldots \\
+\mathrm{rn}\big(\mathrm{rn}(A+B) + C\big) &= 2^{3} \times 1.01100000000000000000010 \\
+\mathrm{rn}\big(A + \mathrm{rn}(B+C)\big) &= 2^{3} \times 1.01100000000000000000001
+\end{aligned}
+\]</p>
+<p>上式同时列出了精确数学值作为参照。可见，遵循 IEEE-754 算出的浮点结果不仅与精确数学值存在差异，而且 $\mathrm{rn}(\mathrm{rn}(A + B) + C)$ 与 $\mathrm{rn}(A + \mathrm{rn}(B + C))$ 彼此也互不相同。在此例中，$\mathrm{rn}(A + \mathrm{rn}(B + C))$ 比 $\mathrm{rn}(\mathrm{rn}(A + B) + C)$ 更接近精确数学值。</p>
+<p>该示例表明：即便所有基本运算均严格遵循 IEEE-754 标准，数学上等价的计算形式仍可能得出不同的浮点结果。</p>
+<h3 id="5615-融合乘加fma">5.6.1.5. 融合乘加（FMA）</h3>
+<p>融合乘加（Fused Multiply-Add，FMA）运算仅通过<strong>一次舍入步骤</strong>即可完成 $x \cdot y + z$ 的计算。若不使用 FMA，则需要两次舍入：一次用于乘法，一次用于加法。由于只进行一次舍入，FMA 能产生更精确的结果。</p>
+<p>FMA 运算对 NaN 的传播方式也可能与两次独立运算有所不同，且不同目标平台对 FMA 中 NaN 的处理并不完全一致。当存在多个 NaN 操作数时，不同实现可能优先选择静默 NaN 或传播某个特定操作数的负载（Payload）；此外，IEEE-754 也未严格强制规定多 NaN 操作数场景下的确定性负载选择顺序。中间计算过程同样可能生成 NaN（例如 $\infty \times 0 + 1$ 或 $1 \times \infty - \infty$），其生成的 NaN 负载由具体实现定义。</p>
+<p>为清晰说明 FMA 的工作原理，先看一个十进制算术示例：使用总共 5 位有效数字（小数点后 4 位）计算 $x^2 - 1$。</p>
+<ul>
+<li>取 $x = 1.0008$，精确数学结果为 $x^2 - 1 = 1.60064 \times 10^{-4}$。在小数点后仅保留 4 位有效数字时，最接近的数是 $1.6006 \times 10^{-4}$。</li>
+<li>融合乘加仅执行一次舍入，直接得到正确舍入值：$\mathrm{rn}(x \times x - 1) = 1.6006 \times 10^{-4}$。</li>
+<li>若将乘法与加法分开计算，则 $x^2 = 1.00160064$ 先被舍入为 $\mathrm{rn}(x \times x) = 1.0016$，最终结果为 $\mathrm{rn}(\mathrm{rn}(x \times x) - 1) = 1.6000 \times 10^{-4}$。</li>
+</ul>
+<p>分开舍入乘法和加法带来的误差高达 $0.00064$（注：即 $6.4 \times 10^{-8}$，相对尾部第 4 位偏差 $0.00064 \times 10^{-4}$），而 FMA 计算误差仅为 $0.00004$（对应 $10^{-4}$ 量级），最贴近真实数学值。上述过程汇总如下：</p>
+<p>\[
+\begin{aligned}
+x &= 1.0008 \\
+x^{2} &= 1.00160064 \\
+x^{2} - 1 &= 1.60064 \times 10^{-4} && \text{（精确数学值）} \\
+\mathrm{rn}\big(x^{2} - 1\big) &= 1.6006 \times 10^{-4} && \text{（融合乘加）} \\
+\mathrm{rn}\big(x^{2}\big) &= 1.0016 \\
+\mathrm{rn}\big(\mathrm{rn}(x^{2}) - 1\big) &= 1.6000 \times 10^{-4} && \text{（先乘后加）}
+\end{aligned}
+\]</p>
+<p>再看一个二进制单精度浮点示例：</p>
+<p>\[
+\begin{aligned}
+A &= 2^{0} \times 1.00000000000000000000001 \\
+B &= -2^{0} \times 1.00000000000000000000010 \\
+\mathrm{rn}\big(A \times A + B\big) &= 2^{-46} \times 1.00000000000000000000000 && \text{（融合乘加）} \\
+\mathrm{rn}\big(\mathrm{rn}(A \times A) + B\big) &= 0 && \text{（先乘后加）}
+\end{aligned}
+\]</p>
+<ul>
+<li>分开执行乘法和加法会导致所有有效位彻底丢失，得到 $0$。</li>
+<li>而使用 FMA 则能给出与精确数学值完全相等的结果。</li>
+</ul>
+<p>FMA 有助于防止<strong>相消误差（Subtractive Cancellation）</strong>造成的精度损失。当两个量级相近但符号相反的数相加时，大量高位有效数字相互抵消，剩余的有效位急剧减少。FMA 在乘法阶段保留双倍宽度的精确乘积，因此即便在随后的加法中发生高位抵消，乘积低位仍保留足够的有效位以生成精确结果。</p>
+<p><strong>CUDA 中的融合乘加支持：</strong></p>
+<p>CUDA 通过多种方式为 <code>float</code> 和 <code>double</code> 类型提供 FMA 运算：</p>
+<ul>
+<li>在使用 <code>-fmad=true</code> 或 <code>--use_fast_math</code> 标志编译时，表达式 <code>x * y + z</code> 会自动收缩为 FMA。</li>
+<li>C 标准库函数 <code>fma(x, y, z)</code> 与 <code>fmaf(x, y, z)</code>。</li>
+<li>CUDA 数学内建函数 <code>__fmaf_[rd, rn, ru, rz]</code>、<code>__fmaf_ieee_[rd, rn, ru, rz]</code> 与 <code>__fma_[rd, rn, ru, rz]</code>。</li>
+<li>CUDA C++ 标准库函数 <code>cuda::std::fma(x, y, z)</code> 与 <code>cuda::std::fmaf(x, y, z)</code>。</li>
+</ul>
+<p><strong>主机平台上的融合乘加支持：</strong></p>
+<p>主机端是否启用融合乘加取决于目标平台的硬件能力以及编译选项。在比对 CPU 与 GPU 的计算结果时，充分理解主机平台的 FMA 支持情况至关重要：</p>
+<ul>
+<li>编译器标志与 FMA 硬件支持：
+<ul>
+<li>GCC 与 Clang 使用 <code>-mfma</code>，NVC++ 使用 <code>-Mfma</code>，Microsoft Visual Studio 使用 <code>/fp:contract</code>。</li>
+<li>支持 AVX2 指令集的 x86 平台，例如使用 GCC/Clang 的 <code>-mavx2</code> 标志或 Microsoft Visual Studio 的 <code>/arch:AVX2</code> 编译的代码。</li>
+<li>支持 Advanced SIMD（Neon）指令集的 Arm64（AArch64）平台。</li>
+</ul>
+</li>
+<li>C 标准库函数 <code>fma(x, y, z)</code> 与 <code>fmaf(x, y, z)</code>。</li>
+<li>C++ 标准库函数 <code>std::fma(x, y, z)</code> 与 <code>std::fmaf(x, y, z)</code>。</li>
+<li>CUDA C++ 标准库函数 <code>cuda::std::fma(x, y, z)</code> 与 <code>cuda::std::fmaf(x, y, z)</code>。</li>
+</ul>
+<h3 id="5616-点积示例">5.6.1.6. 点积示例</h3>
+<p>考虑计算两个 4 元素短向量 $\overrightarrow{a}$ 与 $\overrightarrow{b}$ 的点积问题：</p>
+<p>\[\overrightarrow{a} = \begin{bmatrix} a_{1} \\ a_{2} \\ a_{3} \\ a_{4} \end{bmatrix} \qquad \overrightarrow{b} = \begin{bmatrix} b_{1} \\ b_{2} \\ b_{3} \\ b_{4} \end{bmatrix} \qquad \overrightarrow{a} \cdot \overrightarrow{b} = a_{1}b_{1} + a_{2}b_{2} + a_{3}b_{3} + a_{4}b_{4}\]</p>
+<p>尽管该运算的数学形式极其简洁，但在软件实现中有多种等价方案，它们可能得出略微不同的数值结果。以下三种策略所使用的每一步运算均完全符合 IEEE-754 标准：</p>
+<ul>
+<li><strong>示例算法 1（顺序乘加分离）</strong>：最直接的实现方式是按顺序累加各个乘积，且保持乘法与加法相互独立。最终结果可表示为：
+\[((((a_1 \times b_1) + (a_2 \times b_2)) + (a_3 \times b_3)) + (a_4 \times b_4))\]</li>
+<li><strong>示例算法 2（顺序融合乘加）</strong>：使用融合乘加按顺序计算点积。最终结果可表示为：
+\[(a_4 \times b_4) + ((a_3 \times b_3) + ((a_2 \times b_2) + (a_1 \times b_1 + 0)))\]</li>
+<li><strong>示例算法 3（分治 / 并行算法）</strong>：采用分治策略计算点积：先分别求向量前半段与后半段的点积，再用加法合并两部分结果。由于两个子问题相互独立、可以并发求解，该算法常被称为“并行算法”；不过它并不强制要求多线程执行，单线程同样可以采用该结构实现。最终结果可表示为：
+\[((a_1 \times b_1) + (a_2 \times b_2)) + ((a_3 \times b_3) + (a_4 \times b_4))\]</li>
+</ul>
+<h3 id="5617-舍入">5.6.1.7. 舍入</h3>
+<p>IEEE-754 标准要求支持一系列基本运算，包括加、减、乘、除、平方根、融合乘加、求余、类型转换、缩放（Scaling）、符号操作和比较运算。对于给定的浮点格式与舍入模式，标准保证这些运算的结果在所有合规实现之间完全一致。</p>
+<p><strong>舍入模式（Rounding Modes）</strong></p>
+<p>IEEE-754 标准定义了四种舍入模式：<em>向最近值舍入（Round-to-Nearest）</em>、<em>向正无穷舍入（Round Towards Positive）</em>、<em>向负无穷舍入（Round Towards Negative）</em>以及<em>向零舍入（Round Towards Zero）</em>。CUDA 支持全部四种模式。默认情况下所有运算采用<em>向最近值舍入</em>；通过数学内建函数可以为单条运算显式选择其他舍入模式。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">舍入模式后缀</th>
+<th style="text-align:left">语义说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>rn</code></td>
+<td style="text-align:left">向最近值舍入，平局向偶数舍入（Round to nearest, ties to even）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>rz</code></td>
+<td style="text-align:left">向零舍入（Round towards zero）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>ru</code></td>
+<td style="text-align:left">向 $+\infty$ 舍入（Round towards $+\infty$）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>rd</code></td>
+<td style="text-align:left">向 $-\infty$ 舍入（Round towards $-\infty$）</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="5618-主机与设备计算精度注意事项">5.6.1.8. 主机与设备计算精度注意事项</h3>
+<p>浮点计算结果的精度受多重因素影响。本小节总结确保浮点计算结果可靠性的关键考量（其中部分要点已在前文详述）。</p>
+<p>在对比 CPU（主机）与 GPU（设备）的计算结果时，这些因素同样至关重要。主机与设备执行结果之间存在差异必须审慎解读：<strong>出现差异并不意味着 GPU 结果错误，也不代表 GPU 硬件存在故障</strong>。</p>
+<ul>
+<li><strong>结合律（Associativity）</strong>：由于有限精度下中间结果往往无法精确表示而必须舍入，浮点加法和乘法不满足结合律。运算的求值顺序会改变舍入误差的累积路径，进而显著影响最终结果。</li>
+<li><strong>融合乘加（Fused Multiply-Add）</strong>：FMA 在单条操作中完成 $a \times b + c$，既能提高精度又能加快执行速度，从而影响最终结果的数值。FMA 依赖硬件支持，既可通过调用对应函数显式启用，也可通过编译器优化选项隐式触发。</li>
+<li><strong>精度选择（Precision）</strong>：提高浮点位宽有助于降低有效数字丢失并扩展数值表示范围，从而潜在提升结果精度。但更高精度的数据类型具有更低的硬件吞吐量并消耗更多寄存器；若将其用于显式存储输入输出，还会增加显存占用与数据搬运开销。</li>
+<li><strong>编译器标志与优化（Compiler Flags and Optimizations）</strong>：所有主流编译器都提供了控制浮点行为的优化标志：
+<ul>
+<li>GCC（<code>-O3</code>）、Clang（<code>-O3</code>）、<code>nvcc</code>（<code>-O3</code>）与 Microsoft Visual Studio（<code>/O2</code>）的最高优化级别本身不破坏浮点语义；然而，函数内联、循环展开、向量化以及公共子表达式消除等优化仍可能改变数值结果。NVC++ 编译器则需额外指定 <code>-Kieee -Mnofma</code> 才能确保符合 IEEE-754 语义。</li>
+<li>有关影响浮点行为的选项详情，请参阅 GCC、Clang、Microsoft Visual Studio、<code>nvc++</code> 及 Arm C/C++ 编译器的官方文档。</li>
+<li>有关专门影响 CUDA 设备代码浮点行为的编译选项（<code>-ftz</code>、<code>-prec-div</code>、<code>-prec-sqrt</code>、<code>-fmad</code>、<code>--use_fast_math</code>），请参阅《<code>nvcc</code> 用户手册》。除上述浮点选项外，还应在具体程序上下文中验证其他编译优化的影响。建议用户通过充分测试校验计算正确性，并对比开启优化与完全关闭设备代码优化（参见 <code>-G</code> 编译标志）所得的结果。</li>
+</ul>
+</li>
+<li><strong>数学库实现（Library Implementations）</strong>：定义在 IEEE-754 标准之外的数学函数不保证“正确舍入（Correctly Rounded）”，其行为依赖于具体库的实现细节。因此，不同平台之间——包括主机与设备之间，乃至不同代 GPU 设备架构之间——返回的结果都可能存在细微差异。</li>
+<li><strong>确定性结果（Deterministic Results）</strong>：确定性结果是指在完全相同的指定条件下使用相同输入运行时，每次都能算出按位一致（Bit-Wise Identical）的数值输出。这些条件包括：
+<ul>
+<li>硬件依赖：例如在同一型号 CPU 处理器或同一 GPU 设备上执行。</li>
+<li>编译器条件：包括编译器版本以及前述编译器标志与优化设置。</li>
+<li>影响计算的运行时状态：例如舍入模式或环境变量。</li>
+<li>完全一致的输入数据。</li>
+<li>线程配置：包括参与计算的线程总数及其组织方式（如 Block 与 Grid 尺寸）。</li>
+<li>算术原子操作（Atomic Operations）的执行顺序取决于硬件调度，可能在不同运行之间发生变化。</li>
+</ul>
+</li>
+<li><strong>善用 CUDA 数学库（Taking Advantage of the CUDA Libraries）</strong>：CUDA 数学库、C 标准数学库与 C++ 标准数学库旨在提升常见浮点数学与数值密集型例程的开发效率。它们提供统一的高层接口，经过深度优化并在跨平台和边界用例上经历过广泛验证。建议用户充分利用这些库，避免繁琐且易错的手工重复实现。</li>
+</ul>
+<h2 id="562-浮点数据类型">5.6.2. 浮点数据类型</h2>
+<p>CUDA 支持 Bfloat16、半精度（Half）、单精度（Single）、双精度（Double）和四精度（Quad）浮点数据类型。下表汇总了 CUDA 支持的浮点类型及其使用要求：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">精度 / 名称</th>
+<th style="text-align:left">数据类型</th>
+<th style="text-align:center">IEEE-754 合规</th>
+<th style="text-align:left">头文件 / 内置</th>
+<th style="text-align:left">使用要求</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Bfloat16</td>
+<td style="text-align:left"><code>__nv_bfloat16</code></td>
+<td style="text-align:center">❌</td>
+<td style="text-align:left"><code>&lt;cuda_bf16.h&gt;</code></td>
+<td style="text-align:left">计算能力（Compute Capability）8.0 及以上</td>
+</tr>
+<tr>
+<td style="text-align:left">半精度（Half Precision）</td>
+<td style="text-align:left"><code>__half</code></td>
+<td style="text-align:center">✅</td>
+<td style="text-align:left"><code>&lt;cuda_fp16.h&gt;</code></td>
+<td style="text-align:left">—</td>
+</tr>
+<tr>
+<td style="text-align:left">单精度（Single Precision）</td>
+<td style="text-align:left"><code>float</code></td>
+<td style="text-align:center">✅</td>
+<td style="text-align:left">语言内置</td>
+<td style="text-align:left">—</td>
+</tr>
+<tr>
+<td style="text-align:left">双精度（Double Precision）</td>
+<td style="text-align:left"><code>double</code></td>
+<td style="text-align:center">✅</td>
+<td style="text-align:left">语言内置</td>
+<td style="text-align:left">—</td>
+</tr>
+<tr>
+<td style="text-align:left">四精度（Quad Precision）</td>
+<td style="text-align:left"><code>__float128</code> / <code>_Float128</code></td>
+<td style="text-align:center">✅</td>
+<td style="text-align:left">语言内置；数学函数需 <code>&lt;crt/device_fp128_functions.h&gt;</code></td>
+<td style="text-align:left">需主机编译器支持且计算能力 10.0 及以上；C 拼写 <code>_Float128</code> 与 C++ 拼写 <code>__float128</code> 亦取决于主机编译器支持</td>
+</tr>
+</tbody>
+</table></div>
+<p>CUDA 还支持 TensorFloat-32（<code>TF32</code>）、微缩放（Microscaling，MX）浮点类型及其他低精度数值格式（包括 4 位、6 位和 8 位浮点类型）。这些格式并非面向通用计算，而是专为 Tensor Core 矩阵运算设计。更多细节请参阅《CUDA Math API》文档。</p>
+<p>下图展示了各受支持浮点数据类型的指数位与尾数位宽度对比：</p>
+<figure class="book-figure"><img src="../assets/images/floating-point.drawio.png" alt="图 6：CUDA 支持的各类浮点数据类型的指数位与尾数位长度对比" loading="lazy" /><figcaption>图 6：CUDA 支持的各类浮点数据类型的指数位与尾数位长度对比</figcaption></figure>
+<p>下表列出了各类浮点数据类型的动态范围与机器精度（Epsilon）：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">精度 / 名称</th>
+<th style="text-align:left">最大值（二进制）</th>
+<th style="text-align:left">最大值（十进制）</th>
+<th style="text-align:left">最小正规格化数（二进制）</th>
+<th style="text-align:left">最小正规格化数（十进制）</th>
+<th style="text-align:left">最小正次规格化数</th>
+<th style="text-align:left">机器精度（Epsilon）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Bfloat16</td>
+<td style="text-align:left">$\approx 2^{128}$</td>
+<td style="text-align:left">$\approx 3.39 \cdot 10^{38}$</td>
+<td style="text-align:left">$2^{-126}$</td>
+<td style="text-align:left">$\approx 1.18 \cdot 10^{-38}$</td>
+<td style="text-align:left">$2^{-133}$</td>
+<td style="text-align:left">$2^{-7}$</td>
+</tr>
+<tr>
+<td style="text-align:left">半精度（Half Precision）</td>
+<td style="text-align:left">$\approx 2^{16}$</td>
+<td style="text-align:left">$65504$</td>
+<td style="text-align:left">$2^{-14}$</td>
+<td style="text-align:left">$\approx 6.1 \cdot 10^{-5}$</td>
+<td style="text-align:left">$2^{-24}$</td>
+<td style="text-align:left">$2^{-10}$</td>
+</tr>
+<tr>
+<td style="text-align:left">单精度（Single Precision）</td>
+<td style="text-align:left">$\approx 2^{128}$</td>
+<td style="text-align:left">$\approx 3.40 \cdot 10^{38}$</td>
+<td style="text-align:left">$2^{-126}$</td>
+<td style="text-align:left">$\approx 1.18 \cdot 10^{-38}$</td>
+<td style="text-align:left">$2^{-149}$</td>
+<td style="text-align:left">$2^{-23}$</td>
+</tr>
+<tr>
+<td style="text-align:left">双精度（Double Precision）</td>
+<td style="text-align:left">$\approx 2^{1024}$</td>
+<td style="text-align:left">$\approx 1.8 \cdot 10^{308}$</td>
+<td style="text-align:left">$2^{-1022}$</td>
+<td style="text-align:left">$\approx 2.22 \cdot 10^{-308}$</td>
+<td style="text-align:left">$2^{-1074}$</td>
+<td style="text-align:left">$2^{-52}$</td>
+</tr>
+<tr>
+<td style="text-align:left">四精度（Quad Precision）</td>
+<td style="text-align:left">$\approx 2^{16384}$</td>
+<td style="text-align:left">$\approx 1.19 \cdot 10^{4932}$</td>
+<td style="text-align:left">$2^{-16382}$</td>
+<td style="text-align:left">$\approx 3.36 \cdot 10^{-4932}$</td>
+<td style="text-align:left">$2^{-16494}$</td>
+<td style="text-align:left">$2^{-112}$</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>提示</strong>：CUDA C++ 标准库在 <code>&lt;cuda/std/limits&gt;</code> 头文件中提供了 <code>cuda::std::numeric_limits</code>，可用于查询包括微缩放格式（MX）在内的各类受支持浮点类型的属性与数值范围。完整的可查询属性列表请参阅 C++ 标准参考文档。</p>
+</blockquote>
+<p><strong>复数类型支持：</strong></p>
+<ul>
+<li>CUDA C++ 标准库在 <code>&lt;cuda/std/complex&gt;</code> 头文件中通过 <code>cuda::std::complex</code> 类型提供复数支持（详情请参阅 <code>libcu++</code> 文档）。</li>
+<li>CUDA 同时在 <code>cuComplex.h</code> 头文件中提供基础复数类型 <code>cuComplex</code> 与 <code>cuDoubleComplex</code>。</li>
+</ul>
+<h2 id="563-cuda-与-ieee-754-合规性">5.6.3. CUDA 与 IEEE-754 合规性</h2>
+<p>所有 CUDA GPU 设备均遵循 <strong>IEEE 754-2019</strong> 二进制浮点算术标准，但存在以下三项限制：</p>
+<ul>
+<li><strong>无动态可配置舍入模式</strong>：硬件不支持在运行时动态切换全局舍入模式寄存器；不过，绝大多数运算均支持多种常量 IEEE 舍入模式，可通过特定命名的设备端内建函数（Device Intrinsics）逐指令选择。</li>
+<li><strong>无浮点异常检测机制</strong>：所有运算均表现为 IEEE-754 异常始终处于屏蔽（Masked）状态。发生异常事件时，硬件直接返回 IEEE-754 定义的默认屏蔽响应。因此，尽管支持信号 NaN（<code>sNaN</code>）编码，它并不会触发异常信号，而是作为静默异常处理。</li>
+<li><strong>NaN 负载与符号位行为</strong>：浮点运算可能改变输入 NaN 的负载位模式。诸如绝对值（<code>fabs</code>）和取负（<code>-x</code>）等运算也可能不严格遵循 IEEE-754 要求，导致 NaN 的符号位以实现定义的方式更新。</li>
+</ul>
+<p>为了最大化结果的可移植性，建议用户保持 <code>nvcc</code> 编译器浮点选项的默认设置：<code>-ftz=false</code>、<code>-prec-div=true</code> 和 <code>-prec-sqrt=true</code>，并且不要使用 <code>--use_fast_math</code> 选项。请注意，浮点表达式的重结合（Re-association）与收缩（Contraction，等同于 <code>--fmad=true</code>）在默认情况下是开启的。各编译标志的详细说明请参阅《<code>nvcc</code> 用户手册》。</p>
+<p>对于浮点转整数时四舍五入后的整数值超出目标整数类型表示范围的情形，IEEE-754 和 C/C++ 语言标准均未作明确规定。GPU 设备硬件对范围的钳位（Clamping）行为在《PTX ISA》的转换指令章节中有具体描述；但若代码中未直接调用 PTX 指令执行此类越界转换，编译器优化可能会利用“未指明行为”条款，从而导致未定义行为（Undefined Behavior）并使 CUDA 程序失效。CUDA 数学文档会按具体函数/内建函数逐一给出警示（例如 <code>__double2int_rz()</code>），其行为可能与主机编译器及标准库实现不同。</p>
+<p><strong>原子函数的次规格化数行为：</strong></p>
+<p>无论编译器标志 <code>-ftz</code> 如何设置，单精度浮点原子加法均具有以下固定的次规格化数行为：</p>
+<ul>
+<li><strong>全局内存（Global Memory）</strong>上的单精度浮点原子加始终运行在刷新为零（FTZ）模式下，其语义等价于 PTX 的 <code>add.rn.ftz.f32</code>。</li>
+<li><strong>共享内存（Shared Memory）</strong>上的单精度浮点原子加始终支持次规格化数，其语义等价于 PTX 的 <code>add.rn.f32</code>。</li>
+</ul>
+<h2 id="564-cuda-与-cc-合规性">5.6.4. CUDA 与 C/C++ 合规性</h2>
+<p><strong>浮点异常（Floating-Point Exceptions）：</strong></p>
+<p>与主机端实现不同，设备代码中支持的数学运算符与数学函数既不设置全局变量 <code>errno</code>，也不上报浮点异常来指示错误。因此，若应用需要错误诊断机制，用户应自行对函数输入与输出增加合法性筛查。</p>
+<p><strong>浮点运算中的未定义行为（Undefined Behavior）：</strong></p>
+<p>数学运算中常见的未定义行为触发条件包括：</p>
+<ul>
+<li>向数学运算符或函数传入非法实参：
+<ul>
+<li>使用未初始化的浮点变量。</li>
+<li>在变量生命周期之外访问浮点变量。</li>
+<li>有符号整数溢出。</li>
+<li>解引用无效指针。</li>
+</ul>
+</li>
+<li>浮点特有的未定义行为：
+<ul>
+<li>将浮点值转换为无法表示该结果的整数类型属于未定义行为，其中包括对 NaN 和无穷大（Infinity）进行整型转换。</li>
+</ul>
+</li>
+</ul>
+<p>用户须自行确保 CUDA 程序的合法性；传入非法参数将触发未定义行为，并可能受编译器激进优化影响。</p>
+<p>与整数除以零不同，<strong>浮点除以零并非未定义行为</strong>，也不会被编译器当作未定义行为来优化，而是属于实现定义行为。遵循 IEC-60559（IEEE-754）的 C++ 实现（包括 CUDA）在浮点除以零时会产生无穷大（Infinity）。同样需注意，诸如零除以零、无穷大除以无穷大等无效浮点运算会产生 NaN，不应将其误判为未定义行为。</p>
+<p><strong>浮点字面量的可移植性（Floating-Point Literals Portability）：</strong></p>
+<p>C 和 C++ 均允许以十进制或十六进制形式书写浮点字面量。C99 和 C++17 支持的十六进制浮点字面量采用二进制科学计数法，能够精确表达以 2 为底的实数值；但这并不保证该字面量必然与目标变量中实际存储的数值一一对应（见下段）。相反，十进制浮点字面量可能表示无法以 2 为底精确展开的数值。</p>
+<p>根据 C++ 标准规则，十六进制与十进制浮点字面量都会向最接近的可表示值（偏大或偏小）舍入，而具体选取方式由实现定义。这种舍入行为在主机与设备之间可能存在差异：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-type">float</span> f1 = <span class="hljs-number">0.5f</span>;    <span class="hljs-comment">// 0.5, &#x27;0.5f&#x27; is a decimal floating-point literal</span>
+<span class="hljs-type">float</span> f2 = <span class="hljs-number">0x1p-1f</span>; <span class="hljs-comment">// 0.5, &#x27;0x1p-1f&#x27; is a hexadecimal floating-point literal</span>
+<span class="hljs-type">float</span> f3 = <span class="hljs-number">0.1f</span>;
+<span class="hljs-comment">// f1, f2 are represented as 0 01111110 00000000000000000000000</span>
+<span class="hljs-comment">// f3     is represented as  0 01111011 10011001100110011001101</span>
+</code></pre>
+<p>同一个浮点表达式在运行时求值与编译期求值之间同样存在以下可移植性问题：</p>
+<ul>
+<li>浮点表达式的运行时求值受所选舍入模式、浮点收缩（FMA）与重结合编译设置以及浮点异常状态的影响。注意 CUDA 不支持浮点异常，且默认舍入模式为<em>向最近值舍入、平局向偶数舍入</em>，其他舍入模式可通过内建函数指定。</li>
+<li>编译器对常量表达式可能会采用更高精度的内部表示。</li>
+<li>编译器可能执行常量折叠（Constant Folding）、常量传播（Constant Propagation）及公共子表达式消除（Common Subexpression Elimination）等优化，从而导致不同的最终数值或比较结果。</li>
+</ul>
+<p><strong>C 标准数学库说明：</strong></p>
+<p>常用数学函数在主机端的实现会以平台相关的方式映射至 C 标准数学库函数，由主机编译器及对应的主机 <code>libm</code>（如可用）提供：</p>
+<ul>
+<li>主机编译器未提供的函数在 <code>crt/math_functions.h</code> 头文件中实现（例如 <code>erfinv()</code>）。</li>
+<li>较不常用的函数（例如 <code>rhypot()</code> 和 <code>cyl_bessel_i0()</code>）仅在设备代码中可用。</li>
+</ul>
+<p>如前所述，数学函数的主机实现与设备实现彼此独立。关于主机端函数行为的详细信息，请参阅对应主机实现的官方文档。</p>
+<h2 id="565-浮点功能接口暴露方式">5.6.5. 浮点功能接口暴露方式</h2>
+<p>CUDA 支持的数学函数通过以下五类方式向开发者暴露：</p>
+<p><strong>1. 内置 C/C++ 语言算术运算符：</strong></p>
+<ul>
+<li>包括 <code>x + y</code>、<code>x - y</code>、<code>x * y</code>、<code>x / y</code>、<code>x++</code>、<code>x--</code>、<code>x += y</code>、<code>x -= y</code>、<code>x *= y</code>、<code>x /= y</code>。</li>
+<li>支持单精度 <code>float</code>、双精度 <code>double</code> 以及四精度 <code>__float128</code>/<code>_Float128</code>：
+<ul>
+<li>包含 <code>&lt;cuda_fp16.h&gt;</code> 和 <code>&lt;cuda_bf16.h&gt;</code> 后，同样支持 <code>__half</code> 和 <code>__nv_bfloat16</code>。</li>
+<li><code>__float128</code>/<code>_Float128</code> 的支持取决于主机编译器与设备计算能力（参见第 5.6.2 节浮点数据类型表）。</li>
+</ul>
+</li>
+<li>主机与设备代码均可用。</li>
+<li>其行为受 <code>nvcc</code> 浮点优化选项影响。</li>
+</ul>
+<p><strong>2. CUDA C++ 标准库数学函数：</strong></p>
+<ul>
+<li>通过 <code>&lt;cuda/std/cmath&gt;</code> 头文件与 <code>cuda::std::</code> 命名空间完整暴露 C++ <code>&lt;cmath&gt;</code> 中的数学函数集。</li>
+<li>支持 IEEE-754 标准浮点类型（<code>__half</code>、<code>float</code>、<code>double</code>、<code>__float128</code>）以及 Bfloat16（<code>__nv_bfloat16</code>）；其中 <code>__float128</code> 取决于主机编译器与计算能力。</li>
+<li>主机与设备代码均可用。</li>
+<li>在设备端通常底层调用 CUDA Math API，因此主机与设备代码之间可能具有不同精度等级。</li>
+<li>其行为受 <code>nvcc</code> 浮点优化选项影响。</li>
+<li>依据 C++23 与 C++26 标准规范，其中一部分功能还支持在常量表达式（如 <code>constexpr</code> 函数）中求值。</li>
+</ul>
+<p><strong>3. CUDA C 标准库数学函数（CUDA Math API）：</strong></p>
+<ul>
+<li>暴露 C <code>&lt;math.h&gt;</code> 头文件的一个子集。</li>
+<li>支持单精度 <code>float</code> 和双精度 <code>double</code>：
+<ul>
+<li>主机与设备代码均可用。</li>
+<li>无需额外包含头文件。</li>
+<li>其行为受 <code>nvcc</code> 浮点优化选项影响。</li>
+</ul>
+</li>
+<li>同时为 <code>__half</code>、<code>__nv_bfloat16</code> 与 <code>__float128</code>/<code>_Float128</code> 提供 <code>&lt;math.h&gt;</code> 的子集功能，命名风格与 C 标准库类似：
+<ul>
+<li><code>__half</code> 与 <code>__nv_bfloat16</code> 分别需要 <code>&lt;cuda_fp16.h&gt;</code> 与 <code>&lt;cuda_bf16.h&gt;</code>，其主机/设备可用性按具体函数定义。</li>
+<li><code>__float128</code>/<code>_Float128</code> 依赖主机编译器与设备计算能力，相关函数需要包含 <code>crt/device_fp128_functions.h</code> 且仅在设备代码中可用。</li>
+</ul>
+</li>
+<li>主机与设备代码之间可能存在精度差异。</li>
+</ul>
+<p><strong>4. 非标准 CUDA 数学函数（CUDA Math API）：</strong></p>
+<ul>
+<li>暴露不属于 C/C++ 标准库的扩展数学函数。</li>
+<li>主要支持单精度 <code>float</code> 与双精度 <code>double</code>：
+<ul>
+<li>主机与设备可用性按具体函数定义。</li>
+<li>无需额外包含头文件。</li>
+<li>主机与设备代码之间可能存在精度差异。</li>
+</ul>
+</li>
+<li>对 <code>__nv_bfloat16</code>、<code>__half</code>、<code>__float128</code>/<code>_Float128</code> 提供有限函数集支持：
+<ul>
+<li><code>__half</code> 与 <code>__nv_bfloat16</code> 分别需要 <code>&lt;cuda_fp16.h&gt;</code> 与 <code>&lt;cuda_bf16.h&gt;</code>。</li>
+<li><code>__float128</code>/<code>_Float128</code> 需要 <code>crt/device_fp128_functions.h</code>。</li>
+<li>这些扩展精度的非标准函数仅在设备代码中可用。</li>
+</ul>
+</li>
+<li>其行为受 <code>nvcc</code> 浮点优化选项影响。</li>
+</ul>
+<p><strong>5. 内建数学函数（Intrinsic Mathematical Functions，CUDA Math API）：</strong></p>
+<ul>
+<li>支持单精度 <code>float</code> 与双精度 <code>double</code>。</li>
+<li>仅在设备代码中可用。</li>
+<li>比对应的标准 CUDA Math API 函数更快，但精度更低。</li>
+<li><strong>不受</strong> <code>nvcc</code> 浮点优化选项 <code>-prec-div=false</code>、<code>-prec-sqrt=false</code> 与 <code>-fmad=true</code> 的影响；唯一例外是 <code>-ftz=true</code>（该选项同样包含在 <code>--use_fast_math</code> 中）。</li>
+</ul>
+<p>下表总结了上述五类接口的覆盖范围：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">接口类别</th>
+<th style="text-align:left">支持的数据类型</th>
+<th style="text-align:center">主机端</th>
+<th style="text-align:center">设备端</th>
+<th style="text-align:left">受浮点优化选项影响（仅限 <code>float</code> 与 <code>double</code>）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">内置 C/C++ 算术运算符</td>
+<td style="text-align:left"><code>float</code>、<code>double</code>、<code>__half</code>、<code>__nv_bfloat16</code>、<code>__float128</code>/<code>_Float128</code>、<code>cuda::std::complex</code></td>
+<td style="text-align:center">✅</td>
+<td style="text-align:center">✅</td>
+<td style="text-align:left">✅</td>
+</tr>
+<tr>
+<td style="text-align:left">CUDA C++ 标准库数学函数</td>
+<td style="text-align:left"><code>float</code>、<code>double</code>、<code>__half</code>、<code>__nv_bfloat16</code>、<code>__float128</code>、<code>cuda::std::complex</code></td>
+<td style="text-align:center">✅</td>
+<td style="text-align:center">✅</td>
+<td style="text-align:left">✅</td>
+</tr>
+<tr>
+<td style="text-align:left">CUDA C++ 标准库数学函数（查询类）</td>
+<td style="text-align:left"><code>__nv_fp8_e4m3</code>、<code>__nv_fp8_e5m2</code>、<code>__nv_fp8_e8m0</code>、<code>__nv_fp6_e2m3</code>、<code>__nv_fp6_e3m2</code>、<code>__nv_fp4_e2m1</code> *</td>
+<td style="text-align:center">✅</td>
+<td style="text-align:center">✅</td>
+<td style="text-align:left">—（仅针对 <code>float</code>/<code>double</code>）</td>
+</tr>
+<tr>
+<td style="text-align:left">CUDA C 标准库数学函数</td>
+<td style="text-align:left"><code>float</code>、<code>double</code></td>
+<td style="text-align:center">✅</td>
+<td style="text-align:center">✅</td>
+<td style="text-align:left">✅</td>
+</tr>
+<tr>
+<td style="text-align:left">CUDA C 标准库数学函数（半精度/BF16）</td>
+<td style="text-align:left"><code>__nv_bfloat16</code>、<code>__half</code>（有限支持，类似命名）</td>
+<td style="text-align:center">视函数而定</td>
+<td style="text-align:center">✅</td>
+<td style="text-align:left">—</td>
+</tr>
+<tr>
+<td style="text-align:left">CUDA C 标准库数学函数（四精度）</td>
+<td style="text-align:left"><code>__float128</code>/<code>_Float128</code>（有限支持，类似命名）</td>
+<td style="text-align:center">❌</td>
+<td style="text-align:center">✅</td>
+<td style="text-align:left">—</td>
+</tr>
+<tr>
+<td style="text-align:left">非标准 CUDA 数学函数</td>
+<td style="text-align:left"><code>float</code>、<code>double</code></td>
+<td style="text-align:center">视函数而定</td>
+<td style="text-align:center">✅</td>
+<td style="text-align:left">✅</td>
+</tr>
+<tr>
+<td style="text-align:left">非标准 CUDA 数学函数（扩展精度）</td>
+<td style="text-align:left"><code>__nv_bfloat16</code>、<code>__half</code>、<code>__float128</code>/<code>_Float128</code>（有限支持）</td>
+<td style="text-align:center">❌</td>
+<td style="text-align:center">✅</td>
+<td style="text-align:left">—</td>
+</tr>
+<tr>
+<td style="text-align:left">内建数学函数（Intrinsics）</td>
+<td style="text-align:left"><code>float</code>、<code>double</code></td>
+<td style="text-align:center">❌</td>
+<td style="text-align:center">✅</td>
+<td style="text-align:left">仅受 <code>-ftz=true</code> 影响（亦包含在 <code>--use_fast_math</code> 中）</td>
+</tr>
+</tbody>
+</table></div>
+<p>* 注：针对小型浮点类型，CUDA C++ 标准库支持 <code>numeric_limits&lt;T&gt;</code>、<code>fpclassify()</code>、<code>isfinite()</code>、<code>isnormal()</code>、<code>isinf()</code> 和 <code>isnan()</code> 等属性与分类查询函数。</p>
+<p>后续各节将在适用范围内列出各函数的精度信息，并以 <strong>ULP（Unit in the Last Place，末位单元）</strong> 进行量化。关于 $\mathrm{ulp}(x)$ 的严格数学定义，请参阅 Jean-Michel Muller 的论文《On the definition of ulp(x)》。</p>
+<h2 id="566-内置算术运算符">5.6.6. 内置算术运算符</h2>
+<p>对于单精度、双精度和四精度类型，C/C++ 内置语言运算符（包括 <code>x + y</code>、<code>x - y</code>、<code>x * y</code>、<code>x / y</code>、<code>x++</code>、<code>x--</code> 以及倒数 <code>1 / x</code>）均严格符合 IEEE-754 标准。在<em>向最近值舍入、平局向偶数舍入</em>模式下，它们保证<strong>最大 ULP 误差为 0</strong>，且在主机与设备代码中均可用。</p>
+<p><code>nvcc</code> 编译标志 <code>-fmad=true</code>（亦包含在 <code>--use_fast_math</code> 中）会启用浮点乘法与加/减法向融合乘加的收缩，对单精度 <code>float</code> 的最大 ULP 误差影响如下：</p>
+<ul>
+<li><code>x * y + z</code> $\to$ <code>__fmaf_rn(x, y, z)</code>：<strong>0 ULP</strong></li>
+</ul>
+<p><code>nvcc</code> 编译标志 <code>-prec-div=false</code>（亦包含在 <code>--use_fast_math</code> 中）对单精度 <code>float</code> 除法运算符 <code>/</code> 的最大 ULP 误差影响如下：</p>
+<ul>
+<li><code>x / y</code> $\to$ <code>__fdividef(x, y)</code>：<strong>2 ULP</strong></li>
+<li><code>1 / x</code>：<strong>1 ULP</strong></li>
+</ul>
+<h2 id="567-cuda-c-数学标准库函数">5.6.7. CUDA C++ 数学标准库函数</h2>
+<p>CUDA 通过 <code>&lt;cuda/std/cmath&gt;</code> 头文件与 <code>cuda::std::</code> 命名空间为 C++ 标准库数学函数提供全面支持，且在主机与设备代码中均可用。</p>
+<p>以下各小节列出了每个函数在设备端执行时对应的 CUDA Math API 映射及其最大误差上界：</p>
+<ul>
+<li><strong>最大 ULP 误差定义</strong>：指函数返回值与在<em>向最近值舍入、平局向偶数舍入</em>模式下对应精度的正确舍入结果之间，所观测到的绝对 ULP 差值上限。</li>
+<li><strong>统计说明</strong>：下列误差上界源自大量广泛（但非穷举）的测试，因此并非绝对数学保证。</li>
+</ul>
+<h3 id="5671-基本运算">5.6.7.1. 基本运算</h3>
+<p>除 <code>__float128</code> 仅限设备端外，基本运算的 CUDA Math API 在主机和设备代码中均可用。</p>
+<p>下表所列函数的最大 ULP 误差均为 <strong>0</strong>：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left"><code>cuda::std</code> 函数</th>
+<th style="text-align:left">数学含义</th>
+<th style="text-align:left"><code>__nv_bfloat16</code></th>
+<th style="text-align:left"><code>__half</code></th>
+<th style="text-align:left"><code>float</code></th>
+<th style="text-align:left"><code>double</code></th>
+<th style="text-align:left"><code>__float128</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>fabs(x)</code></td>
+<td style="text-align:left">$\lvert x \rvert$</td>
+<td style="text-align:left"><code>__habs(x)</code></td>
+<td style="text-align:left"><code>__habs(x)</code></td>
+<td style="text-align:left"><code>fabsf(x)</code></td>
+<td style="text-align:left"><code>fabs(x)</code></td>
+<td style="text-align:left"><code>__nv_fp128_fabs(x)</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>fmod(x, y)</code></td>
+<td style="text-align:left">$\dfrac{x}{y}$ 的余数，按 $x - \mathrm{trunc}\left(\dfrac{x}{y}\right) \cdot y$ 计算</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left"><code>fmodf(x, y)</code></td>
+<td style="text-align:left"><code>fmod(x, y)</code></td>
+<td style="text-align:left"><code>__nv_fp128_fmod(x, y)</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>remainder(x, y)</code></td>
+<td style="text-align:left">$\dfrac{x}{y}$ 的 IEEE 余数，按 $x - \mathrm{rint}\left(\dfrac{x}{y}\right) \cdot y$ 计算</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left"><code>remainderf(x, y)</code></td>
+<td style="text-align:left"><code>remainder(x, y)</code></td>
+<td style="text-align:left"><code>__nv_fp128_remainder(x, y)</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>remquo(x, y, iptr)</code></td>
+<td style="text-align:left">$\dfrac{x}{y}$ 的余数与商</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left"><code>remquof(x, y, iptr)</code></td>
+<td style="text-align:left"><code>remquo(x, y, iptr)</code></td>
+<td style="text-align:left">N/A</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>fma(x, y, z)</code></td>
+<td style="text-align:left">$x \cdot y + z$</td>
+<td style="text-align:left"><code>__hfma(x, y, z)</code>（仅设备端）</td>
+<td style="text-align:left"><code>__hfma(x, y, z)</code>（仅设备端）</td>
+<td style="text-align:left"><code>fmaf(x, y, z)</code></td>
+<td style="text-align:left"><code>fma(x, y, z)</code></td>
+<td style="text-align:left"><code>__nv_fp128_fma(x, y, z)</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>fmax(x, y)</code></td>
+<td style="text-align:left">$\max(x, y)$</td>
+<td style="text-align:left"><code>__hmax(x, y)</code></td>
+<td style="text-align:left"><code>__hmax(x, y)</code></td>
+<td style="text-align:left"><code>fmaxf(x, y)</code></td>
+<td style="text-align:left"><code>fmax(x, y)</code></td>
+<td style="text-align:left"><code>__nv_fp128_fmax(x, y)</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>fmin(x, y)</code></td>
+<td style="text-align:left">$\min(x, y)$</td>
+<td style="text-align:left"><code>__hmin(x, y)</code></td>
+<td style="text-align:left"><code>__hmin(x, y)</code></td>
+<td style="text-align:left"><code>fminf(x, y)</code></td>
+<td style="text-align:left"><code>fmin(x, y)</code></td>
+<td style="text-align:left"><code>__nv_fp128_fmin(x, y)</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>fdim(x, y)</code></td>
+<td style="text-align:left">$\max(x - y, 0)$</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left"><code>fdimf(x, y)</code></td>
+<td style="text-align:left"><code>fdim(x, y)</code></td>
+<td style="text-align:left"><code>__nv_fp128_fdim(x, y)</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>nan(str)</code></td>
+<td style="text-align:left">由字符串表示生成 NaN</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left"><code>nanf(str)</code></td>
+<td style="text-align:left"><code>nan(str)</code></td>
+<td style="text-align:left">N/A</td>
+</tr>
+</tbody>
+</table></div>
+<p>* 注：标为“N/A”的数学函数对 <code>__half</code> 和 <code>__nv_bfloat16</code> 等 CUDA 扩展浮点类型无原生实现；在此情况下，系统通过先转换为 <code>float</code> 计算、再将结果转回目标类型来模拟实现。</p>
+<h3 id="5672-指数与对数函数">5.6.7.2. 指数与对数函数</h3>
+<p>指数与对数函数的 CUDA Math API 仅对 <code>float</code> 和 <code>double</code> 同时在主机与设备代码中可用。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left"><code>cuda::std</code> 函数</th>
+<th style="text-align:left">数学含义</th>
+<th style="text-align:left"><code>__nv_bfloat16</code></th>
+<th style="text-align:left"><code>__half</code></th>
+<th style="text-align:left"><code>float</code></th>
+<th style="text-align:left"><code>double</code></th>
+<th style="text-align:left"><code>__float128</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>exp(x)</code></td>
+<td style="text-align:left">$e^x$</td>
+<td style="text-align:left"><code>hexp(x)</code>（0 ULP）</td>
+<td style="text-align:left"><code>hexp(x)</code>（0 ULP）</td>
+<td style="text-align:left"><code>expf(x)</code>（2 ULP）</td>
+<td style="text-align:left"><code>exp(x)</code>（1 ULP）</td>
+<td style="text-align:left"><code>__nv_fp128_exp(x)</code>（1 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>exp2(x)</code></td>
+<td style="text-align:left">$2^x$</td>
+<td style="text-align:left"><code>hexp2(x)</code>（0 ULP）</td>
+<td style="text-align:left"><code>hexp2(x)</code>（0 ULP）</td>
+<td style="text-align:left"><code>exp2f(x)</code>（2 ULP）</td>
+<td style="text-align:left"><code>exp2(x)</code>（1 ULP）</td>
+<td style="text-align:left"><code>__nv_fp128_exp2(x)</code>（1 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>expm1(x)</code></td>
+<td style="text-align:left">$e^x - 1$</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left"><code>expm1f(x)</code>（1 ULP）</td>
+<td style="text-align:left"><code>expm1(x)</code>（1 ULP）</td>
+<td style="text-align:left"><code>__nv_fp128_expm1(x)</code>（1 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>log(x)</code></td>
+<td style="text-align:left">$\ln(x)$</td>
+<td style="text-align:left"><code>hlog(x)</code>（0 ULP）</td>
+<td style="text-align:left"><code>hlog(x)</code>（0 ULP）</td>
+<td style="text-align:left"><code>logf(x)</code>（1 ULP）</td>
+<td style="text-align:left"><code>log(x)</code>（1 ULP）</td>
+<td style="text-align:left"><code>__nv_fp128_log(x)</code>（1 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>log10(x)</code></td>
+<td style="text-align:left">$\log_{10}(x)$</td>
+<td style="text-align:left"><code>hlog10(x)</code>（0 ULP）</td>
+<td style="text-align:left"><code>hlog10(x)</code>（0 ULP）</td>
+<td style="text-align:left"><code>log10f(x)</code>（2 ULP）</td>
+<td style="text-align:left"><code>log10(x)</code>（1 ULP）</td>
+<td style="text-align:left"><code>__nv_fp128_log10(x)</code>（1 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>log2(x)</code></td>
+<td style="text-align:left">$\log_2(x)$</td>
+<td style="text-align:left"><code>hlog2(x)</code>（0 ULP）</td>
+<td style="text-align:left"><code>hlog2(x)</code>（0 ULP）</td>
+<td style="text-align:left"><code>log2f(x)</code>（1 ULP）</td>
+<td style="text-align:left"><code>log2(x)</code>（1 ULP）</td>
+<td style="text-align:left"><code>__nv_fp128_log2(x)</code>（1 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>log1p(x)</code></td>
+<td style="text-align:left">$\ln(1 + x)$</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left"><code>log1pf(x)</code>（1 ULP）</td>
+<td style="text-align:left"><code>log1p(x)</code>（1 ULP）</td>
+<td style="text-align:left"><code>__nv_fp128_log1p(x)</code>（1 ULP）</td>
+</tr>
+</tbody>
+</table></div>
+<p>* 注：标为“N/A”的数学函数对 <code>__half</code> 和 <code>__nv_bfloat16</code> 无原生实现，通过转换为 <code>float</code> 计算后再转回目标类型来模拟。</p>
+<h3 id="5673-幂函数">5.6.7.3. 幂函数</h3>
+<p>幂函数的 CUDA Math API 仅对 <code>float</code> 和 <code>double</code> 同时在主机与设备代码中可用。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left"><code>cuda::std</code> 函数</th>
+<th style="text-align:left">数学含义</th>
+<th style="text-align:left"><code>__nv_bfloat16</code></th>
+<th style="text-align:left"><code>__half</code></th>
+<th style="text-align:left"><code>float</code></th>
+<th style="text-align:left"><code>double</code></th>
+<th style="text-align:left"><code>__float128</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>pow(x, y)</code></td>
+<td style="text-align:left">$x^y$</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left"><code>powf(x, y)</code>（4 ULP）</td>
+<td style="text-align:left"><code>pow(x, y)</code>（2 ULP）</td>
+<td style="text-align:left"><code>__nv_fp128_pow(x, y)</code>（1 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>sqrt(x)</code></td>
+<td style="text-align:left">$\sqrt{x}$</td>
+<td style="text-align:left"><code>hsqrt(x)</code>（0 ULP）</td>
+<td style="text-align:left"><code>hsqrt(x)</code>（0 ULP）</td>
+<td style="text-align:left"><code>sqrtf(x)</code>（默认 0 ULP；开启 <code>--use_fast_math</code> 时 1 ULP）</td>
+<td style="text-align:left"><code>sqrt(x)</code>（0 ULP）</td>
+<td style="text-align:left"><code>__nv_fp128_sqrt(x)</code>（0 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>cbrt(x)</code></td>
+<td style="text-align:left">$\sqrt[3]{x}$</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left"><code>cbrtf(x)</code>（1 ULP）</td>
+<td style="text-align:left"><code>cbrt(x)</code>（1 ULP）</td>
+<td style="text-align:left">N/A</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>hypot(x, y)</code></td>
+<td style="text-align:left">$\sqrt{x^2 + y^2}$</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left"><code>hypotf(x, y)</code>（3 ULP）</td>
+<td style="text-align:left"><code>hypot(x, y)</code>（2 ULP）</td>
+<td style="text-align:left"><code>__nv_fp128_hypot(x, y)</code>（1 ULP）</td>
+</tr>
+</tbody>
+</table></div>
+<p>* 注：标为“N/A”的数学函数对 <code>__half</code> 和 <code>__nv_bfloat16</code> 无原生实现，通过转换为 <code>float</code> 计算后再转回目标类型来模拟。</p>
+<h3 id="5674-三角函数">5.6.7.4. 三角函数</h3>
+<p>三角函数的 CUDA Math API 仅对 <code>float</code> 和 <code>double</code> 同时在主机与设备代码中可用。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left"><code>cuda::std</code> 函数</th>
+<th style="text-align:left">数学含义</th>
+<th style="text-align:left"><code>__nv_bfloat16</code></th>
+<th style="text-align:left"><code>__half</code></th>
+<th style="text-align:left"><code>float</code></th>
+<th style="text-align:left"><code>double</code></th>
+<th style="text-align:left"><code>__float128</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>sin(x)</code></td>
+<td style="text-align:left">$\sin(x)$</td>
+<td style="text-align:left"><code>hsin(x)</code>（0 ULP）</td>
+<td style="text-align:left"><code>hsin(x)</code>（0 ULP）</td>
+<td style="text-align:left"><code>sinf(x)</code>（2 ULP）</td>
+<td style="text-align:left"><code>sin(x)</code>（2 ULP）</td>
+<td style="text-align:left"><code>__nv_fp128_sin(x)</code>（1 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>cos(x)</code></td>
+<td style="text-align:left">$\cos(x)$</td>
+<td style="text-align:left"><code>hcos(x)</code>（0 ULP）</td>
+<td style="text-align:left"><code>hcos(x)</code>（0 ULP）</td>
+<td style="text-align:left"><code>cosf(x)</code>（2 ULP）</td>
+<td style="text-align:left"><code>cos(x)</code>（2 ULP）</td>
+<td style="text-align:left"><code>__nv_fp128_cos(x)</code>（1 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>tan(x)</code></td>
+<td style="text-align:left">$\tan(x)$</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left"><code>tanf(x)</code>（4 ULP）</td>
+<td style="text-align:left"><code>tan(x)</code>（2 ULP）</td>
+<td style="text-align:left"><code>__nv_fp128_tan(x)</code>（1 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>asin(x)</code></td>
+<td style="text-align:left">$\sin^{-1}(x)$</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left"><code>asinf(x)</code>（2 ULP）</td>
+<td style="text-align:left"><code>asin(x)</code>（2 ULP）</td>
+<td style="text-align:left"><code>__nv_fp128_asin(x)</code>（1 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>acos(x)</code></td>
+<td style="text-align:left">$\cos^{-1}(x)$</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left"><code>acosf(x)</code>（2 ULP）</td>
+<td style="text-align:left"><code>acos(x)</code>（2 ULP）</td>
+<td style="text-align:left"><code>__nv_fp128_acos(x)</code>（1 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>atan(x)</code></td>
+<td style="text-align:left">$\tan^{-1}(x)$</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left"><code>atanf(x)</code>（2 ULP）</td>
+<td style="text-align:left"><code>atan(x)</code>（2 ULP）</td>
+<td style="text-align:left"><code>__nv_fp128_atan(x)</code>（1 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>atan2(y, x)</code></td>
+<td style="text-align:left">$\tan^{-1}\left(\dfrac{y}{x}\right)$</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left"><code>atan2f(y, x)</code>（3 ULP）</td>
+<td style="text-align:left"><code>atan2(y, x)</code>（2 ULP）</td>
+<td style="text-align:left">N/A</td>
+</tr>
+</tbody>
+</table></div>
+<p>* 注：标为“N/A”的数学函数对 <code>__half</code> 和 <code>__nv_bfloat16</code> 无原生实现，通过转换为 <code>float</code> 计算后再转回目标类型来模拟。</p>
+<h3 id="5675-双曲函数">5.6.7.5. 双曲函数</h3>
+<p>双曲函数的 CUDA Math API 仅对 <code>float</code> 和 <code>double</code> 同时在主机与设备代码中可用。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left"><code>cuda::std</code> 函数</th>
+<th style="text-align:left">数学含义</th>
+<th style="text-align:left"><code>__nv_bfloat16</code></th>
+<th style="text-align:left"><code>__half</code></th>
+<th style="text-align:left"><code>float</code></th>
+<th style="text-align:left"><code>double</code></th>
+<th style="text-align:left"><code>__float128</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>sinh(x)</code></td>
+<td style="text-align:left">$\sinh(x)$</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left"><code>sinhf(x)</code>（3 ULP）</td>
+<td style="text-align:left"><code>sinh(x)</code>（2 ULP）</td>
+<td style="text-align:left"><code>__nv_fp128_sinh(x)</code>（1 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>cosh(x)</code></td>
+<td style="text-align:left">$\cosh(x)$</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left"><code>coshf(x)</code>（2 ULP）</td>
+<td style="text-align:left"><code>cosh(x)</code>（1 ULP）</td>
+<td style="text-align:left"><code>__nv_fp128_cosh(x)</code>（1 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>tanh(x)</code></td>
+<td style="text-align:left">$\tanh(x)$</td>
+<td style="text-align:left"><code>htanh(x)</code>（0 ULP）</td>
+<td style="text-align:left"><code>htanh(x)</code>（0 ULP）</td>
+<td style="text-align:left"><code>tanhf(x)</code>（2 ULP）</td>
+<td style="text-align:left"><code>tanh(x)</code>（1 ULP）</td>
+<td style="text-align:left"><code>__nv_fp128_tanh(x)</code>（1 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>asinh(x)</code></td>
+<td style="text-align:left">$\sinh^{-1}(x)$</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left"><code>asinhf(x)</code>（3 ULP）</td>
+<td style="text-align:left"><code>asinh(x)</code>（3 ULP）</td>
+<td style="text-align:left"><code>__nv_fp128_asinh(x)</code>（1 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>acosh(x)</code></td>
+<td style="text-align:left">$\cosh^{-1}(x)$</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left"><code>acoshf(x)</code>（4 ULP）</td>
+<td style="text-align:left"><code>acosh(x)</code>（3 ULP）</td>
+<td style="text-align:left"><code>__nv_fp128_acosh(x)</code>（1 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>atanh(x)</code></td>
+<td style="text-align:left">$\tanh^{-1}(x)$</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left"><code>atanhf(x)</code>（3 ULP）</td>
+<td style="text-align:left"><code>atanh(x)</code>（2 ULP）</td>
+<td style="text-align:left"><code>__nv_fp128_atanh(x)</code>（1 ULP）</td>
+</tr>
+</tbody>
+</table></div>
+<p>* 注：标为“N/A”的数学函数对 <code>__half</code> 和 <code>__nv_bfloat16</code> 无原生实现，通过转换为 <code>float</code> 计算后再转回目标类型来模拟。</p>
+<h3 id="5676-误差函数与伽马函数">5.6.7.6. 误差函数与伽马函数</h3>
+<p>误差函数与伽马函数的 CUDA Math API 对 <code>float</code> 和 <code>double</code> 在主机与设备代码中均可用。</p>
+<p>误差函数与伽马函数对 <code>__half</code>、<code>__nv_bfloat16</code> 等 CUDA 扩展浮点类型无原生实现，系统通过先转换为 <code>float</code> 计算、再将结果转回目标类型来模拟实现。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left"><code>cuda::std</code> 函数</th>
+<th style="text-align:left">数学含义</th>
+<th style="text-align:left"><code>float</code></th>
+<th style="text-align:left"><code>double</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>erf(x)</code></td>
+<td style="text-align:left">$\dfrac{2}{\sqrt{\pi}} \int_0^x e^{-t^2}\,dt$</td>
+<td style="text-align:left"><code>erff(x)</code>（2 ULP）</td>
+<td style="text-align:left"><code>erf(x)</code>（2 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>erfc(x)</code></td>
+<td style="text-align:left">$1 - \mathrm{erf}(x)$</td>
+<td style="text-align:left"><code>erfcf(x)</code>（4 ULP）</td>
+<td style="text-align:left"><code>erfc(x)</code>（5 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>tgamma(x)</code></td>
+<td style="text-align:left">$\Gamma(x)$</td>
+<td style="text-align:left"><code>tgammaf(x)</code>（5 ULP）</td>
+<td style="text-align:left"><code>tgamma(x)</code>（10 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>lgamma(x)</code></td>
+<td style="text-align:left">$\ln \lvert \Gamma(x) \rvert$</td>
+<td style="text-align:left"><code>lgammaf(x)</code>：当 $x \notin [-10.001, -2.264]$ 时 6 ULP；否则更大</td>
+<td style="text-align:left"><code>lgamma(x)</code>：当 $x \notin [-23.0001, -2.2637]$ 时 4 ULP；否则更大</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="5677-最近整数浮点运算">5.6.7.7. 最近整数浮点运算</h3>
+<p>最近整数浮点运算的 CUDA Math API 仅对 <code>float</code> 和 <code>double</code> 同时在主机与设备代码中可用。</p>
+<p>下表所列函数的最大 ULP 误差均为 <strong>0</strong>：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left"><code>cuda::std</code> 函数</th>
+<th style="text-align:left">数学含义</th>
+<th style="text-align:left"><code>__nv_bfloat16</code></th>
+<th style="text-align:left"><code>__half</code></th>
+<th style="text-align:left"><code>float</code></th>
+<th style="text-align:left"><code>double</code></th>
+<th style="text-align:left"><code>__float128</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>ceil(x)</code></td>
+<td style="text-align:left">$\lceil x \rceil$</td>
+<td style="text-align:left"><code>hceil(x)</code></td>
+<td style="text-align:left"><code>hceil(x)</code></td>
+<td style="text-align:left"><code>ceilf(x)</code></td>
+<td style="text-align:left"><code>ceil(x)</code></td>
+<td style="text-align:left"><code>__nv_fp128_ceil(x)</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>floor(x)</code></td>
+<td style="text-align:left">$\lfloor x \rfloor$</td>
+<td style="text-align:left"><code>hfloor(x)</code></td>
+<td style="text-align:left"><code>hfloor(x)</code></td>
+<td style="text-align:left"><code>floorf(x)</code></td>
+<td style="text-align:left"><code>floor(x)</code></td>
+<td style="text-align:left"><code>__nv_fp128_floor(x)</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>trunc(x)</code></td>
+<td style="text-align:left">向零截断为整数</td>
+<td style="text-align:left"><code>htrunc(x)</code></td>
+<td style="text-align:left"><code>htrunc(x)</code></td>
+<td style="text-align:left"><code>truncf(x)</code></td>
+<td style="text-align:left"><code>trunc(x)</code></td>
+<td style="text-align:left"><code>__nv_fp128_trunc(x)</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>round(x)</code></td>
+<td style="text-align:left">向最近整数舍入，平局远离零</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left"><code>roundf(x)</code></td>
+<td style="text-align:left"><code>round(x)</code></td>
+<td style="text-align:left"><code>__nv_fp128_round(x)</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>nearbyint(x)</code></td>
+<td style="text-align:left">向最近整数舍入，平局向偶数</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left"><code>nearbyintf(x)</code></td>
+<td style="text-align:left"><code>nearbyint(x)</code></td>
+<td style="text-align:left">N/A</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>rint(x)</code></td>
+<td style="text-align:left">向最近整数舍入，平局向偶数</td>
+<td style="text-align:left"><code>hrint(x)</code></td>
+<td style="text-align:left"><code>hrint(x)</code></td>
+<td style="text-align:left"><code>rintf(x)</code></td>
+<td style="text-align:left"><code>rint(x)</code></td>
+<td style="text-align:left"><code>__nv_fp128_rint(x)</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>lrint(x)</code></td>
+<td style="text-align:left">向最近整数舍入，平局向偶数（返回 <code>long int</code>）</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left"><code>lrintf(x)</code></td>
+<td style="text-align:left"><code>lrint(x)</code></td>
+<td style="text-align:left">N/A</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>llrint(x)</code></td>
+<td style="text-align:left">向最近整数舍入，平局向偶数（返回 <code>long long int</code>）</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left"><code>llrintf(x)</code></td>
+<td style="text-align:left"><code>llrint(x)</code></td>
+<td style="text-align:left">N/A</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>lround(x)</code></td>
+<td style="text-align:left">向最近整数舍入，平局远离零（返回 <code>long int</code>）</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left"><code>lroundf(x)</code></td>
+<td style="text-align:left"><code>lround(x)</code></td>
+<td style="text-align:left">N/A</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>llround(x)</code></td>
+<td style="text-align:left">向最近整数舍入，平局远离零（返回 <code>long long int</code>）</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left"><code>llroundf(x)</code></td>
+<td style="text-align:left"><code>llround(x)</code></td>
+<td style="text-align:left">N/A</td>
+</tr>
+</tbody>
+</table></div>
+<p>* 注：标为“N/A”的数学函数对 <code>__half</code> 和 <code>__nv_bfloat16</code> 无原生实现，通过转换为 <code>float</code> 计算后再转回目标类型来模拟。</p>
+<p><strong>性能考量</strong></p>
+<p>将单精度或双精度浮点操作数舍入为整数时，<strong>推荐使用 <code>rintf()</code> 和 <code>rint()</code>，而非 <code>roundf()</code> 和 <code>round()</code></strong>。原因在于 <code>roundf()</code> 和 <code>round()</code> 在设备代码中会映射为多条指令，而 <code>rintf()</code> 和 <code>rint()</code> 仅映射为单条硬件指令。同理，<code>truncf()</code>、<code>trunc()</code>、<code>ceilf()</code>、<code>ceil()</code>、<code>floorf()</code> 与 <code>floor()</code> 也各自仅映射为单条指令。</p>
+<h3 id="5678-浮点操作函数">5.6.7.8. 浮点操作函数</h3>
+<p>除 <code>__float128</code> 仅限设备端外，浮点操作函数的 CUDA Math API 在主机和设备代码中均可用。</p>
+<p>此类函数对 <code>__half</code> 和 <code>__nv_bfloat16</code> 无原生实现，通过先转换为 <code>float</code> 计算后再转回目标类型来模拟实现。</p>
+<p>下表所列函数的最大 ULP 误差均为 <strong>0</strong>：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left"><code>cuda::std</code> 函数</th>
+<th style="text-align:left">数学含义</th>
+<th style="text-align:left"><code>float</code></th>
+<th style="text-align:left"><code>double</code></th>
+<th style="text-align:left"><code>__float128</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>frexp(x, exp)</code></td>
+<td style="text-align:left">提取尾数与指数</td>
+<td style="text-align:left"><code>frexpf(x, exp)</code></td>
+<td style="text-align:left"><code>frexp(x, exp)</code></td>
+<td style="text-align:left"><code>__nv_fp128_frexp(x, nptr)</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>ldexp(x, n)</code></td>
+<td style="text-align:left">$x \cdot 2^{n}$</td>
+<td style="text-align:left"><code>ldexpf(x, n)</code></td>
+<td style="text-align:left"><code>ldexp(x, n)</code></td>
+<td style="text-align:left"><code>__nv_fp128_ldexp(x, n)</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>modf(x, iptr)</code></td>
+<td style="text-align:left">提取整数部分与小数部分</td>
+<td style="text-align:left"><code>modff(x, iptr)</code></td>
+<td style="text-align:left"><code>modf(x, iptr)</code></td>
+<td style="text-align:left"><code>__nv_fp128_modf(x, iptr)</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>scalbn(x, n)</code></td>
+<td style="text-align:left">$x \cdot 2^n$</td>
+<td style="text-align:left"><code>scalbnf(x, n)</code></td>
+<td style="text-align:left"><code>scalbn(x, n)</code></td>
+<td style="text-align:left">N/A</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>scalbln(x, n)</code></td>
+<td style="text-align:left">$x \cdot 2^n$</td>
+<td style="text-align:left"><code>scalblnf(x, n)</code></td>
+<td style="text-align:left"><code>scalbln(x, n)</code></td>
+<td style="text-align:left">N/A</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>ilogb(x)</code></td>
+<td style="text-align:left">$\lfloor \log_2(\lvert x \rvert) \rfloor$</td>
+<td style="text-align:left"><code>ilogbf(x)</code></td>
+<td style="text-align:left"><code>ilogb(x)</code></td>
+<td style="text-align:left"><code>__nv_fp128_ilogb(x)</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>logb(x)</code></td>
+<td style="text-align:left">$\lfloor \log_2(\lvert x \rvert) \rfloor$</td>
+<td style="text-align:left"><code>logbf(x)</code></td>
+<td style="text-align:left"><code>logb(x)</code></td>
+<td style="text-align:left">N/A</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>nextafter(x, y)</code></td>
+<td style="text-align:left">朝向 $y$ 的下一个可表示浮点值</td>
+<td style="text-align:left"><code>nextafterf(x, y)</code></td>
+<td style="text-align:left"><code>nextafter(x, y)</code></td>
+<td style="text-align:left">N/A</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>copysign(x, y)</code></td>
+<td style="text-align:left">将 $y$ 的符号位复制给 $x$</td>
+<td style="text-align:left"><code>copysignf(x, y)</code></td>
+<td style="text-align:left"><code>copysign(x, y)</code></td>
+<td style="text-align:left"><code>__nv_fp128_copysign(x, y)</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="5679-分类与比较函数">5.6.7.9. 分类与比较函数</h3>
+<p>除 <code>__float128</code> 仅限设备端外，分类与比较函数的 CUDA Math API 在主机和设备代码中均可用。</p>
+<p>下表所列函数的最大 ULP 误差均为 <strong>0</strong>：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left"><code>cuda::std</code> 函数</th>
+<th style="text-align:left">数学含义</th>
+<th style="text-align:left"><code>__nv_bfloat16</code></th>
+<th style="text-align:left"><code>__half</code></th>
+<th style="text-align:left"><code>float</code></th>
+<th style="text-align:left"><code>double</code></th>
+<th style="text-align:left"><code>__float128</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>fpclassify(x)</code></td>
+<td style="text-align:left">对 $x$ 进行浮点分类</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>isfinite(x)</code></td>
+<td style="text-align:left">判断 $x$ 是否为有限数</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left"><code>isfinite(x)</code></td>
+<td style="text-align:left"><code>isfinite(x)</code></td>
+<td style="text-align:left">N/A</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>isinf(x)</code></td>
+<td style="text-align:left">判断 $x$ 是否为无穷大</td>
+<td style="text-align:left"><code>__hisinf(x)</code></td>
+<td style="text-align:left"><code>__hisinf(x)</code></td>
+<td style="text-align:left"><code>isinf(x)</code></td>
+<td style="text-align:left"><code>isinf(x)</code></td>
+<td style="text-align:left">N/A</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>isnan(x)</code></td>
+<td style="text-align:left">判断 $x$ 是否为 NaN</td>
+<td style="text-align:left"><code>__hisnan(x)</code></td>
+<td style="text-align:left"><code>__hisnan(x)</code></td>
+<td style="text-align:left"><code>isnan(x)</code></td>
+<td style="text-align:left"><code>isnan(x)</code></td>
+<td style="text-align:left"><code>__nv_fp128_isnan(x)</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>isnormal(x)</code></td>
+<td style="text-align:left">判断 $x$ 是否为规格化数</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>signbit(x)</code></td>
+<td style="text-align:left">判断符号位是否置位</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left"><code>signbit(x)</code></td>
+<td style="text-align:left"><code>signbit(x)</code></td>
+<td style="text-align:left">N/A</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>isgreater(x, y)</code></td>
+<td style="text-align:left">判断 $x > y$</td>
+<td style="text-align:left"><code>__hgt(x, y)</code></td>
+<td style="text-align:left"><code>__hgt(x, y)</code></td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>isgreaterequal(x, y)</code></td>
+<td style="text-align:left">判断 $x \geq y$</td>
+<td style="text-align:left"><code>__hge(x, y)</code></td>
+<td style="text-align:left"><code>__hge(x, y)</code></td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>isless(x, y)</code></td>
+<td style="text-align:left">判断 $x < y$</td>
+<td style="text-align:left"><code>__hlt(x, y)</code></td>
+<td style="text-align:left"><code>__hlt(x, y)</code></td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>islessequal(x, y)</code></td>
+<td style="text-align:left">判断 $x \leq y$</td>
+<td style="text-align:left"><code>__hle(x, y)</code></td>
+<td style="text-align:left"><code>__hle(x, y)</code></td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>islessgreater(x, y)</code></td>
+<td style="text-align:left">判断 $x < y$ 或 $x > y$</td>
+<td style="text-align:left"><code>__hne(x, y)</code></td>
+<td style="text-align:left"><code>__hne(x, y)</code></td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>isunordered(x, y)</code></td>
+<td style="text-align:left">判断 $x$、$y$ 或两者是否为 NaN</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left">N/A</td>
+<td style="text-align:left"><code>__nv_fp128_isunordered(x, y)</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>* 注：标为“N/A”的数学函数对 <code>__half</code> 和 <code>__nv_bfloat16</code> 等 CUDA 扩展浮点类型无原生实现。</p>
+<h2 id="568-非标准-cuda-数学函数">5.6.8. 非标准 CUDA 数学函数</h2>
+<p>CUDA 提供了一系列不属于 C/C++ 标准库的扩展数学函数。对于单精度与双精度函数，主机端与设备端的可用性按具体函数逐一定界。</p>
+<p>本节给出各函数在设备端执行时的误差上界说明：</p>
+<ul>
+<li><strong>最大 ULP 误差定义</strong>：指函数返回值与在<em>向最近值舍入、平局向偶数舍入</em>模式下对应精度的正确舍入结果之间，所观测到的绝对 ULP 差值上限。</li>
+<li><strong>统计说明</strong>：下列误差上界源自大量广泛（但非穷举）的测试，因此并非绝对数学保证。</li>
+</ul>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">数学含义</th>
+<th style="text-align:left"><code>float</code></th>
+<th style="text-align:left"><code>double</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">$\dfrac{x}{y}$</td>
+<td style="text-align:left"><code>fdividef(x, y)</code>（仅设备端）：0 ULP，与 <code>x / y</code> 相同</td>
+<td style="text-align:left">N/A</td>
+</tr>
+<tr>
+<td style="text-align:left">$10^x$</td>
+<td style="text-align:left"><code>exp10f(x)</code>（2 ULP）</td>
+<td style="text-align:left"><code>exp10(x)</code>（1 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left">$\sqrt{x^2 + y^2 + z^2}$</td>
+<td style="text-align:left"><code>norm3df(x, y, z)</code>（仅设备端，3 ULP）</td>
+<td style="text-align:left"><code>norm3d(x, y, z)</code>（仅设备端，2 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left">$\sqrt{x^2 + y^2 + z^2 + t^2}$</td>
+<td style="text-align:left"><code>norm4df(x, y, z, t)</code>（仅设备端，3 ULP）</td>
+<td style="text-align:left"><code>norm4d(x, y, z, t)</code>（仅设备端，2 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left">$\sqrt{\sum_{i=0}^{\mathrm{dim}-1} p_i^{2}}$</td>
+<td style="text-align:left"><code>normf(dim, p)</code>（仅设备端）：因采用存在舍入精度损失的快速算法，无法给出误差上界</td>
+<td style="text-align:left"><code>norm(dim, p)</code>（仅设备端）：因采用存在舍入精度损失的快速算法，无法给出误差上界</td>
+</tr>
+<tr>
+<td style="text-align:left">$\dfrac{1}{\sqrt{x}}$</td>
+<td style="text-align:left"><code>rsqrtf(x)</code>（2 ULP）</td>
+<td style="text-align:left"><code>rsqrt(x)</code>（1 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left">$\dfrac{1}{\sqrt[3]{x}}$</td>
+<td style="text-align:left"><code>rcbrtf(x)</code>（1 ULP）</td>
+<td style="text-align:left"><code>rcbrt(x)</code>（1 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left">$\dfrac{1}{\sqrt{x^2 + y^2}}$</td>
+<td style="text-align:left"><code>rhypotf(x, y)</code>（仅设备端，2 ULP）</td>
+<td style="text-align:left"><code>rhypot(x, y)</code>（仅设备端，1 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left">$\dfrac{1}{\sqrt{x^2 + y^2 + z^2}}$</td>
+<td style="text-align:left"><code>rnorm3df(x, y, z)</code>（仅设备端，2 ULP）</td>
+<td style="text-align:left"><code>rnorm3d(x, y, z)</code>（仅设备端，1 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left">$\dfrac{1}{\sqrt{x^2 + y^2 + z^2 + t^2}}$</td>
+<td style="text-align:left"><code>rnorm4df(x, y, z, t)</code>（仅设备端，2 ULP）</td>
+<td style="text-align:left"><code>rnorm4d(x, y, z, t)</code>（仅设备端，1 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left">$\dfrac{1}{\sqrt{\sum_{i=0}^{\mathrm{dim}-1} p_i^{2}}}$</td>
+<td style="text-align:left"><code>rnormf(dim, p)</code>（仅设备端）：因采用存在舍入精度损失的快速算法，无法给出误差上界</td>
+<td style="text-align:left"><code>rnorm(dim, p)</code>（仅设备端）：因采用存在舍入精度损失的快速算法，无法给出误差上界</td>
+</tr>
+<tr>
+<td style="text-align:left">$\cos(\pi x)$</td>
+<td style="text-align:left"><code>cospif(x)</code>（1 ULP）</td>
+<td style="text-align:left"><code>cospi(x)</code>（2 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left">$\sin(\pi x)$</td>
+<td style="text-align:left"><code>sinpif(x)</code>（1 ULP）</td>
+<td style="text-align:left"><code>sinpi(x)</code>（2 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left">$\sin(\pi x),\;\cos(\pi x)$</td>
+<td style="text-align:left"><code>sincospif(x, sptr, cptr)</code>（1 ULP）</td>
+<td style="text-align:left"><code>sincospi(x, sptr, cptr)</code>（2 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left">$\Phi(x)$</td>
+<td style="text-align:left"><code>normcdff(x)</code>（5 ULP）</td>
+<td style="text-align:left"><code>normcdf(x)</code>（5 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left">$\Phi^{-1}(x)$</td>
+<td style="text-align:left"><code>normcdfinvf(x)</code>（5 ULP）</td>
+<td style="text-align:left"><code>normcdfinv(x)</code>（8 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left">$\mathrm{erfc}^{-1}(x)$</td>
+<td style="text-align:left"><code>erfcinvf(x)</code>（4 ULP）</td>
+<td style="text-align:left"><code>erfcinv(x)</code>（6 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left">$e^{x^2}\mathrm{erfc}(x)$</td>
+<td style="text-align:left"><code>erfcxf(x)</code>（4 ULP）</td>
+<td style="text-align:left"><code>erfcx(x)</code>（4 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left">$\mathrm{erf}^{-1}(x)$</td>
+<td style="text-align:left"><code>erfinvf(x)</code>（2 ULP）</td>
+<td style="text-align:left"><code>erfinv(x)</code>（5 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left">$I_0(x)$</td>
+<td style="text-align:left"><code>cyl_bessel_i0f(x)</code>（仅设备端，6 ULP）</td>
+<td style="text-align:left"><code>cyl_bessel_i0(x)</code>（仅设备端，6 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left">$I_1(x)$</td>
+<td style="text-align:left"><code>cyl_bessel_i1f(x)</code>（仅设备端，6 ULP）</td>
+<td style="text-align:left"><code>cyl_bessel_i1(x)</code>（仅设备端，6 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left">$J_0(x)$</td>
+<td style="text-align:left"><code>j0f(x)</code>：$\lvert x \rvert < 8$ 时 9 ULP；否则最大绝对误差 $= 2.2 \cdot 10^{-6}$</td>
+<td style="text-align:left"><code>j0(x)</code>：$\lvert x \rvert < 8$ 时 7 ULP；否则最大绝对误差 $= 5 \cdot 10^{-12}$</td>
+</tr>
+<tr>
+<td style="text-align:left">$J_1(x)$</td>
+<td style="text-align:left"><code>j1f(x)</code>：$\lvert x \rvert < 8$ 时 9 ULP；否则最大绝对误差 $= 2.2 \cdot 10^{-6}$</td>
+<td style="text-align:left"><code>j1(x)</code>：$\lvert x \rvert < 8$ 时 7 ULP；否则最大绝对误差 $= 5 \cdot 10^{-12}$</td>
+</tr>
+<tr>
+<td style="text-align:left">$J_n(x)$</td>
+<td style="text-align:left"><code>jnf(n, x)</code>：当 $n = 128$ 时，最大绝对误差 $= 2.2 \cdot 10^{-6}$</td>
+<td style="text-align:left"><code>jn(n, x)</code>：当 $n = 128$ 时，最大绝对误差 $= 5 \cdot 10^{-12}$</td>
+</tr>
+<tr>
+<td style="text-align:left">$Y_0(x)$</td>
+<td style="text-align:left"><code>y0f(x)</code>：$\lvert x \rvert < 8$ 时 9 ULP；否则最大绝对误差 $= 2.2 \cdot 10^{-6}$</td>
+<td style="text-align:left"><code>y0(x)</code>：$\lvert x \rvert < 8$ 时 7 ULP；否则最大绝对误差 $= 5 \cdot 10^{-12}$</td>
+</tr>
+<tr>
+<td style="text-align:left">$Y_1(x)$</td>
+<td style="text-align:left"><code>y1f(x)</code>：$\lvert x \rvert < 8$ 时 9 ULP；否则最大绝对误差 $= 2.2 \cdot 10^{-6}$</td>
+<td style="text-align:left"><code>y1(x)</code>：$\lvert x \rvert < 8$ 时 7 ULP；否则最大绝对误差 $= 5 \cdot 10^{-12}$</td>
+</tr>
+<tr>
+<td style="text-align:left">$Y_n(x)$</td>
+<td style="text-align:left"><code>ynf(n, x)</code>：$\lvert x \rvert < n$ 时 $\lceil 2 + 2.5n \rceil$ ULP；否则最大绝对误差 $= 2.2 \cdot 10^{-6}$</td>
+<td style="text-align:left"><code>yn(n, x)</code>：当 $\lvert x \rvert > 1.5n$ 时，最大绝对误差 $= 5 \cdot 10^{-12}$</td>
+</tr>
+</tbody>
+</table></div>
+<p>针对 <code>__half</code>、<code>__nv_bfloat16</code> 与 <code>__float128</code>/<code>_Float128</code> 的非标准 CUDA 数学函数仅在设备代码中可用：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">数学含义</th>
+<th style="text-align:left"><code>__nv_bfloat16</code></th>
+<th style="text-align:left"><code>__half</code></th>
+<th style="text-align:left"><code>__float128</code> / <code>_Float128</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">$\dfrac{1}{x}$</td>
+<td style="text-align:left"><code>hrcp(x)</code>（0 ULP）</td>
+<td style="text-align:left"><code>hrcp(x)</code>（0 ULP）</td>
+<td style="text-align:left">N/A</td>
+</tr>
+<tr>
+<td style="text-align:left">$10^x$</td>
+<td style="text-align:left"><code>hexp10(x)</code>（0 ULP）</td>
+<td style="text-align:left"><code>hexp10(x)</code>（0 ULP）</td>
+<td style="text-align:left"><code>__nv_fp128_exp10(x)</code>（1 ULP）</td>
+</tr>
+<tr>
+<td style="text-align:left">$\dfrac{1}{\sqrt{x}}$</td>
+<td style="text-align:left"><code>hrsqrt(x)</code>（0 ULP）</td>
+<td style="text-align:left"><code>hrsqrt(x)</code>（0 ULP）</td>
+<td style="text-align:left">N/A</td>
+</tr>
+<tr>
+<td style="text-align:left">$\tanh(x)$（近似）</td>
+<td style="text-align:left"><code>htanh_approx(x)</code>（1 ULP）</td>
+<td style="text-align:left"><code>htanh_approx(x)</code>（1 ULP）</td>
+<td style="text-align:left">N/A</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="569-内建数学函数intrinsic-functions">5.6.9. 内建数学函数（Intrinsic Functions）</h2>
+<p>内建数学函数（Intrinsic Mathematical Functions）是对应 CUDA C 标准库数学函数的更快速、但精度更低的版本：</p>
+<ul>
+<li>函数名称与标准库函数相同，仅添加 <code>__</code> 前缀（例如 <code>__sinf(x)</code>）。</li>
+<li>仅在设备代码中可用。</li>
+<li>因其映射为更少的原生硬件指令，所以执行速度更快。</li>
+<li>编译选项 <code>--use_fast_math</code> 会自动将对应的 CUDA Math API 函数替换为内建数学函数。受影响函数的完整清单请参阅第 5.6.9.3 节。</li>
+</ul>
+<h3 id="5691-基本内建函数">5.6.9.1. 基本内建函数</h3>
+<p>一部分数学内建函数允许逐条显式指定舍入模式：</p>
+<ul>
+<li>后缀 <code>_rn</code>：向最近偶数舍入（Round to nearest even）。</li>
+<li>后缀 <code>_rz</code>：向零舍入（Round towards zero）。</li>
+<li>后缀 <code>_ru</code>：向上（朝 $+\infty$）舍入（Round up）。</li>
+<li>后缀 <code>_rd</code>：向下（朝 $-\infty$）舍入（Round down）。</li>
+</ul>
+<p><code>__fadd_[rn,rz,ru,rd]()</code>、<code>__dadd_[rn,rz,ru,rd]()</code>、<code>__fmul_[rn,rz,ru,rd]()</code> 与 <code>__dmul_[rn,rz,ru,rd]()</code> 映射为独立的加法与乘法指令，<strong>编译器绝不会将它们合并为 <code>FFMA</code> 或 <code>DFMA</code> 指令</strong>。与此相对，由 <code>*</code> 和 <code>+</code> 运算符生成的乘法与加法则常常被编译器合并为 <code>FFMA</code> 或 <code>DFMA</code>。</p>
+<p>下表列出了单精度与双精度的基本浮点内建函数。所有这些函数的最大 ULP 误差均为 <strong>0</strong>，且完全符合 IEEE-754 标准：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">数学含义</th>
+<th style="text-align:left"><code>float</code></th>
+<th style="text-align:left"><code>double</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">$x + y$</td>
+<td style="text-align:left"><code>__fadd_[rn,rz,ru,rd](x, y)</code></td>
+<td style="text-align:left"><code>__dadd_[rn,rz,ru,rd](x, y)</code></td>
+</tr>
+<tr>
+<td style="text-align:left">$x - y$</td>
+<td style="text-align:left"><code>__fsub_[rn,rz,ru,rd](x, y)</code></td>
+<td style="text-align:left"><code>__dsub_[rn,rz,ru,rd](x, y)</code></td>
+</tr>
+<tr>
+<td style="text-align:left">$x \cdot y$</td>
+<td style="text-align:left"><code>__fmul_[rn,rz,ru,rd](x, y)</code></td>
+<td style="text-align:left"><code>__dmul_[rn,rz,ru,rd](x, y)</code></td>
+</tr>
+<tr>
+<td style="text-align:left">$x \cdot y + z$</td>
+<td style="text-align:left"><code>__fmaf_[rn,rz,ru,rd](x, y, z)</code></td>
+<td style="text-align:left"><code>__fma_[rn,rz,ru,rd](x, y, z)</code></td>
+</tr>
+<tr>
+<td style="text-align:left">$\dfrac{x}{y}$</td>
+<td style="text-align:left"><code>__fdiv_[rn,rz,ru,rd](x, y)</code></td>
+<td style="text-align:left"><code>__ddiv_[rn,rz,ru,rd](x, y)</code></td>
+</tr>
+<tr>
+<td style="text-align:left">$\dfrac{1}{x}$</td>
+<td style="text-align:left"><code>__frcp_[rn,rz,ru,rd](x)</code></td>
+<td style="text-align:left"><code>__drcp_[rn,rz,ru,rd](x)</code></td>
+</tr>
+<tr>
+<td style="text-align:left">$\sqrt{x}$</td>
+<td style="text-align:left"><code>__fsqrt_[rn,rz,ru,rd](x)</code></td>
+<td style="text-align:left"><code>__dsqrt_[rn,rz,ru,rd](x)</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="5692-仅限单精度的内建函数">5.6.9.2. 仅限单精度的内建函数</h3>
+<p>下表列出了仅提供单精度版本的快速数学内建函数及其最大 ULP（或绝对/相对）误差：</p>
+<ul>
+<li>最大 ULP 误差指函数返回值与在<em>向最近值舍入、平局向偶数舍入</em>模式下对应精度的正确舍入结果之间，所观测到的绝对 ULP 差值上限。</li>
+<li>下列误差上界源自大量广泛（但非穷举）的测试，因此并非绝对数学保证。</li>
+</ul>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">函数名</th>
+<th style="text-align:left">数学含义</th>
+<th style="text-align:left">最大误差上界</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>__fdividef(x, y)</code></td>
+<td style="text-align:left">$\dfrac{x}{y}$</td>
+<td style="text-align:left">当 $\lvert y \rvert \in [2^{-126}, 2^{126}]$ 时为 $2$ ULP</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>__frsqrt_rn(x)</code></td>
+<td style="text-align:left">$\dfrac{1}{\sqrt{x}}$</td>
+<td style="text-align:left">0 ULP</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>__expf(x)</code></td>
+<td style="text-align:left">$e^x$</td>
+<td style="text-align:left">$2 + \lfloor \lvert 1.173 \cdot x \rvert \rfloor$ ULP</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>__exp10f(x)</code></td>
+<td style="text-align:left">$10^x$</td>
+<td style="text-align:left">$2 + \lfloor \lvert 2.97 \cdot x \rvert \rfloor$ ULP</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>__powf(x, y)</code></td>
+<td style="text-align:left">$x^y$</td>
+<td style="text-align:left">由 <code>exp2f(y * __log2f(x))</code> 推导决定</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>__logf(x)</code></td>
+<td style="text-align:left">$\ln(x)$</td>
+<td style="text-align:left">当 $x \in [0.5, 2]$ 时最大绝对误差 $2^{-21.41}$；否则 3 ULP</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>__log2f(x)</code></td>
+<td style="text-align:left">$\log_2(x)$</td>
+<td style="text-align:left">当 $x \in [0.5, 2]$ 时最大绝对误差 $2^{-22}$；否则 2 ULP</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>__log10f(x)</code></td>
+<td style="text-align:left">$\log_{10}(x)$</td>
+<td style="text-align:left">当 $x \in [0.5, 2]$ 时最大绝对误差 $2^{-24}$；否则 3 ULP</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>__sinf(x)</code></td>
+<td style="text-align:left">$\sin(x)$</td>
+<td style="text-align:left">当 $x \in [-\pi, \pi]$ 时最大绝对误差 $2^{-21.41}$；区间外误差更大</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>__sin2pif(x)</code></td>
+<td style="text-align:left">$\sin(2\pi x)$</td>
+<td style="text-align:left">当 $x \in [-1, 1]$ 时最大绝对误差 $2^{-20}$；区间外误差更大</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>__cosf(x)</code></td>
+<td style="text-align:left">$\cos(x)$</td>
+<td style="text-align:left">当 $x \in [-\pi, \pi]$ 时最大绝对误差 $2^{-21.41}$；区间外误差更大</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>__cos2pif(x)</code></td>
+<td style="text-align:left">$\cos(2\pi x)$</td>
+<td style="text-align:left">当 $x \in [-1, 1]$ 时最大绝对误差 $2^{-19.9}$；区间外误差更大</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>__sincosf(x, sptr, cptr)</code></td>
+<td style="text-align:left">$\sin(x),\;\cos(x)$</td>
+<td style="text-align:left">各分量分别与 <code>__sinf(x)</code>、<code>__cosf(x)</code> 相同</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>__sincos2pif(x, sptr, cptr)</code></td>
+<td style="text-align:left">$\sin(2\pi x),\;\cos(2\pi x)$</td>
+<td style="text-align:left">各分量分别与 <code>__sin2pif(x)</code>、<code>__cos2pif(x)</code> 相同</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>__tanf(x)</code></td>
+<td style="text-align:left">$\tan(x)$</td>
+<td style="text-align:left">由 <code>__sinf(x) * (1 / __cosf(x))</code> 推导决定</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>__tanhf(x)</code></td>
+<td style="text-align:left">$\tanh(x)$</td>
+<td style="text-align:left">最大相对误差 $2^{-11}$；即便开启 <code>-ftz=true</code> 编译选项，次规格化结果也不会被刷新为零</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="5693-usefastmath-的影响">5.6.9.3. <code>--use_fast_math</code> 的影响</h3>
+<p><code>nvcc</code> 编译选项 <code>--use_fast_math</code> 会自动将设备代码中调用的一部分 CUDA Math API 函数替换为对应的快速内建函数。请注意，CUDA C++ 标准库数学函数（<code>cuda::std::</code>）同样受此标志影响。关于用内建函数替换标准库函数带来的后果，请参阅第 5.6.9 节。</p>
+<blockquote>
+<p><strong>工程建议</strong>：更稳健的做法是仅在性能收益确有价值、且能够接受精度下降与特殊边界行为变化的局部位置，显式、有选择地将标准数学函数替换为内建版本，而非在全局盲目开启 <code>--use_fast_math</code>。</p>
+</blockquote>
+<p>下表列出了受 <code>--use_fast_math</code> 自动替换影响的完整设备函数映射清单：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">设备端标准函数</th>
+<th style="text-align:left">替换后的内建函数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>x / y</code>、<code>fdividef(x, y)</code></td>
+<td style="text-align:left"><code>__fdividef(x, y)</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>sinf(x)</code></td>
+<td style="text-align:left"><code>__sinf(x)</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>cosf(x)</code></td>
+<td style="text-align:left"><code>__cosf(x)</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>tanf(x)</code></td>
+<td style="text-align:left"><code>__tanf(x)</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>sincosf(x, sptr, cptr)</code></td>
+<td style="text-align:left"><code>__sincosf(x, sptr, cptr)</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>logf(x)</code></td>
+<td style="text-align:left"><code>__logf(x)</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>log2f(x)</code></td>
+<td style="text-align:left"><code>__log2f(x)</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>log10f(x)</code></td>
+<td style="text-align:left"><code>__log10f(x)</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>expf(x)</code></td>
+<td style="text-align:left"><code>__expf(x)</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>exp10f(x)</code></td>
+<td style="text-align:left"><code>__exp10f(x)</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>powf(x, y)</code></td>
+<td style="text-align:left"><code>__powf(x, y)</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>tanhf(x)</code></td>
+<td style="text-align:left"><code>__tanhf(x)</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="5610-参考文献">5.6.10. 参考文献</h2>
+<ul>
+<li>IEEE 754-2019 Standard for Floating-Point Arithmetic.</li>
+<li>Jean-Michel Muller. <em>On the definition of ulp(x)</em>. INRIA/LIP research report, 2005.</li>
+<li>Nathan Whitehead, Alex Fit-Florea. <em>Precision &amp; Performance: Floating Point and IEEE 754 Compliance for NVIDIA GPUs</em>. NVIDIA Report, 2011.</li>
+<li>David Goldberg. <em>What every computer scientist should know about floating-point arithmetic</em>. ACM Computing Surveys, March 1991.</li>
+<li>David Monniaux. <em>The pitfalls of verifying floating-point computations</em>. ACM Transactions on Programming Languages and Systems, May 2008.</li>
+<li>Peter Dinda, Conor Hetland. <em>Do Developers Understand IEEE Floating Point?</em>. IEEE International Parallel and Distributed Processing Symposium (IPDPS), 2018.</li>
+</ul>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../05-05-compile-time/"><span class="pager-dir">← 上一节 (5.5)</span><span class="pager-title">5.5 编译时间优化</span></a>
+        <a class="pager-card next" href="../05-07-device-callable-apis/"><span class="pager-dir">下一节 (5.7) →</span><span class="pager-title">5.7 设备端 API 与内建函数</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#561-浮点计算简介">5.6.1. 浮点计算简介</a></li><li class="toc-h3"><a href="#5611-浮点格式">5.6.1.1. 浮点格式</a></li><li class="toc-h3"><a href="#5612-规格化数与次规格化数">5.6.1.2. 规格化数与次规格化数</a></li><li class="toc-h3"><a href="#5613-特殊值">5.6.1.3. 特殊值</a></li><li class="toc-h3"><a href="#5614-结合律">5.6.1.4. 结合律</a></li><li class="toc-h3"><a href="#5615-融合乘加fma">5.6.1.5. 融合乘加（FMA）</a></li><li class="toc-h3"><a href="#5616-点积示例">5.6.1.6. 点积示例</a></li><li class="toc-h3"><a href="#5617-舍入">5.6.1.7. 舍入</a></li><li class="toc-h3"><a href="#5618-主机与设备计算精度注意事项">5.6.1.8. 主机与设备计算精度注意事项</a></li><li class="toc-h2"><a href="#562-浮点数据类型">5.6.2. 浮点数据类型</a></li><li class="toc-h2"><a href="#563-cuda-与-ieee-754-合规性">5.6.3. CUDA 与 IEEE-754 合规性</a></li><li class="toc-h2"><a href="#564-cuda-与-cc-合规性">5.6.4. CUDA 与 C/C++ 合规性</a></li><li class="toc-h2"><a href="#565-浮点功能接口暴露方式">5.6.5. 浮点功能接口暴露方式</a></li><li class="toc-h2"><a href="#566-内置算术运算符">5.6.6. 内置算术运算符</a></li><li class="toc-h2"><a href="#567-cuda-c-数学标准库函数">5.6.7. CUDA C++ 数学标准库函数</a></li><li class="toc-h3"><a href="#5671-基本运算">5.6.7.1. 基本运算</a></li><li class="toc-h3"><a href="#5672-指数与对数函数">5.6.7.2. 指数与对数函数</a></li><li class="toc-h3"><a href="#5673-幂函数">5.6.7.3. 幂函数</a></li><li class="toc-h3"><a href="#5674-三角函数">5.6.7.4. 三角函数</a></li><li class="toc-h3"><a href="#5675-双曲函数">5.6.7.5. 双曲函数</a></li><li class="toc-h3"><a href="#5676-误差函数与伽马函数">5.6.7.6. 误差函数与伽马函数</a></li><li class="toc-h3"><a href="#5677-最近整数浮点运算">5.6.7.7. 最近整数浮点运算</a></li><li class="toc-h3"><a href="#5678-浮点操作函数">5.6.7.8. 浮点操作函数</a></li><li class="toc-h3"><a href="#5679-分类与比较函数">5.6.7.9. 分类与比较函数</a></li><li class="toc-h2"><a href="#568-非标准-cuda-数学函数">5.6.8. 非标准 CUDA 数学函数</a></li><li class="toc-h2"><a href="#569-内建数学函数intrinsic-functions">5.6.9. 内建数学函数（Intrinsic Functions）</a></li><li class="toc-h3"><a href="#5691-基本内建函数">5.6.9.1. 基本内建函数</a></li><li class="toc-h3"><a href="#5692-仅限单精度的内建函数">5.6.9.2. 仅限单精度的内建函数</a></li><li class="toc-h3"><a href="#5693-usefastmath-的影响">5.6.9.3. --use_fast_math 的影响</a></li><li class="toc-h2"><a href="#5610-参考文献">5.6.10. 参考文献</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

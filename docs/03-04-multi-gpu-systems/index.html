@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3.4 多 GPU 系统编程（Multi-GPU Systems） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="设备枚举、Peer-to-Peer 直接访问、NVLink 拓扑、跨卡异步拷贝与 NCCL 协同" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/03-04-multi-gpu-systems/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link active" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">3.4 · 完整译文版</div>
+        <h1 class="chapter-title">3.4 多 GPU 系统编程（Multi-GPU Systems）</h1>
+        <p class="chapter-subtitle">设备枚举、Peer-to-Peer 直接访问、NVLink 拓扑、跨卡异步拷贝与 NCCL 协同</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/03-04-multi-gpu-systems/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>多 GPU（Multi-GPU）编程使应用程序能够突破单块 GPU 的限制，通过聚合多 GPU 系统所提供的更大总算力、更高总显存容量以及更高总显存带宽，求解更大规模的问题并达到单卡无法企及的性能水平。</p>
+<p>CUDA 通过主机端 API、驱动程序基础设施以及底层 GPU 硬件技术为多 GPU 编程提供支持：</p>
+<ul>
+<li>主机线程的 CUDA 上下文（Context）管理；</li>
+<li>面向系统中所有处理器的统一内存寻址（Unified Memory Addressing）；</li>
+<li>GPU 之间的点对点（Peer-to-Peer，P2P）大块内存传输；</li>
+<li>GPU 之间的细粒度点对点内存加载/存储（Load/Store）访问；</li>
+<li>高层抽象与支撑系统软件，例如 CUDA 进程间通信（CUDA IPC）、基于 NCCL 的并行归约（Parallel Reductions），以及结合 NVLink 和/或 GPUDirect RDMA 使用 NVSHMEM、MPI 等 API 进行通信。</li>
+</ul>
+<p>在最基础的层面上，多 GPU 编程要求应用程序同时管理多个活跃的 CUDA 上下文，将数据分发至各块 GPU，在各 GPU 上启动内核（Kernel）以完成计算任务，并在 GPU 之间通信或汇总计算结果以供应用程序后续处理。具体实现细节取决于如何最有效地将应用程序的算法、可用并行性及现有代码结构映射到合适的多 GPU 编程模式。最常见的多 GPU 编程模式包括：</p>
+<ul>
+<li>单个主机线程驱动多块 GPU；</li>
+<li>多个主机线程，每个线程各自驱动一块 GPU；</li>
+<li>多个单线程主机进程，每个进程各自驱动一块 GPU；</li>
+<li>多个多线程主机进程，每个线程各自驱动一块 GPU；</li>
+<li>基于 NVLink 互联的多节点集群，由跨集群节点多个操作系统实例中运行的线程和进程共同驱动集群内的 GPU。</li>
+</ul>
+<p>在上述每一种多设备任务分发模式中，GPU 之间均可通过内存传输与设备显存间的点对点访问进行通信。通过查询并启用点对点 GPU 内存访问，并利用 NVLink 在设备间实现高带宽批量传输与更细粒度的加载/存储操作，可获得高性能、低延迟的 GPU 间通信能力。</p>
+<p>CUDA 统一虚拟寻址（Unified Virtual Addressing，UVA）允许同一主机进程内的多块 GPU 以极少的额外步骤完成通信——只需查询并启用高性能点对点内存访问与传输（例如经由 NVLink）即可。</p>
+<p>由不同主机进程管理的多块 GPU 之间的通信，则通过进程间通信（Interprocess Communication，IPC）与虚拟内存管理（Virtual Memory Management，VMM）API 实现。关于高层 IPC 概念及节点内 CUDA IPC API 的介绍见“进程间通信（Interprocess Communication）”一节。高级虚拟内存管理（VMM）API 同时支持节点内与多节点 IPC，适用于 Linux 和 Windows 操作系统，并允许以单次内存分配（Per-Allocation）为粒度精确控制内存缓冲区的 IPC 共享，详见“虚拟内存管理（Virtual Memory Management）”一节。</p>
+<p>对于位于 NVLink 互联织物（NVLink Fabric）上的 GPU，计算互联织物传输（Compute Fabric Transport）采用了截然不同的思路：它不再像上述方法那样通过已映射的虚拟地址来访问对端显存，而是使用逻辑端点 ID（Logical Endpoint ID）标识一组资源、使用偏移量（Offset）定位该组内的特定资源，并通过显式的异步织物操作（Explicit, Asynchronous Fabric Operations）访问该资源。详见下文“计算互联织物传输”一节。</p>
+<p>CUDA 本身提供了在一组 GPU（亦可包含主机）内部实现集合通信操作（Collective Operations）所需的底层 API，但 CUDA 运行时自身并不直接提供高层多 GPU 集合通信 API。多 GPU 集合通信原语由更高抽象层级的 CUDA 通信库（如 NCCL 与 NVSHMEM）提供。</p>
+<h2 id="341-多设备上下文与执行管理">3.4.1. 多设备上下文与执行管理</h2>
+<p>应用程序要使用多块 GPU，首先必须枚举系统中可用的 GPU 设备，根据设备的硬件属性、CPU 亲和性（CPU Affinity）以及与对端设备的互联拓扑选择合适的设备，并为应用程序将要使用的每块设备创建 CUDA 上下文。</p>
+<h3 id="3411-设备枚举">3.4.1.1. 设备枚举</h3>
+<p>下面的代码示例展示了如何查询支持 CUDA 的设备数量、遍历每个设备并查询其硬件属性。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-type">int</span> deviceCount;
+<span class="hljs-built_in">cudaGetDeviceCount</span>(&amp;deviceCount);
+<span class="hljs-type">int</span> device;
+<span class="hljs-keyword">for</span> (device = <span class="hljs-number">0</span>; device &lt; deviceCount; ++device) {
+    cudaDeviceProp deviceProp;
+    <span class="hljs-built_in">cudaGetDeviceProperties</span>(&amp;deviceProp, device);
+    <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Device %d has compute capability %d.%d.\n&quot;</span>,
+           device, deviceProp.major, deviceProp.minor);
+}
+</code></pre>
+<h3 id="3412-设备选择">3.4.1.2. 设备选择</h3>
+<p>主机线程可以随时调用 <code>cudaSetDevice()</code> 来设置其当前操作的设备。后续的设备显存分配与内核启动均会在当前设备上执行；所创建的流（Stream）和事件（Event）也会与当前设置的设备相关联。在主机线程首次调用 <code>cudaSetDevice()</code> 之前，当前设备默认为设备 <code>0</code>。</p>
+<p>下面的代码示例演示了切换当前设备如何影响后续的显存分配和内核执行操作。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-type">size_t</span> size = <span class="hljs-number">1024</span> * <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>);
+<span class="hljs-built_in">cudaSetDevice</span>(<span class="hljs-number">0</span>);            <span class="hljs-comment">// Set device 0 as current</span>
+<span class="hljs-type">float</span>* p0;
+<span class="hljs-built_in">cudaMalloc</span>(&amp;p0, size);       <span class="hljs-comment">// Allocate memory on device 0</span>
+MyKernel&lt;&lt;&lt;<span class="hljs-number">1000</span>, <span class="hljs-number">128</span>&gt;&gt;&gt;(p0); <span class="hljs-comment">// Launch kernel on device 0</span>
+
+<span class="hljs-built_in">cudaSetDevice</span>(<span class="hljs-number">1</span>);            <span class="hljs-comment">// Set device 1 as current</span>
+<span class="hljs-type">float</span>* p1;
+<span class="hljs-built_in">cudaMalloc</span>(&amp;p1, size);       <span class="hljs-comment">// Allocate memory on device 1</span>
+MyKernel&lt;&lt;&lt;<span class="hljs-number">1000</span>, <span class="hljs-number">128</span>&gt;&gt;&gt;(p1); <span class="hljs-comment">// Launch kernel on device 1</span>
+</code></pre>
+<h3 id="3413-多设备下的流事件与内存拷贝行为">3.4.1.3. 多设备下的流、事件与内存拷贝行为</h3>
+<p>如果将内核启动发射到一个未与当前设备关联的流中，该内核启动将会失败，如下面的代码示例所示。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-built_in">cudaSetDevice</span>(<span class="hljs-number">0</span>);               <span class="hljs-comment">// Set device 0 as current</span>
+cudaStream_t s0;
+<span class="hljs-built_in">cudaStreamCreate</span>(&amp;s0);          <span class="hljs-comment">// Create stream s0 on device 0</span>
+MyKernel&lt;&lt;&lt;<span class="hljs-number">100</span>, <span class="hljs-number">64</span>, <span class="hljs-number">0</span>, s0&gt;&gt;&gt;(); <span class="hljs-comment">// Launch kernel on device 0 in s0</span>
+
+<span class="hljs-built_in">cudaSetDevice</span>(<span class="hljs-number">1</span>);               <span class="hljs-comment">// Set device 1 as current</span>
+cudaStream_t s1;
+<span class="hljs-built_in">cudaStreamCreate</span>(&amp;s1);          <span class="hljs-comment">// Create stream s1 on device 1</span>
+MyKernel&lt;&lt;&lt;<span class="hljs-number">100</span>, <span class="hljs-number">64</span>, <span class="hljs-number">0</span>, s1&gt;&gt;&gt;(); <span class="hljs-comment">// Launch kernel on device 1 in s1</span>
+
+<span class="hljs-comment">// This kernel launch will fail, since stream s0 is not associated to device 1:</span>
+MyKernel&lt;&lt;&lt;<span class="hljs-number">100</span>, <span class="hljs-number">64</span>, <span class="hljs-number">0</span>, s0&gt;&gt;&gt;(); <span class="hljs-comment">// Launch kernel on device 1 in s0</span>
+</code></pre>
+<p>在多设备环境下，流、事件与内存拷贝遵循以下规则：</p>
+<ul>
+<li>即使内存拷贝（Memory Copy）被发射到一个未与当前设备关联的流中，该拷贝操作仍会成功执行。</li>
+<li>如果输入的事件（Event）与输入的流（Stream）关联到不同的设备，<code>cudaEventRecord()</code> 调用将会失败。</li>
+<li>如果输入的两个事件关联到不同的设备，<code>cudaEventElapsedTime()</code> 调用将会失败。</li>
+<li>即使输入的事件关联到与当前设备不同的设备，<code>cudaEventSynchronize()</code> 和 <code>cudaEventQuery()</code> 仍会成功执行。</li>
+<li>即使输入的流与输入的事件关联到不同的设备，<code>cudaStreamWaitEvent()</code> 仍会成功执行。因此，可以使用 <code>cudaStreamWaitEvent()</code> 来实现多块设备之间的同步。</li>
+<li>每块设备都有各自独立的默认流（Default Stream）；因此，发射到某块设备默认流中的命令，相对于发射到其他任意设备默认流中的命令，可能会乱序执行或并发执行。</li>
+</ul>
+<h2 id="342-多设备点对点传输与内存访问">3.4.2. 多设备点对点传输与内存访问</h2>
+<h3 id="3421-点对点内存传输">3.4.2.1. 点对点内存传输</h3>
+<p>CUDA 支持在不同设备之间执行内存传输；当硬件支持点对点内存访问时，CUDA 将自动利用专用拷贝引擎（Copy Engine）与 NVLink 硬件以最大化传输性能。</p>
+<p>在支持统一虚拟寻址的场景下，可以直接使用 <code>cudaMemcpy</code> 并指定拷贝类型为 <code>cudaMemcpyDeviceToDevice</code> 或 <code>cudaMemcpyDefault</code>。</p>
+<p>否则，必须使用 <code>cudaMemcpyPeer()</code>、<code>cudaMemcpyPeerAsync()</code>、<code>cudaMemcpy3DPeer()</code> 或 <code>cudaMemcpy3DPeerAsync()</code> 执行跨设备拷贝，如下面的代码示例所示。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-built_in">cudaSetDevice</span>(<span class="hljs-number">0</span>);                   <span class="hljs-comment">// Set device 0 as current</span>
+<span class="hljs-type">float</span>* p0;
+<span class="hljs-type">size_t</span> size = <span class="hljs-number">1024</span> * <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>);
+<span class="hljs-built_in">cudaMalloc</span>(&amp;p0, size);              <span class="hljs-comment">// Allocate memory on device 0</span>
+
+<span class="hljs-built_in">cudaSetDevice</span>(<span class="hljs-number">1</span>);                   <span class="hljs-comment">// Set device 1 as current</span>
+<span class="hljs-type">float</span>* p1;
+<span class="hljs-built_in">cudaMalloc</span>(&amp;p1, size);              <span class="hljs-comment">// Allocate memory on device 1</span>
+
+<span class="hljs-built_in">cudaSetDevice</span>(<span class="hljs-number">0</span>);                   <span class="hljs-comment">// Set device 0 as current</span>
+MyKernel&lt;&lt;&lt;<span class="hljs-number">1000</span>, <span class="hljs-number">128</span>&gt;&gt;&gt;(p0);        <span class="hljs-comment">// Launch kernel on device 0</span>
+
+<span class="hljs-built_in">cudaSetDevice</span>(<span class="hljs-number">1</span>);                   <span class="hljs-comment">// Set device 1 as current</span>
+<span class="hljs-built_in">cudaMemcpyPeer</span>(p1, <span class="hljs-number">1</span>, p0, <span class="hljs-number">0</span>, size); <span class="hljs-comment">// Copy p0 to p1</span>
+MyKernel&lt;&lt;&lt;<span class="hljs-number">1000</span>, <span class="hljs-number">128</span>&gt;&gt;&gt;(p1);        <span class="hljs-comment">// Launch kernel on device 1</span>
+</code></pre>
+<p>在隐式 <em>NULL</em> 流（默认流）中执行的跨两个不同设备显存的拷贝操作具有如下同步语义：</p>
+<ul>
+<li>必须等待此前发射到<strong>任一设备</strong>的所有命令全部完成后，该拷贝才会开始；</li>
+<li>必须等待该拷贝完全执行完毕后，之后发射到<strong>任一设备</strong>的任何命令（参见“异步执行”章节）才允许开始执行。</li>
+</ul>
+<p>与流的常规行为一致，发射在非默认流中的跨设备异步拷贝可以与其他流中的拷贝操作或内核计算重叠执行。</p>
+<p>如果两块设备之间已启用点对点访问（例如按“点对点内存访问”一节所述方式启用），则这两块设备之间的点对点内存拷贝不再需要经由主机内存中转（Staged through the Host），因而速度更快。</p>
+<h3 id="3422-点对点内存访问">3.4.2.2. 点对点内存访问</h3>
+<p>取决于系统的硬件特性——具体而言是 PCIe 和/或 NVLink 拓扑结构——不同设备之间可以直接互相寻址对方的显存（即在一块设备上执行的内核可以直接解引用指向另一块设备显存的指针）。如果 <code>cudaDeviceCanAccessPeer()</code> 对指定的两块设备返回 <code>true</code>（非零值），则表明这两块设备支持点对点内存访问。</p>
+<p>在两块设备之间使用点对点内存访问之前，必须先调用 <code>cudaDeviceEnablePeerAccess()</code> 将其启用，如下面的代码示例所示。在未配备 NVSwitch 的系统上，每块设备在全系统范围内最多支持 <strong>8</strong> 条点对点连接。</p>
+<p>由于两块设备共用同一个统一虚拟地址空间（参见“统一虚拟地址空间”章节），因此可以在两块设备上使用完全相同的指针来寻址同一块显存，如下方代码所示。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-built_in">cudaSetDevice</span>(<span class="hljs-number">0</span>);                   <span class="hljs-comment">// Set device 0 as current</span>
+<span class="hljs-type">float</span>* p0;
+<span class="hljs-type">size_t</span> size = <span class="hljs-number">1024</span> * <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>);
+<span class="hljs-built_in">cudaMalloc</span>(&amp;p0, size);              <span class="hljs-comment">// Allocate memory on device 0</span>
+MyKernel&lt;&lt;&lt;<span class="hljs-number">1000</span>, <span class="hljs-number">128</span>&gt;&gt;&gt;(p0);        <span class="hljs-comment">// Launch kernel on device 0</span>
+
+<span class="hljs-built_in">cudaSetDevice</span>(<span class="hljs-number">1</span>);                   <span class="hljs-comment">// Set device 1 as current</span>
+<span class="hljs-built_in">cudaDeviceEnablePeerAccess</span>(<span class="hljs-number">0</span>, <span class="hljs-number">0</span>);   <span class="hljs-comment">// Enable peer-to-peer access</span>
+                                    <span class="hljs-comment">// with device 0</span>
+
+<span class="hljs-comment">// Launch kernel on device 1</span>
+<span class="hljs-comment">// This kernel launch can access memory on device 0 at address p0</span>
+MyKernel&lt;&lt;&lt;<span class="hljs-number">1000</span>, <span class="hljs-number">128</span>&gt;&gt;&gt;(p0);
+</code></pre>
+<div class="callout"><p><strong>注意（Note）</strong></p>
+<p>调用 <code>cudaDeviceEnablePeerAccess()</code> 启用点对点内存访问，会<strong>全局作用于对端设备上所有先前及后续的 GPU 显存分配</strong>。通过 <code>cudaDeviceEnablePeerAccess()</code> 启用对某设备的点对点访问后，该对端设备上的每一次显存分配操作都会产生额外的运行时开销——因为系统必须立即将这些新分配的显存映射到当前设备以及所有其他同样拥有访问权限的对端设备中，从而引入随对端设备数量呈乘法级增长的开销。</p>
+<p>相较于为所有设备显存分配全局启用点对点内存访问，更具可扩展性的替代方案是使用 <strong>CUDA 虚拟内存管理（CUDA Virtual Memory Management，VMM）API</strong>，仅在分配时按需显式地为需要共享的内存区域赋予对端访问权限。通过在分配阶段显式请求对端可访问性，不对端共享的普通显存分配不会承受任何额外运行时开销，且对端可访问的数据结构作用域划分得更加清晰，有助于提升软件调试效率与系统可靠性（参见虚拟内存管理章节）。</p>
+</div>
+<h3 id="3423-点对点内存一致性">3.4.2.3. 点对点内存一致性</h3>
+<p>当分布在多块设备上的线程网格（Grid）并发执行时，必须使用同步操作来强制保证跨设备内存访问的执行顺序与正确性。跨设备同步的线程作用于 <code>thread_scope_system</code> 同步作用域（Synchronization Scope）；相应地，其内存操作属于 <code>thread_scope_system</code> 内存同步域（Memory Synchronization Domain）。</p>
+<p>当仅有单个 GPU 正在访问对端设备显存中的某个对象时，CUDA 原子函数（CUDA Atomic Functions）可以对该对象执行读-改-写（Read-Modify-Write）操作。关于点对点原子操作的具体要求与限制，详见“CUDA 内存模型原子性要求”讨论。</p>
+<h3 id="3424-多设备托管内存">3.4.2.4. 多设备托管内存</h3>
+<p>在支持点对点访问的多 GPU 系统上，可以使用托管内存（Managed Memory）。关于多设备并发访问托管内存的详细要求，以及用于设置 GPU 独占访问托管内存的 API，详见“统一内存——多 GPU（Multi-GPU）”相关章节。</p>
+<h3 id="3425-主机-iommu-硬件pci-访问控制服务acs与虚拟机">3.4.2.5. 主机 IOMMU 硬件、PCI 访问控制服务（ACS）与虚拟机</h3>
+<p>在 <strong>Linux</strong> 平台上，CUDA 与显示驱动不支持在裸机（Bare-Metal）开启 IOMMU 的情况下执行 PCIe 点对点内存传输；但 CUDA 与显示驱动支持在虚拟机（Virtual Machine）直通（Pass-Through）场景下使用 IOMMU。因此：</p>
+<ul>
+<li>在<strong>裸机 Linux 系统</strong>上运行时，必须禁用 IOMMU，以防止发生静默的设备显存数据损坏（Silent Device Memory Corruption）；</li>
+<li>相反，在<strong>虚拟机 PCIe 直通</strong>场景下，应当启用 IOMMU 并配合 VFIO 驱动程序使用。</li>
+</ul>
+<p>在 <strong>Windows</strong> 平台上，不存在上述 IOMMU 限制。另可参考“在 64 位平台上分配 DMA 缓冲区（Allocating DMA Buffers on 64-bit Platforms）”。</p>
+<p>此外，在支持 IOMMU 的系统上可能会启用 <strong>PCI 访问控制服务（PCI Access Control Services，ACS）</strong>。PCI ACS 特性会将所有 PCI 点对点流量强制重定向并绕经 CPU 根复合体（CPU Root Complex），这会大幅降低系统的整体对分带宽（Bisection Bandwidth），从而造成严重的性能损失。</p>
+<h3 id="3426-计算互联织物传输">3.4.2.6. 计算互联织物传输</h3>
+<p>传统的点对点内存访问是通过发起进程所预留并映射的虚拟地址来访问对端显存分配的。对于大规模 NVLink 互联织物（Large NVLink Fabrics），<strong>计算互联织物传输（Compute Fabric Transport）</strong>提供了另一种替代机制：它不再依赖已映射的虚拟地址，而是通过<strong>逻辑端点 ID（Logical Endpoint ID）</strong>标识对端节点，并通过<strong>偏移量（Offset）</strong>定位所访问的资源。该机制主要面向通信库与高级应用程序，详见“计算互联织物传输（Compute Fabric Transport）”章节。</p>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../03-03-driver-api/"><span class="pager-dir">← 上一节 (3.3)</span><span class="pager-title">3.3 CUDA Driver API</span></a>
+        <a class="pager-card next" href="../03-05-feature-survey/"><span class="pager-dir">下一节 (3.5) →</span><span class="pager-title">3.5 CUDA 特性全景导览</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#341-多设备上下文与执行管理">3.4.1. 多设备上下文与执行管理</a></li><li class="toc-h3"><a href="#3411-设备枚举">3.4.1.1. 设备枚举</a></li><li class="toc-h3"><a href="#3412-设备选择">3.4.1.2. 设备选择</a></li><li class="toc-h3"><a href="#3413-多设备下的流事件与内存拷贝行为">3.4.1.3. 多设备下的流、事件与内存拷贝行为</a></li><li class="toc-h2"><a href="#342-多设备点对点传输与内存访问">3.4.2. 多设备点对点传输与内存访问</a></li><li class="toc-h3"><a href="#3421-点对点内存传输">3.4.2.1. 点对点内存传输</a></li><li class="toc-h3"><a href="#3422-点对点内存访问">3.4.2.2. 点对点内存访问</a></li><li class="toc-h3"><a href="#3423-点对点内存一致性">3.4.2.3. 点对点内存一致性</a></li><li class="toc-h3"><a href="#3424-多设备托管内存">3.4.2.4. 多设备托管内存</a></li><li class="toc-h3"><a href="#3425-主机-iommu-硬件pci-访问控制服务acs与虚拟机">3.4.2.5. 主机 IOMMU 硬件、PCI 访问控制服务（ACS）与虚拟机</a></li><li class="toc-h3"><a href="#3426-计算互联织物传输">3.4.2.6. 计算互联织物传输</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

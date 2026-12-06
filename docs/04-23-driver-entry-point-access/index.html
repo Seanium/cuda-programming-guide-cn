@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4.23 驱动入口点访问（Driver Entry Point Access） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="cudaGetDriverEntryPoint、跨驱动版本 ABI 兼容与 Per-Thread Default Stream 解析" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/04-23-driver-entry-point-access/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link active" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">4.23 · 完整译文版</div>
+        <h1 class="chapter-title">4.23 驱动入口点访问（Driver Entry Point Access）</h1>
+        <p class="chapter-subtitle">cudaGetDriverEntryPoint、跨驱动版本 ABI 兼容与 Per-Thread Default Stream 解析</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/04-23-driver-entry-point-access/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>本节系统介绍 <strong>CUDA 驱动入口点访问 API（Driver Entry Point Access APIs）</strong>，说明如何通过 CUDA Driver API（<code>cuGetProcAddress</code>）与 CUDA Runtime API（<code>cudaGetDriverEntryPointByVersion</code>）在运行时按版本动态检索驱动函数指针、利用 <code>cudaTypedefs.h</code> 等类型定义头文件保障跨版本 ABI 安全、按需获取每线程默认流（Per-thread Default Stream）变体，以及在旧版工具包与新版驱动程序组合下访问新增 CUDA 特性并精确诊断符号查询失败原因。</p>
+<h2 id="4231-概述">4.23.1. 概述</h2>
+<p><strong>驱动入口点访问 API（Driver Entry Point Access APIs）</strong>提供了一种在运行时检索 CUDA 驱动函数地址的机制。自 CUDA 11.3 起，开发者可以通过这些 API 获取可用 CUDA 驱动 API 的函数指针并直接发起调用。</p>
+<p>这组 API 提供的功能类似于 POSIX 平台上的 <code>dlsym</code> 以及 Windows 平台上的 <code>GetProcAddress</code>。借助这些 API，用户可以：</p>
+<ul>
+<li>使用 <strong>CUDA Driver API</strong> 检索驱动函数的入口地址。</li>
+<li>使用 <strong>CUDA Runtime API</strong> 检索驱动函数的入口地址。</li>
+<li>请求 CUDA 驱动函数的<strong>每线程默认流（Per-thread Default Stream）</strong>版本（详见 4.23.3.3 节「检索每线程默认流版本」）。</li>
+<li>在旧版 CUDA Toolkit 环境下，配合更新版本的 CUDA 驱动程序访问新增的 CUDA 特性。</li>
+</ul>
+<h2 id="4232-驱动函数类型定义driver-function-typedefs">4.23.2. 驱动函数类型定义（Driver Function Typedefs）</h2>
+<p>为了便于检索 CUDA Driver API 入口点，CUDA Toolkit 提供了包含所有 CUDA 驱动 API 函数指针类型定义的头文件。这些头文件随 CUDA Toolkit 一同安装，位于工具包的 <code>include/</code> 目录下。下表汇总了各个 CUDA API 头文件及其对应的函数指针 <code>typedef</code> 头文件：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>API 头文件（API header file）</th>
+<th>API 类型定义头文件（API Typedef header file）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cuda.h</code></td>
+<td><code>cudaTypedefs.h</code></td>
+</tr>
+<tr>
+<td><code>cudaGL.h</code></td>
+<td><code>cudaGLTypedefs.h</code></td>
+</tr>
+<tr>
+<td><code>cudaProfiler.h</code></td>
+<td><code>cudaProfilerTypedefs.h</code></td>
+</tr>
+<tr>
+<td><code>cudaVDPAU.h</code></td>
+<td><code>cudaVDPAUTypedefs.h</code></td>
+</tr>
+<tr>
+<td><code>cudaEGL.h</code></td>
+<td><code>cudaEGLTypedefs.h</code></td>
+</tr>
+<tr>
+<td><code>cudaD3D9.h</code></td>
+<td><code>cudaD3D9Typedefs.h</code></td>
+</tr>
+<tr>
+<td><code>cudaD3D10.h</code></td>
+<td><code>cudaD3D10Typedefs.h</code></td>
+</tr>
+<tr>
+<td><code>cudaD3D11.h</code></td>
+<td><code>cudaD3D11Typedefs.h</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>上述头文件本身并不会定义实际的函数指针变量，而是定义函数指针的类型别名（<code>typedef</code>）。例如，<code>cudaTypedefs.h</code> 为驱动 API <code>cuMemAlloc</code> 提供了如下类型定义：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function"><span class="hljs-keyword">typedef</span> <span class="hljs-title">CUresult</span> <span class="hljs-params">(CUDAAPI *PFN_cuMemAlloc_v3020)</span><span class="hljs-params">(CUdeviceptr_v2 *dptr, <span class="hljs-type">size_t</span> bytesize)</span></span>;
+<span class="hljs-function"><span class="hljs-keyword">typedef</span> <span class="hljs-title">CUresult</span> <span class="hljs-params">(CUDAAPI *PFN_cuMemAlloc_v2000)</span><span class="hljs-params">(CUdeviceptr_v1 *dptr, <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> bytesize)</span></span>;
+</code></pre>
+<p>CUDA 驱动符号采用基于版本的命名方案：除首个版本外，其余后续版本的符号名称均带有 <code>_v*</code> 后缀。每当特定 CUDA 驱动 API 的函数签名或行为语义发生变化时，NVIDIA 就会递增对应驱动符号的版本号。以 <code>cuMemAlloc</code> 驱动 API 为例，首个驱动符号名称为 <code>cuMemAlloc</code>，下一个版本的符号名称为 <code>cuMemAlloc_v2</code>。首个版本引入于 CUDA 2.0（<code>2000</code>），其类型定义为 <code>PFN_cuMemAlloc_v2000</code>；下一个版本引入于 CUDA 3.2（<code>3020</code>），其类型定义为 <code>PFN_cuMemAlloc_v3020</code>。</p>
+<p>利用这些 <code>typedef</code>，开发者可以在代码中更便捷地声明对应正确签名的函数指针变量：</p>
+<pre><code class="hljs language-cpp">PFN_cuMemAlloc_v3020 pfn_cuMemAlloc_v2;
+PFN_cuMemAlloc_v2000 pfn_cuMemAlloc_v1;
+</code></pre>
+<h2 id="4233-驱动函数检索">4.23.3. 驱动函数检索</h2>
+<p>借助驱动入口点访问 API 与相应的函数指针 <code>typedef</code>，开发者可以获取任意 CUDA 驱动 API 的函数指针。</p>
+<h3 id="42331-使用-driver-api-检索">4.23.3.1. 使用 Driver API 检索</h3>
+<p>通过 Driver API 检索符号时，需要传入一个 CUDA 版本号参数，以便获取所请求驱动符号的 ABI 兼容版本。CUDA Driver API 采用按函数粒度划分的 ABI 版本控制机制，并以 <code>_v*</code> 后缀标识。以 <code>cuStreamBeginCapture</code> 的不同版本及其在 <code>cudaTypedefs.h</code> 中对应的 <code>typedef</code> 为例：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// cuda.h</span>
+<span class="hljs-function">CUresult CUDAAPI <span class="hljs-title">cuStreamBeginCapture</span><span class="hljs-params">(CUstream hStream)</span></span>;
+<span class="hljs-function">CUresult CUDAAPI <span class="hljs-title">cuStreamBeginCapture_v2</span><span class="hljs-params">(CUstream hStream, CUstreamCaptureMode mode)</span></span>;
+
+<span class="hljs-comment">// cudaTypedefs.h</span>
+<span class="hljs-function"><span class="hljs-keyword">typedef</span> <span class="hljs-title">CUresult</span> <span class="hljs-params">(CUDAAPI *PFN_cuStreamBeginCapture_v10000)</span><span class="hljs-params">(CUstream hStream)</span></span>;
+<span class="hljs-function"><span class="hljs-keyword">typedef</span> <span class="hljs-title">CUresult</span> <span class="hljs-params">(CUDAAPI *PFN_cuStreamBeginCapture_v10010)</span><span class="hljs-params">(CUstream hStream, CUstreamCaptureMode mode)</span></span>;
+</code></pre>
+<p>从上述代码片段的 <code>typedef</code> 可以看出，版本后缀 <code>_v10000</code> 与 <code>_v10010</code> 分别表明这两个版本的 API 引入于 CUDA 10.0 与 CUDA 10.1。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cudaTypedefs.h&gt;</span></span>
+
+<span class="hljs-comment">// Declare the entry points for cuStreamBeginCapture</span>
+PFN_cuStreamBeginCapture_v10000 pfn_cuStreamBeginCapture_v1;
+PFN_cuStreamBeginCapture_v10010 pfn_cuStreamBeginCapture_v2;
+
+<span class="hljs-comment">// Get the function pointer to the cuStreamBeginCapture driver symbol</span>
+<span class="hljs-built_in">cuGetProcAddress</span>(<span class="hljs-string">&quot;cuStreamBeginCapture&quot;</span>, &amp;pfn_cuStreamBeginCapture_v1, <span class="hljs-number">10000</span>, CU_GET_PROC_ADDRESS_DEFAULT, &amp;driverStatus);
+<span class="hljs-comment">// Get the function pointer to the cuStreamBeginCapture_v2 driver symbol</span>
+<span class="hljs-built_in">cuGetProcAddress</span>(<span class="hljs-string">&quot;cuStreamBeginCapture&quot;</span>, &amp;pfn_cuStreamBeginCapture_v2, <span class="hljs-number">10010</span>, CU_GET_PROC_ADDRESS_DEFAULT, &amp;driverStatus);
+</code></pre>
+<p>参照上述代码片段：为了检索 <code>cuStreamBeginCapture</code> 驱动 API 的 <code>_v1</code> 版本地址，传入的 CUDA 版本参数应当精确指定为 10.0（<code>10000</code>）；同理，为了检索该 API 的 <code>_v2</code> 版本地址，传入的 CUDA 版本参数应当精确指定为 10.1（<code>10010</code>）。如果为了检索特定版本的驱动 API 而指定更高的 CUDA 版本号，代码并不总是具备可移植性。例如，若在此处传入 <code>11030</code>，当前虽然仍会返回 <code>_v2</code> 符号，但假如未来的 CUDA 11.3 发布了假设中的 <code>_v3</code> 版本，那么在搭配 CUDA 11.3 驱动程序运行时，<code>cuGetProcAddress</code> 就会改为返回更新的 <code>_v3</code> 符号。由于 <code>_v2</code> 与 <code>_v3</code> 符号的 ABI 及函数签名可能存在差异，继续通过原本面向 <code>_v2</code> 符号的 <code>_v10010</code> 函数指针类型去调用 <code>_v3</code> 函数将会导致<strong>未定义行为（Undefined Behavior）</strong>。</p>
+<p>需要注意，使用无效的 CUDA 版本号请求驱动 API 时，接口将返回错误码 <code>CUDA_ERROR_NOT_FOUND</code>。在上述代码示例中，传入小于 <code>10000</code>（CUDA 10.0）的版本号即属于无效参数。</p>
+<h3 id="42332-使用-runtime-api-检索">4.23.3.2. 使用 Runtime API 检索</h3>
+<p>CUDA Runtime API <code>cudaGetDriverEntryPointByVersion</code> 采用与 <code>cuGetProcAddress</code> 完全相同的方式，依据传入的 CUDA 版本号获取所请求驱动符号的 ABI 兼容版本。在下方代码片段中，由于 <code>cuMemAllocAsync</code> 引入于 CUDA 11.2，因此所需的最低 CUDA 版本为 <code>11020</code>（CUDA 11.2）：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cudaTypedefs.h&gt;</span></span>
+
+<span class="hljs-type">int</span> cudaVersion;
+<span class="hljs-comment">// Ensure a CUDA driver &gt;= 11.2 is installed or we will get an error from cuGetProcAddress</span>
+status = <span class="hljs-built_in">cuDriverGetVersion</span>(&amp;cudaVersion);
+<span class="hljs-keyword">if</span> (cudaVersion &gt;= <span class="hljs-number">11020</span>) {
+
+   <span class="hljs-comment">// Declare the entry point</span>
+   PFN_cuMemAllocAsync_v11020 pfn_cuMemAllocAsync;
+
+   <span class="hljs-comment">// Initialize the entry point</span>
+   <span class="hljs-built_in">cudaGetDriverEntryPointByVersion</span>(<span class="hljs-string">&quot;cuMemAllocAsync&quot;</span>, &amp;pfn_cuMemAllocAsync, <span class="hljs-number">11020</span>, cudaEnableDefault, &amp;driverStatus);
+
+   <span class="hljs-comment">// Call the entry point</span>
+   <span class="hljs-keyword">if</span>(driverStatus == cudaDriverEntryPointSuccess &amp;&amp; pfn_cuMemAllocAsync) {
+       <span class="hljs-built_in">pfn_cuMemAllocAsync</span>(...);
+   }
+}
+</code></pre>
+<h3 id="42333-检索每线程默认流版本">4.23.3.3. 检索每线程默认流版本</h3>
+<p>部分 CUDA 驱动 API 可配置为采用<strong>默认流（Default Stream，即传统流）</strong>语义或<strong>每线程默认流（Per-thread Default Stream）</strong>语义。具备每线程默认流语义的驱动 API 在其底层符号名称中带有 <code>_ptsz</code> 或 <code>_ptds</code> 后缀。例如，<code>cuLaunchKernel</code> 对应的每线程默认流变体名为 <code>cuLaunchKernel_ptsz</code>。通过驱动入口点访问 API，开发者可以按需请求驱动 API（如 <code>cuLaunchKernel</code>）的每线程默认流版本，而非传统的默认流版本。为 CUDA 驱动 API 配置默认流或每线程默认流语义将直接影响流同步行为（更多细节请参阅本指南中关于默认流同步行为的章节）。</p>
+<p>可以通过以下两种方式之一获取驱动 API 的默认流版本或每线程默认流版本：</p>
+<ul>
+<li>使用编译选项 <code>--default-stream per-thread</code>，或者定义宏 <code>CUDA_API_PER_THREAD_DEFAULT_STREAM</code>，以在默认检索标志下启用<strong>每线程默认流</strong>行为。</li>
+<li>通过显式传入查询标志来强制指定流语义：传入 <code>CU_GET_PROC_ADDRESS_LEGACY_STREAM</code> / <code>cudaEnableLegacyStream</code> 强制获取传统默认流版本；传入 <code>CU_GET_PROC_ADDRESS_PER_THREAD_DEFAULT_STREAM</code> / <code>cudaEnablePerThreadDefaultStream</code> 强制获取每线程默认流版本。</li>
+</ul>
+<h3 id="42334-访问新增-cuda-特性">4.23.3.4. 访问新增 CUDA 特性</h3>
+<p>官方始终建议安装最新版 CUDA Toolkit 以使用最新的 CUDA 驱动特性；但如果由于某些原因，用户不便升级或无法获取最新版工具包，则只需升级 CUDA 驱动程序，即可借助驱动入口点访问 API 调用新增的 CUDA 特性。为便于说明，假设用户当前处于 CUDA 12.3 工具包环境，但希望调用 CUDA 12.5 驱动中新增的驱动 API <code>cuFoo</code>。下方代码片段展示了这一使用场景：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">main</span><span class="hljs-params">()</span>
+</span>{
+    <span class="hljs-comment">// Manually define the prototype as cudaTypedefs.h in CUDA 12.3 does not have the cuFoo typedef</span>
+    <span class="hljs-function"><span class="hljs-keyword">typedef</span> <span class="hljs-title">CUresult</span> <span class="hljs-params">(CUDAAPI *PFN_cuFoo_v12050)</span><span class="hljs-params">(...)</span></span>;
+    PFN_cuFoo_v12050 pfn_cuFoo = <span class="hljs-literal">NULL</span>;
+    CUdriverProcAddressQueryResult driverStatus;
+    <span class="hljs-type">int</span> cudaVersion;
+
+    <span class="hljs-comment">// Ensure a CUDA driver &gt;= 12.5 is installed or we will get an error from cuGetProcAddress</span>
+    CUresult status = <span class="hljs-built_in">cuDriverGetVersion</span>(&amp;cudaVersion);
+    <span class="hljs-keyword">if</span> (cudaVersion &gt;= <span class="hljs-number">12050</span>) {
+        <span class="hljs-comment">// Get the address for cuFoo API using cuGetProcAddress. Specify CUDA version as</span>
+        <span class="hljs-comment">// 12050 since cuFoo was introduced then</span>
+        CUresult status = <span class="hljs-built_in">cuGetProcAddress</span>(<span class="hljs-string">&quot;cuFoo&quot;</span>, &amp;pfn_cuFoo, <span class="hljs-number">12050</span>, CU_GET_PROC_ADDRESS_DEFAULT, &amp;driverStatus);
+
+        <span class="hljs-keyword">if</span> (status == CUDA_SUCCESS &amp;&amp; pfn_cuFoo) {
+            <span class="hljs-built_in">pfn_cuFoo</span>(...);
+        }
+        <span class="hljs-keyword">else</span> {
+            <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Cannot retrieve the address to cuFoo - driverStatus = %d\n&quot;</span>, driverStatus);
+            <span class="hljs-built_in">assert</span>(<span class="hljs-number">0</span>);
+        }
+    }
+
+    <span class="hljs-comment">// rest of code here</span>
+}
+</code></pre>
+<p>下一个示例说明了如何获取在 CUDA Toolkit <strong>次版本（Minor Version）</strong>中发布的已有 API 的新版本。需要注意，在 <code>cuda.h</code> 头文件中，将 <code>cuDeviceGetUuid</code> 宏重映射至 <code>_v2</code> 的版本切换宏并不会在次版本更新中立刻生效，而是推迟至<strong>主版本边界（Major Boundary）</strong>才进行切换。因此，在 CUDA 11.4 及以上的 11.x 系列发行版中，若要调用 <code>cuDeviceGetUuid</code> 的 <code>_v2</code> 版本，可按如下方式进行动态检索。</p>
+<p>注意，在此情形下，原始版本（非 <code>_v2</code> 版本）的 <code>typedef</code> 定义如下：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function"><span class="hljs-keyword">typedef</span> <span class="hljs-title">CUresult</span> <span class="hljs-params">(CUDAAPI *PFN_cuDeviceGetUuid_v9020)</span><span class="hljs-params">(CUuuid *uuid, CUdevice_v1 dev)</span></span>;
+</code></pre>
+<p>而 <code>_v2</code> 版本的 <code>typedef</code> 定义如下：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function"><span class="hljs-keyword">typedef</span> <span class="hljs-title">CUresult</span> <span class="hljs-params">(CUDAAPI *PFN_cuDeviceGetUuid_v11040)</span><span class="hljs-params">(CUuuid *uuid, CUdevice_v1 dev)</span></span>;
+</code></pre>
+<p>使用 <code>cuGetProcAddress</code> 在 CUDA 11.4 及以上驱动中显式获取并调用 <code>_v2</code> 版本的完整示例如下：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cudaTypedefs.h&gt;</span></span>
+
+CUuuid uuid;
+CUdevice dev;
+CUresult status;
+<span class="hljs-type">int</span> cudaVersion;
+CUdriverProcAddressQueryResult driverStatus;
+
+status = <span class="hljs-built_in">cuDeviceGet</span>(&amp;dev, <span class="hljs-number">0</span>); <span class="hljs-comment">// Get device 0</span>
+<span class="hljs-comment">// handle status</span>
+
+<span class="hljs-comment">// Ensure a CUDA driver &gt;= 11.4 is installed or we will get an error from cuGetProcAddress</span>
+status = <span class="hljs-built_in">cuDriverGetVersion</span>(&amp;cudaVersion);
+<span class="hljs-keyword">if</span> (cudaVersion &gt;= <span class="hljs-number">11040</span>) {
+   PFN_cuDeviceGetUuid_v11040 pfn_cuDeviceGetUuid;
+   status = <span class="hljs-built_in">cuGetProcAddress</span>(<span class="hljs-string">&quot;cuDeviceGetUuid&quot;</span>, &amp;pfn_cuDeviceGetUuid, <span class="hljs-number">11040</span>, CU_GET_PROC_ADDRESS_DEFAULT, &amp;driverStatus);
+   <span class="hljs-keyword">if</span>(CUDA_SUCCESS == status &amp;&amp; pfn_cuDeviceGetUuid) {
+      <span class="hljs-built_in">pfn_cuDeviceGetUuid</span>(&amp;uuid, dev);
+   }
+}
+</code></pre>
+<h2 id="4234-cugetprocaddress-使用规范">4.23.4. <code>cuGetProcAddress</code> 使用规范</h2>
+<p>在使用 <code>cuGetProcAddress</code> 时，应当牢记以下核心规范：</p>
+<ul>
+<li>在代码中显式硬编码传入 <code>cuGetProcAddress</code> 的 CUDA 版本号，使其与所声明的函数指针 <code>typedef</code> 版本严格匹配（切勿传入编译期常量如 <code>CUDA_VERSION</code>，也切勿传入运行期动态查询值如 <code>cuDriverGetVersion</code> 返回的结果）。</li>
+<li>在调用 <code>cuGetProcAddress</code> 之前，先检查当前已安装的驱动程序版本（例如通过 <code>cuDriverGetVersion</code> 查询）是否满足最低版本要求；否则调用将预期返回错误，或者可能返回不符合预期的符号版本。</li>
+</ul>
+<h3 id="42341-runtime-api-使用规范">4.23.4.1. Runtime API 使用规范</h3>
+<p>除非另有特别说明，由于 CUDA Runtime API <code>cudaGetDriverEntryPointByVersion</code> 同样允许用户按指定 CUDA 驱动版本检索符号，其遵循与驱动入口点 <code>cuGetProcAddress</code> 相同的使用规范。</p>
+<h2 id="4235-判定-cugetprocaddress-失败原因">4.23.5. 判定 <code>cuGetProcAddress</code> 失败原因</h2>
+<p><code>cuGetProcAddress</code> 可能发生两类错误：（1）<strong>API 调用/用法错误</strong>；（2）<strong>无法找到所请求的驱动 API</strong>。第一类错误通过 API 自身的 <code>CUresult</code> 返回值上报，例如向 <code>pfn</code> 参数传入 <code>NULL</code> 指针，或者传入无效的 <code>flags</code> 标志位。</p>
+<p>第二类错误则编码在输出参数 <code>CUdriverProcAddressQueryResult *symbolStatus</code> 中，可用于进一步区分驱动程序无法定位目标符号的具体原因。考察以下示例：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// cuDeviceGetExecAffinitySupport was introduced in release CUDA 11.4</span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda.h&gt;</span></span>
+CUdriverProcAddressQueryResult driverStatus;
+cudaVersion = ...;
+status = <span class="hljs-built_in">cuGetProcAddress</span>(<span class="hljs-string">&quot;cuDeviceGetExecAffinitySupport&quot;</span>, &amp;pfn, cudaVersion, <span class="hljs-number">0</span>, &amp;driverStatus);
+<span class="hljs-keyword">if</span> (CUDA_SUCCESS == status) {
+    <span class="hljs-keyword">if</span> (CU_GET_PROC_ADDRESS_VERSION_NOT_SUFFICIENT == driverStatus) {
+        <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;We can use the new feature when you upgrade cudaVersion to 11.4, but CUDA driver is good to go!\n&quot;</span>);
+        <span class="hljs-comment">// Indicating cudaVersion was &lt; 11.4 but run against a CUDA driver &gt;= 11.4</span>
+    }
+    <span class="hljs-keyword">else</span> <span class="hljs-keyword">if</span> (CU_GET_PROC_ADDRESS_SYMBOL_NOT_FOUND == driverStatus) {
+        <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Please update both CUDA driver and cudaVersion to at least 11.4 to use the new feature!\n&quot;</span>);
+        <span class="hljs-comment">// Indicating driver is &lt; 11.4 since string not found, doesn&#x27;t matter what cudaVersion was</span>
+    }
+    <span class="hljs-keyword">else</span> <span class="hljs-keyword">if</span> (CU_GET_PROC_ADDRESS_SUCCESS == driverStatus &amp;&amp; pfn) {
+        <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;You&#x27;re using cudaVersion and CUDA driver &gt;= 11.4, using new feature!\n&quot;</span>);
+        <span class="hljs-built_in">pfn</span>();
+    }
+}
+</code></pre>
+<p>第一种情形返回状态码 <code>CU_GET_PROC_ADDRESS_VERSION_NOT_SUFFICIENT</code>，表示驱动程序在内部符号表中找到了对应的 <code>symbol</code>，但该 API 是在高于传入参数 <code>cudaVersion</code> 的 CUDA 版本中才引入的。在上述示例中，当运行环境安装了 CUDA 11.4 或更新版本的驱动程序，而调用方传入的 <code>cudaVersion</code> 小于或等于 <code>11030</code> 时，就会得到 <code>CU_GET_PROC_ADDRESS_VERSION_NOT_SUFFICIENT</code>。这是因为 <code>cuDeviceGetExecAffinitySupport</code> 是在 CUDA 11.4（<code>11040</code>）中才首次引入的。</p>
+<p>第二种情形返回状态码 <code>CU_GET_PROC_ADDRESS_SYMBOL_NOT_FOUND</code>，表示在当前 CUDA 驱动程序中根本未能查找到该 <code>symbol</code>。导致该结果的原因通常有两类：一是当前安装的驱动程序版本过旧而不支持该 CUDA 函数，二是传入的符号名称字符串存在拼写错误。对于后者，沿用上例，如果开发者将 <code>symbol</code> 误写为 <code>&quot;CUDeviceGetExecAffinitySupport&quot;</code>（注意开头的 <code>CU</code> 被误写成大写），<code>cuGetProcAddress</code> 会因为字符串无法匹配而找不到该 API。对于前者，典型场景是开发者在支持该新 API 的较新 CUDA 驱动上完成了程序开发，但将应用部署到了版本更旧的 CUDA 驱动环境中。同样以上例说明：若开发者在 CUDA 11.4 或更高版本的驱动上开发并测试通过，但实际部署目标机器上安装的是 CUDA 11.3 驱动，那么部署后 <code>cuGetProcAddress</code> 将不再成功，而是在 <code>driverStatus</code> 中返回 <code>CU_GET_PROC_ADDRESS_SYMBOL_NOT_FOUND</code>。</p>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../04-22-graphics-interop/"><span class="pager-dir">← 上一节 (4.22)</span><span class="pager-title">4.22 图形 API 互操作</span></a>
+        <a class="pager-card next" href="../05-01-compute-capabilities/"><span class="pager-dir">下一节 (5.1) →</span><span class="pager-title">5.1 计算能力规格表</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#4231-概述">4.23.1. 概述</a></li><li class="toc-h2"><a href="#4232-驱动函数类型定义driver-function-typedefs">4.23.2. 驱动函数类型定义（Driver Function Typedefs）</a></li><li class="toc-h2"><a href="#4233-驱动函数检索">4.23.3. 驱动函数检索</a></li><li class="toc-h3"><a href="#42331-使用-driver-api-检索">4.23.3.1. 使用 Driver API 检索</a></li><li class="toc-h3"><a href="#42332-使用-runtime-api-检索">4.23.3.2. 使用 Runtime API 检索</a></li><li class="toc-h3"><a href="#42333-检索每线程默认流版本">4.23.3.3. 检索每线程默认流版本</a></li><li class="toc-h3"><a href="#42334-访问新增-cuda-特性">4.23.3.4. 访问新增 CUDA 特性</a></li><li class="toc-h2"><a href="#4234-cugetprocaddress-使用规范">4.23.4. cuGetProcAddress 使用规范</a></li><li class="toc-h3"><a href="#42341-runtime-api-使用规范">4.23.4.1. Runtime API 使用规范</a></li><li class="toc-h2"><a href="#4235-判定-cugetprocaddress-失败原因">4.23.5. 判定 cuGetProcAddress 失败原因</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

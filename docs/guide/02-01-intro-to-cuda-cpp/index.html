@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2.1 CUDA C++ 编程入门（Intro to CUDA C++） · 交互精学版 · CUDA Programming Guide</title>
+  <meta name="description" content="核函数定义与 &lt;&lt;&lt;grid, block&gt;&gt;&gt; 启动、内存分配、错误检查与事件计时" />
+  <link rel="stylesheet" href="../../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>交互精学版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="./" class="active">交互精学版</a>
+        <a href="../../02-01-intro-to-cuda-cpp/" class="">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link active" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">2.1 · 交互精学版</div>
+        <h1 class="chapter-title">2.1 CUDA C++ 编程入门（Intro to CUDA C++）</h1>
+        <p class="chapter-subtitle">核函数定义与 &lt;&lt;&lt;grid, block&gt;&gt;&gt; 启动、内存分配、错误检查与事件计时</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../../02-01-intro-to-cuda-cpp/">切换至完整译文版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>本精学指南针对「2.1 CUDA C++ 编程入门」进行深度硬件级与系统级拆解。相比原版入门教程偏重 API 语法演示，本页重点打通五个在实际 CUDA 工程中极易踩坑的核心机制：<strong>双端编译与修饰符语义、精确的启动配置数学与三维线性寻址、显式页锁定 DMA 与统一内存底层路径、同步 vs 异步错误传播状态机、以及 GPU 事件计时与主机墙钟计时的陷阱对比</strong>。</p>
+<h2 id="一全局位置与学习路线图一次-cuda-c-启动如何穿透软硬件栈">一、全局位置与学习路线图：一次 CUDA C++ 启动如何穿透软硬件栈</h2>
+<p>当你在 C++ 源码中写下 <code>vecAdd&lt;&lt;&lt;blocks, threads&gt;&gt;&gt;(devA, devB, devC, N)</code> 时，代码并非像普通 C++ 函数那样直接跳转到子程序地址，而是依次穿越<strong>编译期双路分离、主机运行时校验、PCIe 命令队列异步派发、GPU 硬件调度器分派</strong>四层架构：</p>
+<pre><code class="hljs language-text">  .cu 源码 (__host__ / __device__ / __global__)
+         │
+         ▼ [编译期: nvcc 驱动分离编译]
+  ┌──────────────────────────┬──────────────────────────┐
+  │ 主机编译路径 (g++/clang)   │ 设备编译路径 (cicc/ptxas) │
+  │ 未定义 __CUDA_ARCH__      │ 定义 __CUDA_ARCH__=900    │
+  │ &lt;&lt;&lt;&gt;&gt;&gt; 展开为 Runtime API │ 生成 PTX / SASS 嵌入 Fatbin│
+  └────────────┬─────────────┴─────────────┬────────────┘
+               └──────────────┬────────────┘
+                              ▼ [运行期: Host 线程]
+     CUDA Runtime API (libcudart) ──► 校验 grid/block/smem 合法性
+                              │       (仅此处触发同步 Launch 配置错误)
+                              ▼
+     CUDA Driver API (libcuda)   ──► 写入 PCIe/NVLink Pushbuffer 命令队列
+                              │       (Host 线程立即返回，异步继续执行)
+                              ▼
+     GPU GigaThread Engine       ──► 将 Thread Blocks / Clusters 分发至 GPC &amp; SM
+                              │
+                              ▼
+     SM Warp Schedulers          ──► 32 线程 SIMT 锁步发射指令、访问 HBM/SMEM
+</code></pre>
+<div class="callout"><p><strong>核心定位与前置认知</strong><br>
+本章解决的核心系统问题是<strong>异构执行模型在 C++ 中的控制面与数据面契约</strong>：</p>
+<ul>
+<li><strong>控制面</strong>：如何通过执行配置（<code>&lt;&lt;&lt;grid, block, smem, stream&gt;&gt;&gt;</code>）将逻辑并发规模映射到硬件 SM/GPC 拓扑，并理解主机-设备之间的异步提交、同步屏障与错误回传时序；</li>
+<li><strong>数据面</strong>：如何在分离地址空间（显式 <code>cudaMalloc</code>/<code>cudaMemcpy</code>）与统一虚拟地址空间（<code>cudaMallocManaged</code>）之间权衡控制精度与开发成本。</li>
+</ul>
+</div>
+<hr>
+<h2 id="二函数执行空间与变量存储修饰符完全解析">二、函数执行空间与变量存储修饰符完全解析</h2>
+<h3 id="21-函数修饰符矩阵与-cudaarch-双路编译边界">2.1 函数修饰符矩阵与 <code>__CUDA_ARCH__</code> 双路编译边界</h3>
+<p><code>nvcc</code> 在编译 <code>.cu</code> 文件时会对源码执行<strong>至少两次解析</strong>：一次面向主机 CPU（不定义 <code>__CUDA_ARCH__</code>），一次或多次面向目标 GPU 架构（定义 <code>__CUDA_ARCH__</code>，如 <code>sm_80</code> 为 <code>800</code>，<code>sm_90</code> 为 <code>900</code>）。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">修饰符组合</th>
+<th style="text-align:left">调用发起方</th>
+<th style="text-align:left">实际执行设备</th>
+<th style="text-align:left">返回值限制</th>
+<th style="text-align:left">典型用途与硬件语义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>__global__</code></td>
+<td style="text-align:left">Host（或设备端动态并行 CDP）</td>
+<td style="text-align:left">GPU</td>
+<td style="text-align:left">必须为 <code>void</code></td>
+<td style="text-align:left">核函数入口；不能是类成员函数（静态成员除外）；异步启动</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>__device__</code></td>
+<td style="text-align:left"><code>__global__</code> / <code>__device__</code></td>
+<td style="text-align:left">GPU</td>
+<td style="text-align:left">任意合法类型</td>
+<td style="text-align:left">设备端辅助函数；编译器默认激进内联以消除调用栈开销</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>__host__</code>（默认）</td>
+<td style="text-align:left">Host</td>
+<td style="text-align:left">CPU</td>
+<td style="text-align:left">任意合法类型</td>
+<td style="text-align:left">普通 C++ 主机函数</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>__host__ __device__</code></td>
+<td style="text-align:left">Host 与 GPU 均可</td>
+<td style="text-align:left">CPU 与 GPU 双份编译</td>
+<td style="text-align:left">任意合法类型</td>
+<td style="text-align:left">通用数学/几何工具、结构体方法、Functor、Lambda</td>
+</tr>
+</tbody>
+</table></div>
+<div class="callout"><p><strong>工程陷阱：严禁使用 <code>#ifdef __CUDA_ARCH__</code> 改变结构体内存布局或函数签名</strong><br>
+由于主机编译通道与设备编译通道对 <code>__CUDA_ARCH__</code> 的判断结果相反，如果用 <code>#ifdef __CUDA_ARCH__</code> 条件增减 <code>struct</code> 成员变量或改变 <code>sizeof(T)</code>，会导致 Host 与 Device 对同一块显存中结构体字段偏移量的解读完全错位（ABI 不一致），引发极难排查的静默数据损坏。<code>__CUDA_ARCH__</code> 只能用于<strong>函数体内部实现分支</strong>（例如设备端选用 <code>rsqrtf</code> / <code>__fmaf_rn</code>，主机端回退至 <code>std::sqrt</code>）。</p>
+</div>
+<h3 id="22-变量修饰符与-gpu-物理内存层级映射">2.2 变量修饰符与 GPU 物理内存层级映射</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">修饰符</th>
+<th style="text-align:left">物理内存位置</th>
+<th style="text-align:left">作用域</th>
+<th style="text-align:left">生命周期</th>
+<th style="text-align:left">典型延迟与工程要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">无修饰符（核函数内局部变量）</td>
+<td style="text-align:left">SM 寄存器文件（溢出入 Local Memory）</td>
+<td style="text-align:left">单线程私有</td>
+<td style="text-align:left">单线程执行期</td>
+<td style="text-align:left">~1 cycle（寄存器）；若动态索引数组或寄存器耗尽则溢出至 HBM 支撑的 Local Memory（经 L1/L2）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>__shared__</code></td>
+<td style="text-align:left">SM 片上 SRAM（与 L1 共享）</td>
+<td style="text-align:left">Thread Block（CTA）内共享</td>
+<td style="text-align:left">Thread Block 生命周期</td>
+<td style="text-align:left">~20–30 cycles；支持 <code>__syncthreads()</code> 块内协作；须防 32-Bank 冲突</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>__device__</code>（文件作用域）</td>
+<td style="text-align:left">Global Memory（HBM）</td>
+<td style="text-align:left">全 Grid 及 Host（通过 <code>cudaMemcpyToSymbol</code>）</td>
+<td style="text-align:left">应用程序生命周期</td>
+<td style="text-align:left">~400–600 cycles；全芯片共享，经 L2 缓存</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>__constant__</code>（文件作用域）</td>
+<td style="text-align:left">Constant Memory（HBM + 专用只读常量缓存）</td>
+<td style="text-align:left">全 Grid（设备只读，Host 可写）</td>
+<td style="text-align:left">应用程序生命周期</td>
+<td style="text-align:left">单次上限 64 KB；当同一 Warp 内 32 线程读取<strong>同一地址</strong>时可单周期广播</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>__managed__</code>（文件作用域）</td>
+<td style="text-align:left">Unified Memory</td>
+<td style="text-align:left">Host 与全 GPU 共享同一指针</td>
+<td style="text-align:left">应用程序生命周期</td>
+<td style="text-align:left">底层按需页迁移或硬件一致性访问（GH200/ATS/HMM）</td>
+</tr>
+</tbody>
+</table></div>
+<p>点击下方交互图谱，逐层对照 CUDA 各级内存的延迟量级、带宽特征与分配接口：</p>
+<div data-widget="cuda-memory-hierarchy"></div>
+<hr>
+<h2 id="三启动配置精确数学与-1d2d3d-dim3-线性索引推导">三、启动配置精确数学与 1D/2D/3D <code>dim3</code> 线性索引推导</h2>
+<h3 id="31-四参数执行配置与硬件上限表">3.1 四参数执行配置与硬件上限表</h3>
+<p>三重尖括号语法的完整形式为：</p>
+<pre><code class="hljs language-cpp">kernel&lt;&lt;&lt;gridDim, blockDim, dynamicSharedMemBytes, stream&gt;&gt;&gt;(args...);
+</code></pre>
+<ul>
+<li><code>gridDim</code>（<code>dim3</code>）：网格中线程块的三维数量；</li>
+<li><code>blockDim</code>（<code>dim3</code>）：每个线程块中线程的三维数量；</li>
+<li><code>dynamicSharedMemBytes</code>（<code>size_t</code>，默认 <code>0</code>）：每个线程块额外动态分配的共享内存字节数（核函数内以 <code>extern __shared__ T smem[];</code> 引用）；</li>
+<li><code>stream</code>（<code>cudaStream_t</code>，默认 <code>0</code>）：该核函数提交的 CUDA 流句柄。</li>
+</ul>
+<p>所有计算能力（Compute Capability 3.0 至 10.0/12.0）对 <code>blockDim</code> 与 <code>gridDim</code> 的通用硬件硬约束如下：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">维度约束项</th>
+<th style="text-align:left">硬件上限值</th>
+<th style="text-align:left"><code>cudaDeviceProp</code> 对应字段</th>
+<th style="text-align:left">违规后果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">单块总线程数 $B_x \cdot B_y \cdot B_z$</td>
+<td style="text-align:left">$\le 1024$</td>
+<td style="text-align:left"><code>maxThreadsPerBlock</code></td>
+<td style="text-align:left">同步返回 <code>cudaErrorInvalidConfiguration</code> / <code>cudaErrorInvalidValue</code></td>
+</tr>
+<tr>
+<td style="text-align:left">单块三维分量上限 $(B_x, B_y, B_z)$</td>
+<td style="text-align:left">$(1024, 1024, 64)$</td>
+<td style="text-align:left"><code>maxThreadsDim[3]</code></td>
+<td style="text-align:left">同上（例如 <code>block(1, 1, 128)</code> 虽然总线程 128 $\le$ 1024，但 $B_z > 64$ 仍非法！）</td>
+</tr>
+<tr>
+<td style="text-align:left">网格三维分量上限 $(G_x, G_y, G_z)$</td>
+<td style="text-align:left">$(2^{31}-1, 65535, 65535)$</td>
+<td style="text-align:left"><code>maxGridSize[3]</code></td>
+<td style="text-align:left">同上</td>
+</tr>
+</tbody>
+</table></div>
+<p>在生产代码中，不应硬编码硬件参数，而应通过 <strong><code>cudaGetDeviceProperties</code></strong> 或更轻量的 <strong><code>cudaDeviceGetAttribute</code></strong> 在初始化阶段查询设备属性：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">inspectDeviceLimits</span><span class="hljs-params">(<span class="hljs-type">int</span> devId = <span class="hljs-number">0</span>)</span> </span>{
+    cudaDeviceProp prop{};
+    <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaGetDeviceProperties</span>(&amp;prop, devId));
+    <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;GPU %d: %s (CC %d.%d), SMs = %d\n&quot;</span>,
+           devId, prop.name, prop.major, prop.minor, prop.multiProcessorCount);
+    <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;  maxThreadsPerBlock = %d, maxThreadsDim = (%d, %d, %d)\n&quot;</span>,
+           prop.maxThreadsPerBlock,
+           prop.maxThreadsDim[<span class="hljs-number">0</span>], prop.maxThreadsDim[<span class="hljs-number">1</span>], prop.maxThreadsDim[<span class="hljs-number">2</span>]);
+    <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;  maxGridSize = (%d, %d, %d), sharedMemPerBlock = %zu KB\n&quot;</span>,
+           prop.maxGridSize[<span class="hljs-number">0</span>], prop.maxGridSize[<span class="hljs-number">1</span>], prop.maxGridSize[<span class="hljs-number">2</span>],
+           prop.sharedMemPerBlock / <span class="hljs-number">1024</span>);
+
+    <span class="hljs-comment">// 高频路径推荐 cudaDeviceGetAttribute：避免填充整个大结构体带来的额外开销</span>
+    <span class="hljs-type">int</span> smCount = <span class="hljs-number">0</span>;
+    <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaDeviceGetAttribute</span>(&amp;smCount, cudaDevAttrMultiProcessorCount, devId));
+}
+</code></pre>
+<h3 id="32-向上取整除法的严格证明与-int32-溢出陷阱">3.2 向上取整除法的严格证明与 <code>int32</code> 溢出陷阱</h3>
+<p>给定待处理元素总数 $N \ge 1$ 和每块线程数 $B \ge 1$，所需最少线程块数为：</p>
+<p>\[
+G = \left\lceil \frac{N}{B} \right\rceil
+\]</p>
+<p><strong>证明 $\lfloor (N + B - 1) / B \rfloor = \lceil N / B \rceil$</strong>：<br>
+将 $N$ 写成带余除法形式 $N = qB + r$，其中 $q = \lfloor N/B \rfloor$，$0 \le r \le B - 1$：</p>
+<ol>
+<li>若 $r = 0$（整除）：$\lceil N/B \rceil = q$，而 $\left\lfloor \frac{qB + B - 1}{B} \right\rfloor = q + \left\lfloor \frac{B-1}{B} \right\rfloor = q + 0 = q$；</li>
+<li>若 $1 \le r \le B - 1$（有余数）：$\lceil N/B \rceil = q + 1$，而 $B \le r + B - 1 \le 2B - 2 < 2B$，故 $\left\lfloor \frac{qB + r + B - 1}{B} \right\rfloor = q + 1$。</li>
+</ol>
+<p><strong>工程溢出陷阱</strong>：当 $N$ 使用 32 位有符号整数 <code>int</code> 且非常接近 $\text{INT\_MAX} = 2^{31} - 1$（例如处理 21.4 亿元素的大张量）时，表达式 <code>N + B - 1</code> 会发生<strong>有符号整数溢出（Signed Integer Overflow）</strong>，变成负数，导致 <code>blocks</code> 为负或极大无符号数从而触发启动失败！</p>
+<p>安全写法对比：</p>
+<ul>
+<li><strong>推荐 1（CCCL 标准库）</strong>：<code>cuda::ceil_div(N, B)</code>（需 <code>#include &lt;cuda/cmath&gt;</code>），内部正确处理无溢出向上取整；</li>
+<li><strong>推荐 2（手写防溢出，适用 $N > 0$）</strong>：<code>size_t blocks = (static_cast&lt;size_t&gt;(N) - 1) / B + 1;</code>（先减 1 再除后加 1，永不发生加法上溢）。</li>
+</ul>
+<h3 id="33-1d-2d-3d-dim3-坐标映射与合并访存约束">3.3 1D / 2D / 3D <code>dim3</code> 坐标映射与合并访存约束</h3>
+<figure class="book-figure"><img src="../../assets/images/grid-of-thread-blocks.png" alt="网格与线程块层次结构（Grid of Thread Blocks），展示二维 Grid 中按 (blockIdx.x, blockIdx.y) 排布的线程块，以及块内按 (threadIdx.x, threadIdx.y) 排布的线程" loading="lazy" /><figcaption>网格与线程块层次结构（Grid of Thread Blocks），展示二维 Grid 中按 (blockIdx.x, blockIdx.y) 排布的线程块，以及块内按 (threadIdx.x, threadIdx.y) 排布的线程</figcaption></figure>
+<p>对于不同维度的张量/数组，标准全局坐标与行主序（Row-Major）线性偏移推导如下：</p>
+<ol>
+<li>
+<p><strong>一维向量（长度 $N$）</strong>：
+\[
+   i = \text{blockIdx.x} \cdot \text{blockDim.x} + \text{threadIdx.x}, \quad \text{合法条件：} i < N
+   \]</p>
+</li>
+<li>
+<p><strong>二维矩阵（高 $H$ 行 $\times$ 宽 $W$ 列，行主序存储 <code>A[row * W + col]</code>）</strong>：
+\[
+   \text{col} = \text{blockIdx.x} \cdot \text{blockDim.x} + \text{threadIdx.x}, \qquad \text{row} = \text{blockIdx.y} \cdot \text{blockDim.y} + \text{threadIdx.y}
+   \]
+\[
+   \text{linearIdx} = \text{row} \cdot W + \text{col}, \quad \text{合法条件：} (\text{col} < W) \land (\text{row} < H)
+   \]
+启动配置：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">dim3 <span class="hljs-title">block</span><span class="hljs-params">(<span class="hljs-number">16</span>, <span class="hljs-number">16</span>)</span></span>;
+<span class="hljs-function">dim3 <span class="hljs-title">grid</span><span class="hljs-params">(cuda::ceil_div(W, (<span class="hljs-type">int</span>)block.x), cuda::ceil_div(H, (<span class="hljs-type">int</span>)block.y))</span></span>;
+</code></pre>
+<p><strong>为什么必须将 <code>.x</code> 映射到列（<code>col</code>）而非行（<code>row</code>）？</strong><br>
+GPU 硬件按 <strong><code>threadIdx.x</code> 变化最快</strong>的顺序将线程块划分为 32 线程一组的 <strong>Warp</strong>：
+\[
+   \text{tid}_{\text{inBlock}} = \text{threadIdx.x} + \text{blockDim.x} \cdot \left(\text{threadIdx.y} + \text{blockDim.y} \cdot \text{threadIdx.z}\right)
+   \]
+当 <code>.x</code> 对应行主序矩阵的 <code>col</code> 时，同一 Warp 中相邻 <code>lane</code> 的地址差为 $+4\text{ B}$（<code>float</code>），32 线程恰好命中<strong>单个连续 128 字节缓存行（4 个 32B Sector）</strong>，实现 <strong>100% 合并访存（Coalescing）</strong>；如果反过来把 <code>.x</code> 映射到 <code>row</code>，相邻线程跨度变成 $W \times 4\text{ B}$，每条访存指令裂变为 32 次离散事务，有效 HBM 带宽暴跌至理论值的 $\frac{1}{8} \sim \frac{1}{32}$！</p>
+</li>
+<li>
+<p><strong>三维体数据（深度 $D \times$ 高度 $H \times$ 宽度 $W$，行主序 <code>V[(z * H + y) * W + x]</code>）</strong>：
+\[
+   x = b_x B_x + t_x, \quad y = b_y B_y + t_y, \quad z = b_z B_z + t_z
+   \]
+\[
+   \text{linearIdx} = (z \cdot H + y) \cdot W + x, \quad \text{合法条件：} (x < W) \land (y < H) \land (z < D)
+   \]
+而通用的“三维网格全局平坦线程 ID”（在无需矩阵坐标系时使用）为：
+\[
+   \text{blockId} = \text{blockIdx.x} + \text{gridDim.x} \cdot (\text{blockIdx.y} + \text{gridDim.y} \cdot \text{blockIdx.z})
+   \]
+\[
+   \text{globalTid} = \text{blockId} \cdot (\text{blockDim.x} \cdot \text{blockDim.y} \cdot \text{blockDim.z}) + \text{tid}_{\text{inBlock}}
+   \]</p>
+</li>
+</ol>
+<h3 id="34-为什么-threads-256-是合理的起点sm-占用率验证">3.4 为什么 <code>threads = 256</code> 是合理的起点？（SM 占用率验证）</h3>
+<p>原文提到“每块 256 线程往往是不错的起点”。从硬件约束看：</p>
+<ul>
+<li>256 是 Warp 大小（32）的整数倍（8 个 Warp），无半空 Warp 浪费；</li>
+<li>在 Hopper/Ampere（每 SM 最大 64 Warps）上，单 SM 可驻留 8 个 256 线程的 Block 达到 100% 理论占用率；</li>
+<li>相比 1024 线程的大 Block，256 线程在每线程寄存器较高（如 64–96 个）或共享内存较大时，粒度更细、更容易在 SM 上装下多个 Block，避免因单块资源超限导致 SM 剩余资源空置。</li>
+</ul>
+<p>可使用下方交互模拟器拖动 <code>blockDim</code>、寄存器数与共享内存大小，直观验证硬件资源如何决定活跃 Block 数与 Occupancy：</p>
+<div data-widget="cuda-occupancy-calc"></div>
+<hr>
+<h2 id="四显式页锁定-dma-与统一内存的底层传输路径">四、显式页锁定 DMA 与统一内存的底层传输路径</h2>
+<p>在 2.1.3 节中，官方分别演示了 <code>cudaMallocManaged</code> 与 <code>cudaMallocHost</code> + <code>cudaMalloc</code> + <code>cudaMemcpy</code>。两者在 PCIe / 操作系统虚拟内存层的差异极其显著：</p>
+<figure class="book-figure"><img src="../../assets/images/unified-memory-explainer.png" alt="统一内存工作原理示意图：展示 CPU 与 GPU 共享统一虚拟地址空间，以及驱动按页按需迁移与一致性访问机制" loading="lazy" /><figcaption>统一内存工作原理示意图：展示 CPU 与 GPU 共享统一虚拟地址空间，以及驱动按页按需迁移与一致性访问机制</figcaption></figure>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">对比维度</th>
+<th style="text-align:left">普通 <code>malloc</code> + <code>cudaMemcpy</code></th>
+<th style="text-align:left"><code>cudaMallocHost</code>（页锁定）+ <code>cudaMemcpy</code></th>
+<th style="text-align:left"><code>cudaMallocManaged</code>（统一内存）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Host 物理页状态</td>
+<td style="text-align:left">可换出（Pageable）</td>
+<td style="text-align:left">钉死在物理 RAM（Pinned）</td>
+<td style="text-align:left">由驱动管理（按需在 CPU RAM 与 GPU HBM 间迁移）</td>
+</tr>
+<tr>
+<td style="text-align:left">PCIe DMA 路径</td>
+<td style="text-align:left"><strong>两跳拷贝</strong>：CPU 先拷到驱动内部临时 Pinned 缓冲区，GPU DMA 再读出</td>
+<td style="text-align:left"><strong>一跳直达</strong>：GPU Copy Engine 通过 PCIe 直接 DMA 读取主机物理页</td>
+<td style="text-align:left">GPU 访问缺页时触发 GPU Page Fault，驱动按页迁移数据并更新页表</td>
+</tr>
+<tr>
+<td style="text-align:left">异步传输能力</td>
+<td style="text-align:left"><code>cudaMemcpyAsync</code> 退化为同步阻塞</td>
+<td style="text-align:left">支持真正的 <code>cudaMemcpyAsync</code> 与计算-拷贝重叠</td>
+<td style="text-align:left">支持 <code>cudaMemPrefetchAsync</code> 异步预取消除缺页抖动</td>
+</tr>
+<tr>
+<td style="text-align:left">典型陷阱</td>
+<td style="text-align:left">带宽减半且阻塞 Host CPU 核</td>
+<td style="text-align:left">过度锁页导致 OS 可用内存枯竭、引发全局 Swap 抖动</td>
+<td style="text-align:left">首次访问冷启动缺页延迟高；若 CPU/GPU 交替细粒度读写同一页会触发“页乒乓（Thrashing）”</td>
+</tr>
+</tbody>
+</table></div>
+<div class="callout"><p><strong>关于 <code>cudaMemcpyDefault</code> 的前提</strong><br>
+示例中使用 <code>cudaMemcpyDefault</code> 让运行时自动推断拷贝方向。该特性依赖 <strong>统一虚拟寻址（Unified Virtual Addressing, UVA）</strong>——在现代 64 位系统上默认开启，CUDA 运行时通过检查指针所属虚拟地址区间自动区分 Host 指针与 Device 指针（包括具体哪张 GPU 卡）。对于多 GPU 或混合内存指针代码，<code>cudaMemcpyDefault</code> 比手动硬编码 <code>cudaMemcpyHostToDevice</code> 更不易因方向写反导致段错误。</p>
+</div>
+<hr>
+<h2 id="五深度剖析同步错误-vs-异步错误传播生命周期">五、深度剖析：同步错误 vs 异步错误传播生命周期</h2>
+<p>CUDA 错误检查最容易让工程师产生错觉的地方在于：<strong>写了一行 <code>CUDA_CHECK(cudaGetLastError())</code> 在核函数后面，就以为核函数执行一定没出错</strong>。事实上，CUDA 的错误分为两类性质截然不同的故障，它们在时间轴上出现在完全不同的位置。</p>
+<h3 id="51-host-device-启动与错误传播生命周期全景图">5.1 Host-Device 启动与错误传播生命周期全景图</h3>
+<pre><code class="hljs language-text">Host Thread (CPU)                        PCIe Command Queue        GPU Hardware (SM)
+──────────────────────────────────────────────────────────────────────────────────────────
+1. vecAdd&lt;&lt;&lt;blocks, threads&gt;&gt;&gt;(...)
+   │
+   ├─► Runtime 同步参数校验 (cuLaunchKernel)
+   │   检查: blockDim &lt;= (1024,1024,64),
+   │         B_x*B_y*B_z &lt;= 1024,
+   │         dynamicSmem &lt;= limit,
+   │         核函数符号/二进制有效
+   │
+   │   [情况 A: 配置非法，如 &lt;&lt;&lt;8192, 4096&gt;&gt;&gt;]
+   │   └─► 立刻写入 per-thread error = cudaErrorInvalidConfiguration (非粘性)
+   │       不向 GPU 队列入队！
+   │
+   │   [情况 B: 配置合法，但内核里会越界访存 C[999999999]]
+   │   └─► 校验通过！将 Launch 指令推入 ───────► [ Pushbuffer 队列 ]
+   │       Host 线程立即返回 (error = cudaSuccess)     │
+   │                                                   │ (微秒~毫秒级异步延迟)
+2. CUDA_CHECK(cudaGetLastError())                      │
+   ├─► 情况 A: 立刻捕获 &quot;invalid argument&quot; 并重置状态为 cudaSuccess
+   └─► 情况 B: 此时 GPU 可能还没开始跑！返回 cudaSuccess！(假安全！)
+                                                       ▼
+3. Host 继续执行其他 CPU 逻辑...              GPU 拉取指令并在 SM 上执行核函数
+                                                       │
+                                                       ▼ (执行到非法地址解引用)
+                                              MMU 硬件触发 Page Fault / Illegal Access
+                                                       │
+                                              Driver 异步标记 CUDA Context 为故障态
+                                              (Sticky Error: cudaErrorIllegalAddress)
+                                                       │
+4. CUDA_CHECK(cudaDeviceSynchronize()) ◄───────────────┘
+   └─► 等待队列排空时，感知到 GPU 异步故障！
+       返回 cudaErrorIllegalAddress (700)！
+
+5. 后续任意 CUDA API (如 cudaMalloc / cudaMemcpy / cudaFree)
+   └─► 因为 Context 已被粘性错误污染，后续全部调用持续返回 cudaErrorIllegalAddress！
+</code></pre>
+<h3 id="52-为什么-cudagetlasterror-紧跟-ltltltgtgtgt-抓不到非法内存访问">5.2 为什么 <code>cudaGetLastError()</code> 紧跟 <code>&lt;&lt;&lt;&gt;&gt;&gt;</code> 抓不到非法内存访问？</h3>
+<p>因为 <code>vecAdd&lt;&lt;&lt;blocks, threads&gt;&gt;&gt;(...)</code> 是<strong>异步入队</strong>操作：</p>
+<ol>
+<li>在 <code>&lt;&lt;&lt;&gt;&gt;&gt;</code> 返回的纳秒/微秒时刻，Runtime 只完成了 <strong>CPU 侧的参数合法性检查与命令封包</strong>，GPU 上的 SM 甚至还未从 Pushbuffer 取出该内核；</li>
+<li>因此紧跟其后的 <code>cudaGetLastError()</code> <strong>只能捕获两类错误</strong>：
+<ul>
+<li>本次启动的<strong>同步配置错误</strong>（如 <code>blockDim = 4096</code>、<code>sharedMem</code> 超出硬件上限、核函数未编译对应架构的 PTX/SASS 导致 <code>cudaErrorNoKernelImageForDevice</code>）；</li>
+<li><strong>更早之前</strong>某次异步操作遗留、尚未被消费的错误码；</li>
+</ul>
+</li>
+<li>核函数真正执行期间发生的<strong>异步执行错误</strong>（非法显存地址 <code>cudaErrorIllegalAddress</code>、未对齐访问 <code>cudaErrorMisalignedAddress</code>、<code>assert()</code> 触发 <code>cudaErrorAssert</code>、设备端 Watchdog 超时 <code>cudaErrorLaunchTimeout</code>），要等到 GPU 真正执行到出错指令并反馈给驱动之后，才会在<strong>下一个同步点</strong>（<code>cudaDeviceSynchronize</code>、<code>cudaStreamSynchronize</code>、同步 <code>cudaMemcpy</code>）或之后的 CUDA API 调用上暴露出来。</li>
+</ol>
+<h3 id="53-cudagetlasterror-vs-cudapeekatlasterror-与粘性非粘性错误">5.3 <code>cudaGetLastError</code> vs <code>cudaPeekAtLastError</code> 与粘性/非粘性错误</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">错误/API 机制</th>
+<th style="text-align:left">是否清除线程错误状态</th>
+<th style="text-align:left">对非粘性错误（如启动参数错误）的行为</th>
+<th style="text-align:left">对粘性错误（如 <code>cudaErrorIllegalAddress</code>）的行为</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>cudaPeekAtLastError()</code></td>
+<td style="text-align:left"><strong>不清除</strong></td>
+<td style="text-align:left">返回错误码，下次查询仍返回该错误码</td>
+<td style="text-align:left">返回错误码，Context 仍处于损坏态</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>cudaGetLastError()</code></td>
+<td style="text-align:left"><strong>清除（重置为 <code>cudaSuccess</code>）</strong></td>
+<td style="text-align:left">返回错误码并将线程错误状态重置为 <code>cudaSuccess</code>，后续调用可恢复正常</td>
+<td style="text-align:left">返回错误码；虽然名义上清除了线程槽，但<strong>受损的 CUDA Context 不可恢复</strong>，后续几乎所有涉及设备的 API 仍会持续报错（<code>cudaErrorIllegalAddress</code>），必须退出进程（或仅在特殊场景下隔离重建）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>cudaStreamQuery</code> / <code>cudaEventQuery</code> 返回 <code>cudaErrorNotReady</code></td>
+<td style="text-align:left">不影响全局错误状态</td>
+<td style="text-align:left"><strong>特例</strong>：<code>cudaErrorNotReady</code> 仅表示异步任务尚未完成，<strong>不是错误</strong>，不会被写入线程错误状态，也不会被 <code>cudaGetLastError()</code> / <code>cudaPeekAtLastError()</code> 返回</td>
+<td style="text-align:left">若异步任务已因粘性错误中止，查询接口会返回对应的真实错误码</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="54-生产级两段式错误排查工作流">5.4 生产级两段式错误排查工作流</h3>
+<ol>
+<li>
+<p><strong>标准双检查范式</strong>（开发与测试阶段）：</p>
+<pre><code class="hljs language-cpp">vecAdd&lt;&lt;&lt;blocks, threads&gt;&gt;&gt;(devA, devB, devC, vectorLength);
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaGetLastError</span>());        <span class="hljs-comment">// 第一关：同步捕获 Launch 配置错误或历史残留错误</span>
+<span class="hljs-meta">#<span class="hljs-keyword">ifdef</span> DEBUG</span>
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaDeviceSynchronize</span>());   <span class="hljs-comment">// 第二关：强制同步，精确将异步错误定位到当前核函数</span>
+<span class="hljs-meta">#<span class="hljs-keyword">endif</span></span>
+</code></pre>
+<p><em>(注：Release 生产路径中切忌在每个核函数后无条件插入 <code>cudaDeviceSynchronize()</code>，否则会彻底摧毁 CPU-GPU 异步流水线并引入严重同步气泡！)</em></p>
+</li>
+<li>
+<p><strong>精准归因工具组合</strong>：</p>
+<ul>
+<li><strong><code>CUDA_LAUNCH_BLOCKING=1</code></strong>：强制每次核函数启动变为同步执行，让异步非法访存立刻在触发它的那一行内核处暴露（仅用于调试，严禁线上开启）；</li>
+<li><strong><code>CUDA_LOG_FILE=stderr</code>（Driver r570+）</strong>：直接输出驱动层精确诊断文本（例如明确指出 <code>block dimensions of (4096,1,1) exceeds corresponding maximum value of (1024,1024,64)</code>），彻底告别仅看到模糊的 <code>&quot;invalid argument&quot;</code>；</li>
+<li><strong><code>compute-sanitizer --tool memcheck ./app</code></strong>：定位到核函数内具体越界源码行号与线程 ID。</li>
+</ul>
+</li>
+</ol>
+<hr>
+<h2 id="六性能计时陷阱cudaeventelapsedtime-vs-主机墙钟计时">六、性能计时陷阱：<code>cudaEventElapsedTime</code> vs 主机墙钟计时</h2>
+<p>初学者在测试 <code>vecAdd</code> 加速比时，极易写出下面这段<strong>严重失真</strong>的主机墙钟计时代码：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// ❌ 错误示范 1：未同步的 Host 墙钟计时 —— 测的根本不是 GPU 执行时间！</span>
+<span class="hljs-keyword">auto</span> t0 = std::chrono::high_resolution_clock::<span class="hljs-built_in">now</span>();
+vecAdd&lt;&lt;&lt;blocks, threads&gt;&gt;&gt;(devA, devB, devC, N);
+<span class="hljs-keyword">auto</span> t1 = std::chrono::high_resolution_clock::<span class="hljs-built_in">now</span>();
+<span class="hljs-comment">// 结果往往只有 ~5 微秒，得出“有效显存带宽 100 TB/s”的荒谬结论！</span>
+</code></pre>
+<h3 id="三大计时陷阱拆解">三大计时陷阱拆解</h3>
+<ol>
+<li><strong>陷阱 1（异步入队假象）</strong>：未加同步时，<code>std::chrono</code> 只测出了 CPU 将 Launch 命令写入 Pushbuffer 的发射耗时（约 $3\sim 10\,\mu\text{s}$），核函数此时尚未在 GPU 上跑完。</li>
+<li><strong>陷阱 2（冷启动与上下文初始化污染）</strong>：根据 2.1.6 节，若未提前调用 <code>cudaSetDevice(0)</code>（CUDA 12.0+）和一次 Warmup 核函数启动，首次计时会将 CUDA Primary Context 创建、PTX JIT 编译、GPU 频率从空闲 P8 档位拉升至满频 P0 的数百毫秒全部算入内核耗时。</li>
+<li><strong>陷阱 3（Host 墙钟 + <code>cudaDeviceSynchronize</code> 的抖动与串行化代价）</strong>：即便前后都加了 <code>cudaDeviceSynchronize()</code>，主机墙钟仍包含 CPU-GPU 同步往返延迟、操作系统线程调度抖动，且无法在多流并发场景中精确隔离某一条流内单个核函数的纯 GPU 执行时间。</li>
+</ol>
+<h3 id="标准生产级计时方案cudaeventt-gpu-硬件时间戳">标准生产级计时方案：<code>cudaEvent_t</code> GPU 硬件时间戳</h3>
+<p><code>cudaEventRecord(ev, stream)</code> 会向指定流插入一个硬件时间戳记录点；GPU 硬件在执行流到达该位置时直接读取 GPU 高精度时钟计数器，完全不受 CPU 发射延迟与 OS 调度抖动干扰：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// ✅ 正确示范：Warmup + cudaEventElapsedTime 精确测量 GPU 端纯执行时间</span>
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaSetDevice</span>(<span class="hljs-number">0</span>)); <span class="hljs-comment">// CUDA 12.0+ 显式触发运行时与主上下文初始化</span>
+
+<span class="hljs-comment">// 1. 预热（完成 JIT、缓存预热、GPU 时钟升频）</span>
+vecAdd&lt;&lt;&lt;blocks, threads&gt;&gt;&gt;(devA, devB, devC, N);
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaDeviceSynchronize</span>());
+
+<span class="hljs-comment">// 2. 创建事件对象</span>
+cudaEvent_t start, stop;
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaEventCreate</span>(&amp;start));
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaEventCreate</span>(&amp;stop));
+
+<span class="hljs-comment">// 3. 在目标流（此处为默认流 0）中记录起止时间戳</span>
+<span class="hljs-keyword">constexpr</span> <span class="hljs-type">int</span> iters = <span class="hljs-number">100</span>;
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaEventRecord</span>(start, <span class="hljs-number">0</span>));
+<span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; iters; ++i) {
+    vecAdd&lt;&lt;&lt;blocks, threads&gt;&gt;&gt;(devA, devB, devC, N);
+}
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaEventRecord</span>(stop, <span class="hljs-number">0</span>));
+
+<span class="hljs-comment">// 4. 仅等待 stop 事件完成（比 cudaDeviceSynchronize 粒度更细）</span>
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaEventSynchronize</span>(stop));
+
+<span class="hljs-type">float</span> totalMs = <span class="hljs-number">0.0f</span>;
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaEventElapsedTime</span>(&amp;totalMs, start, stop));
+<span class="hljs-type">float</span> avgMs = totalMs / iters;
+
+<span class="hljs-comment">// 计算有效显存带宽：每个元素读 A (4B) + 读 B (4B) + 写 C (4B) = 12 Bytes</span>
+<span class="hljs-type">double</span> bytesMoved = <span class="hljs-number">3.0</span> * <span class="hljs-keyword">static_cast</span>&lt;<span class="hljs-type">double</span>&gt;(N) * <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>);
+<span class="hljs-type">double</span> bwGBs = (bytesMoved / (avgMs * <span class="hljs-number">1e-3</span>)) / <span class="hljs-number">1e9</span>;
+<span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Avg kernel time: %.4f ms | Effective HBM BW: %.2f GB/s\n&quot;</span>, avgMs, bwGBs);
+
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaEventDestroy</span>(start));
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaEventDestroy</span>(stop));
+</code></pre>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">计时方法</th>
+<th style="text-align:left">测量对象</th>
+<th style="text-align:left">精度量级</th>
+<th style="text-align:left">优缺点与适用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Host <code>std::chrono</code>（无同步）</td>
+<td style="text-align:left">仅 CPU Launch 提交开销</td>
+<td style="text-align:left">误导性</td>
+<td style="text-align:left"><strong>严禁用于核函数性能评估</strong>；仅在专门剖析 CPU 发射瓶颈（如对比 CUDA Graphs）时有意义</td>
+</tr>
+<tr>
+<td style="text-align:left">Host <code>std::chrono</code> + <code>cudaDeviceSynchronize</code></td>
+<td style="text-align:left">CPU 提交 + GPU 执行 + 同步返回总端到端墙钟</td>
+<td style="text-align:left">数微秒~数十微秒（受 OS 抖动影响）</td>
+<td style="text-align:left">适合评估包含主机开销在内的<strong>端到端延迟（End-to-End Latency）</strong>；会阻塞所有并发流</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>cudaEventElapsedTime</code></td>
+<td style="text-align:left">GPU 流内两事件点之间的纯设备硬件时钟差</td>
+<td style="text-align:left">~0.5 $\mu\text{s}$</td>
+<td style="text-align:left"><strong>微基准测试核函数纯 GPU 耗时与有效带宽的黄金标准</strong>；跨流无干扰</td>
+</tr>
+<tr>
+<td style="text-align:left">Nsight Systems / Nsight Compute</td>
+<td style="text-align:left">全系统时间轴 / 单内核硬件计数器（PMU）</td>
+<td style="text-align:left">纳秒级 / 时钟周期级</td>
+<td style="text-align:left">生产调优与 Roofline、Warp Stall 根因分析的最终工具</td>
+</tr>
+</tbody>
+</table></div>
+<hr>
+<h2 id="七线程块簇cc-90与运行时上下文生命周期要点">七、线程块簇（CC 9.0+）与运行时上下文生命周期要点</h2>
+<h3 id="71-硬件层级完整映射与簇启动约束">7.1 硬件层级完整映射与簇启动约束</h3>
+<p>自 Hopper（<code>sm_90</code>）起，CUDA 在 Thread Block（CTA）之上增加了 <strong>Thread Block Cluster</strong> 层级，使软件抽象与物理硬件硅片拓扑完全对齐：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">软件并发层级</th>
+<th style="text-align:left">硬件物理映射</th>
+<th style="text-align:left">片上共享与硬件同步原语</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Thread</td>
+<td style="text-align:left">SM 内单个执行通道（Lane）</td>
+<td style="text-align:left">私有寄存器</td>
+</tr>
+<tr>
+<td style="text-align:left">Warp（32 Threads）</td>
+<td style="text-align:left">SM Sub-partition（Warp Scheduler）</td>
+<td style="text-align:left"><code>__syncwarp()</code> / Warp Shuffle</td>
+</tr>
+<tr>
+<td style="text-align:left">Thread Block（CTA）</td>
+<td style="text-align:left">单个 SM（Streaming Multiprocessor）</td>
+<td style="text-align:left"><code>__shared__</code> + <code>__syncthreads()</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Thread Block Cluster（CC 9.0+）</strong></td>
+<td style="text-align:left"><strong>单个 GPC（GPU Processing Cluster）</strong></td>
+<td style="text-align:left"><strong>Distributed Shared Memory + <code>cluster.sync()</code></strong></td>
+</tr>
+<tr>
+<td style="text-align:left">Grid</td>
+<td style="text-align:left">整张 GPU</td>
+<td style="text-align:left">Global Memory（HBM / L2）</td>
+</tr>
+</tbody>
+</table></div>
+<figure class="book-figure"><img src="../../assets/images/grid-of-clusters.png" alt="线程块簇网格结构（Grid of Thread Block Clusters）：簇内各线程块被保证协同调度在同一 GPC 上，通过片上高速互联访问分布式共享内存" loading="lazy" /><figcaption>线程块簇网格结构（Grid of Thread Block Clusters）：簇内各线程块被保证协同调度在同一 GPC 上，通过片上高速互联访问分布式共享内存</figcaption></figure>
+<p>使用编译期属性 <code>__cluster_dims__(Cx, Cy, Cz)</code> 配合三重尖括号启动时，务必遵守三条硬性契约：</p>
+<ol>
+<li><strong>整除性约束</strong>：每个维度的网格块数必须能被对应维度的簇尺寸整除，即 $\text{gridDim.x} \bmod C_x = 0$、$\text{gridDim.y} \bmod C_y = 0$、$\text{gridDim.z} \bmod C_z = 0$，否则启动同步报错；</li>
+<li><strong>维度语义兼容性</strong>：核函数内读取的 <code>gridDim</code> 仍然以<strong>线程块数量</strong>计（不是簇数量），因此已有基于 <code>blockIdx</code> 和 <code>gridDim</code> 的全局索引代码无需修改；</li>
+<li><strong>可移植规模上限</strong>：单簇最大可移植块数为 <strong>8</strong>（$C_x \cdot C_y \cdot C_z \le 8$）；在 MIG 切分的小实例或非标准 GPC 规模 GPU 上，需提前用 <code>cudaOccupancyMaxPotentialClusterSize</code> 查询实际支持的上限。</li>
+</ol>
+<h3 id="72-cuda-120-主上下文初始化与静态全局对象-ub-陷阱">7.2 CUDA 12.0 主上下文初始化与静态全局对象 UB 陷阱</h3>
+<div class="callout"><p><strong>高频线上崩溃排查：全局静态 RAII 包装类析构时调用 <code>cudaFree</code></strong><br>
+许多 C++ 工程师喜欢写一个全局 <code>GpuBuffer</code> 单例对象，在析构函数中调用 <code>cudaFree(ptr)</code>。程序正常退出 <code>main()</code> 后，C++ 运行时按逆序销毁静态对象；此时 CUDA Runtime 的内部全局状态可能<strong>已经被卸载或销毁</strong>，再调用 <code>cudaFree</code> 会触发 <code>cudaErrorCudartUnloading</code> 甚至直接段错误（Segmentation Fault）。<br>
+<strong>正确做法</strong>：所有持有 CUDA 资源（显存、流、事件、上下文）的对象生命周期必须严格限定在 <code>main()</code> 函数作用域内部，在 <code>main()</code> 返回之前显式释放完毕。</p>
+</div>
+<hr>
+<h2 id="八工程深度演练与自测思考题">八、工程深度演练与自测思考题</h2>
+<details class="problem-details"><summary>演练 1：二维矩阵加法的 dim3 配置、int32 溢出与合并访存纠错</summary><div class="details-body"><p><strong>题目</strong>：某工程师为行主序存储的二维浮点矩阵（高 $H = 4096$ 行、宽 $W = 3000$ 列）编写了如下 CUDA 代码。请找出其中隐藏的<strong>三个严重缺陷（1 个性能缺陷、1 个功能越界缺陷、1 个大数据量整数溢出风险）</strong>并给出修正后的完整代码。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">matAddBuggy</span><span class="hljs-params">(<span class="hljs-type">const</span> <span class="hljs-type">float</span>* A, <span class="hljs-type">const</span> <span class="hljs-type">float</span>* B, <span class="hljs-type">float</span>* C, <span class="hljs-type">int</span> H, <span class="hljs-type">int</span> W)</span> </span>{
+    <span class="hljs-type">int</span> row = blockIdx.x * blockDim.x + threadIdx.x;
+    <span class="hljs-type">int</span> col = blockIdx.y * blockDim.y + threadIdx.y;
+    <span class="hljs-type">int</span> idx = row * W + col;
+    C[idx] = A[idx] + B[idx];
+}
+
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">launchBuggy</span><span class="hljs-params">(<span class="hljs-type">const</span> <span class="hljs-type">float</span>* dA, <span class="hljs-type">const</span> <span class="hljs-type">float</span>* dB, <span class="hljs-type">float</span>* dC, <span class="hljs-type">int</span> H, <span class="hljs-type">int</span> W)</span> </span>{
+    <span class="hljs-function">dim3 <span class="hljs-title">block</span><span class="hljs-params">(<span class="hljs-number">32</span>, <span class="hljs-number">32</span>)</span></span>;
+    <span class="hljs-function">dim3 <span class="hljs-title">grid</span><span class="hljs-params">((H + block.x - <span class="hljs-number">1</span>) / block.x, (W + block.y - <span class="hljs-number">1</span>) / block.y)</span></span>;
+    matAddBuggy&lt;&lt;&lt;grid, block&gt;&gt;&gt;(dA, dB, dC, H, W);
+}
+</code></pre>
+<p><strong>完整解答与剖析</strong>：</p>
+<ol>
+<li><strong>缺陷 1（功能越界 Bug）</strong>：由于 $W = 3000$ 不是 $32$ 的整数倍，$\lceil 3000 / 32 \rceil = 94$，实际启动了 $94 \times 32 = 3008$ 列线程。最后 8 列线程满足 <code>col &gt;= 3000</code>，因为核函数缺少 <code>if (row &lt; H &amp;&amp; col &lt; W)</code> 边界检查，这 8 列线程会越界读写下一行甚至超出分配缓冲区末尾的显存，引发数据破坏或 <code>cudaErrorIllegalAddress</code>。</li>
+<li><strong>缺陷 2（严重非合并访存性能缺陷）</strong>：代码把变化最快的 <code>threadIdx.x</code> 映射到了 <code>row</code>，把 <code>threadIdx.y</code> 映射到了 <code>col</code>。在行主序布局 <code>row * W + col</code> 中，同一 Warp 内相邻 32 个线程的 <code>row</code> 递增 1，访问步长（Stride）高达 $W \times 4 = 12000$ 字节！每次 32 线程访存被迫拆分为 32 个独立的 32B 显存事务，L2/HBM 带宽利用率暴跌至 $\frac{4}{32} = 12.5\%$。必须改为 <strong><code>col</code> 绑定 <code>.x</code>，<code>row</code> 绑定 <code>.y</code></strong>。</li>
+<li><strong>缺陷 3（大尺寸 <code>int32</code> 溢出风险）</strong>：当矩阵尺寸很大（如 $H \times W > 2^{31}-1$）时，<code>int idx = row * W + col</code> 及 <code>(W + block.x - 1)</code> 都会发生 32 位有符号整数溢出。应使用 <code>cuda::ceil_div</code> 计算网格尺寸，并在内部偏移计算中使用 <code>size_t</code> 或 <code>int64_t</code>。</li>
+</ol>
+<p><strong>修正代码</strong>：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/cmath&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cstddef&gt;</span></span>
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">matAddFixed</span><span class="hljs-params">(<span class="hljs-type">const</span> <span class="hljs-type">float</span>* __restrict__ A,
+                            <span class="hljs-type">const</span> <span class="hljs-type">float</span>* __restrict__ B,
+                            <span class="hljs-type">float</span>* __restrict__ C,
+                            <span class="hljs-type">int</span> H, <span class="hljs-type">int</span> W)</span> </span>{
+    <span class="hljs-type">int</span> col = blockIdx.x * blockDim.x + threadIdx.x; <span class="hljs-comment">// .x 沿连续列方向，保证 Warp 合并访存</span>
+    <span class="hljs-type">int</span> row = blockIdx.y * blockDim.y + threadIdx.y; <span class="hljs-comment">// .y 沿行方向</span>
+    <span class="hljs-keyword">if</span> (row &lt; H &amp;&amp; col &lt; W) {
+        <span class="hljs-type">size_t</span> idx = <span class="hljs-keyword">static_cast</span>&lt;<span class="hljs-type">size_t</span>&gt;(row) * <span class="hljs-keyword">static_cast</span>&lt;<span class="hljs-type">size_t</span>&gt;(W) + <span class="hljs-keyword">static_cast</span>&lt;<span class="hljs-type">size_t</span>&gt;(col);
+        C[idx] = A[idx] + B[idx];
+    }
+}
+
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">launchFixed</span><span class="hljs-params">(<span class="hljs-type">const</span> <span class="hljs-type">float</span>* dA, <span class="hljs-type">const</span> <span class="hljs-type">float</span>* dB, <span class="hljs-type">float</span>* dC, <span class="hljs-type">int</span> H, <span class="hljs-type">int</span> W)</span> </span>{
+    <span class="hljs-function">dim3 <span class="hljs-title">block</span><span class="hljs-params">(<span class="hljs-number">32</span>, <span class="hljs-number">8</span>)</span></span>; <span class="hljs-comment">// 256 线程/块：x=32 正好对齐 1 个完整 Warp 的连续行切片</span>
+    <span class="hljs-function">dim3 <span class="hljs-title">grid</span><span class="hljs-params">(cuda::ceil_div(W, <span class="hljs-keyword">static_cast</span>&lt;<span class="hljs-type">int</span>&gt;(block.x)),
+              cuda::ceil_div(H, <span class="hljs-keyword">static_cast</span>&lt;<span class="hljs-type">int</span>&gt;(block.y)))</span></span>;
+    matAddFixed&lt;&lt;&lt;grid, block&gt;&gt;&gt;(dA, dB, dC, H, W);
+    <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaGetLastError</span>());
+}
+</code></pre>
+</div></details>
+<details class="problem-details"><summary>演练 2：逐行追踪异步非法访存与粘性错误状态机的返回值</summary><div class="details-body"><p><strong>题目</strong>：假设 <code>devA</code>、<code>devB</code>、<code>devC</code> 仅分配了 <code>1024</code> 个 <code>float</code>（4 KB），且核函数 <code>vecAddNoBounds</code> 没有边界检查。请逐行推断下列代码中 <code>e1</code> 至 <code>e6</code> 分别返回什么 <code>cudaError_t</code> 值，并解释硬件与驱动层原因。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">vecAddNoBounds</span><span class="hljs-params">(<span class="hljs-type">float</span>* A, <span class="hljs-type">float</span>* B, <span class="hljs-type">float</span>* C)</span> </span>{
+    <span class="hljs-type">int</span> idx = blockIdx.x * blockDim.x + threadIdx.x;
+    C[idx] = A[idx] + B[idx];
+}
+
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">traceErrors</span><span class="hljs-params">(<span class="hljs-type">float</span>* devA, <span class="hljs-type">float</span>* devB, <span class="hljs-type">float</span>* devC)</span> </span>{
+    <span class="hljs-comment">// (A) 先触发一次非法配置启动</span>
+    vecAddNoBounds&lt;&lt;&lt;<span class="hljs-number">1</span>, <span class="hljs-number">2048</span>&gt;&gt;&gt;(devA, devB, devC);
+    cudaError_t e1 = <span class="hljs-built_in">cudaPeekAtLastError</span>();
+    cudaError_t e2 = <span class="hljs-built_in">cudaGetLastError</span>();
+    cudaError_t e3 = <span class="hljs-built_in">cudaGetLastError</span>();
+
+    <span class="hljs-comment">// (B) 再触发一次合法配置但必然严重越界的异步核函数（访问 1 亿个元素）</span>
+    vecAddNoBounds&lt;&lt;&lt;<span class="hljs-number">400000</span>, <span class="hljs-number">256</span>&gt;&gt;&gt;(devA, devB, devC);
+    cudaError_t e4 = <span class="hljs-built_in">cudaGetLastError</span>();
+    cudaError_t e5 = <span class="hljs-built_in">cudaDeviceSynchronize</span>();
+    <span class="hljs-type">float</span>* devD = <span class="hljs-literal">nullptr</span>;
+    cudaError_t e6 = <span class="hljs-built_in">cudaMalloc</span>(&amp;devD, <span class="hljs-number">1024</span>);
+}
+</code></pre>
+<p><strong>完整解答</strong>：</p>
+<ul>
+<li><strong><code>e1 = cudaErrorInvalidConfiguration</code>（或 <code>cudaErrorInvalidValue</code>）</strong>：单块线程数 <code>2048 &gt; 1024</code>，在 CPU 侧 <code>cuLaunchKernel</code> 校验阶段同步失败，写入主机线程错误状态。<code>cudaPeekAtLastError()</code> 读出该错误码但<strong>不清除</strong>状态。</li>
+<li><strong><code>e2 = cudaErrorInvalidConfiguration</code>（与 <code>e1</code> 相同）</strong>：因为上一步是 <code>Peek</code>，错误状态依然保留；本次 <code>cudaGetLastError()</code> 读出同一错误码，并<strong>将其重置为 <code>cudaSuccess</code></strong>（启动配置错误属于非粘性错误，GPU 上下文完好无损）。</li>
+<li><strong><code>e3 = cudaSuccess</code></strong>：错误状态已由 <code>e2</code> 清除，故返回成功。</li>
+<li><strong><code>e4 = cudaSuccess</code>（关键陷阱！）</strong>：网格 <code>400000</code> 与块 <code>256</code> 均在硬件允许范围内，参数校验通过并异步入队。紧跟其后的 <code>cudaGetLastError()</code> 在 GPU 尚未触发或尚未上报越界错误前就已执行完毕，因此返回 <code>cudaSuccess</code>。</li>
+<li><strong><code>e5 = cudaErrorIllegalAddress</code>（700）</strong>：<code>cudaDeviceSynchronize()</code> 阻塞等待队列排空；GPU 执行线程越过 4 KB 边界访问未映射虚拟页触发 MMU 异常，驱动将当前 CUDA 上下文标记为粘性故障态，并在同步返回时报告 <code>cudaErrorIllegalAddress</code>。</li>
+<li><strong><code>e6 = cudaErrorIllegalAddress</code>（700）</strong>：因为 GPU 发生非法访存属于<strong>粘性错误（Sticky Error）</strong>，整个 CUDA Context 已被破坏且无法在进程内简单通过 <code>cudaGetLastError()</code> 恢复，因此后续的 <code>cudaMalloc</code>（乃至 <code>cudaMemcpy</code>、<code>cudaFree</code> 等几乎所有运行时 API）都将持续返回 <code>cudaErrorIllegalAddress</code>。</li>
+</ul>
+</div></details>
+<details class="problem-details"><summary>演练 3：基于 Roofline 模型校验 vecAdd 的 cudaEvent 实测有效带宽</summary><div class="details-body"><p><strong>题目</strong>：在一张 HBM 理论峰值带宽为 $3350\text{ GB/s}$、FP32 峰值算力为 $67\text{ TFLOP/s}$ 的 Hopper H100 GPU 上运行 <code>vecAdd</code>，向量长度 $N = 2^{26} = 67{,}108{,}864$（每个 <code>float</code> 向量占 $256\text{ MiB}$）。</p>
+<ol>
+<li>计算该核函数的<strong>算术强度（Arithmetic Intensity, AI）</strong>，判断它属于计算受限（Compute-Bound）还是访存受限（Memory-Bound）；</li>
+<li>计算其理论最短执行时间 $T_{\min}$（单位：$\text{ms}$）；</li>
+<li>若某人用未同步的 <code>std::chrono</code> 测出耗时 $0.008\text{ ms}$，而用 <code>cudaEventElapsedTime</code> 测出耗时 $0.275\text{ ms}$，请计算两者的“表观有效带宽”，并解释为什么前者在物理上不可能成立，以及后者达到了多少百分比的 HBM 峰值带宽利用率。</li>
+</ol>
+<p><strong>完整推导与解答</strong>：</p>
+<ol>
+<li>
+<p><strong>算术强度（AI）与瓶颈判定</strong>：</p>
+<ul>
+<li>每个向量元素执行 $1$ 次 FP32 加法（$1\text{ FLOP}$）；</li>
+<li>每个向量元素需要从 HBM 读取 <code>A[i]</code>（$4\text{ B}$）和 <code>B[i]</code>（$4\text{ B}$），并向 HBM 写回 <code>C[i]</code>（$4\text{ B}$），总计数据搬运量 $12\text{ Bytes/element}$；</li>
+<li>因此算术强度为：
+\[
+     \text{AI} = \frac{1\text{ FLOP}}{12\text{ Bytes}} \approx 0.0833\text{ FLOP/Byte}
+     \]</li>
+<li>H100 的 FP32 脊点（Ridge Point）为：
+\[
+     \text{AI}_{\text{ridge}} = \frac{67 \times 10^{12}\text{ FLOP/s}}{3350 \times 10^{9}\text{ Byte/s}} = 20\text{ FLOP/Byte}
+     \]</li>
+<li>由于 $0.0833 \ll 20$，<code>vecAdd</code> 是极度典型的<strong>访存受限（Memory-Bound）</strong>算子，性能完全由 HBM 带宽决定。</li>
+</ul>
+</li>
+<li>
+<p><strong>理论最短执行时间 $T_{\min}$</strong>：</p>
+<ul>
+<li>总访存字节数：
+\[
+     \text{Bytes} = 3 \times 67{,}108{,}864 \times 4\text{ B} = 805{,}306{,}368\text{ B} \approx 0.8053\text{ GB}
+     \]</li>
+<li>理论最短耗时：
+\[
+     T_{\min} = \frac{0.805306\text{ GB}}{3350\text{ GB/s}} \approx 0.0002404\text{ s} = 0.2404\text{ ms}
+     \]</li>
+</ul>
+</li>
+<li>
+<p><strong>两种计时结果的带宽校验</strong>：</p>
+<ul>
+<li><strong>未同步 <code>std::chrono</code>（$0.008\text{ ms}$）</strong>：表观带宽 $= \frac{0.8053\text{ GB}}{8 \times 10^{-6}\text{ s}} \approx 100{,}663\text{ GB/s} \approx 100.7\text{ TB/s}$，超过 H100 HBM 物理带宽上限 30 倍！原因正如第六节所析：它测到的只是 CPU 将 kernel launch 命令推入队列的 $8\,\mu\text{s}$ 发射开销，并非 GPU 执行耗时。</li>
+<li><strong><code>cudaEventElapsedTime</code>（$0.275\text{ ms}$）</strong>：
+\[
+     \text{BW}_{\text{eff}} = \frac{0.805306\text{ GB}}{0.275 \times 10^{-3}\text{ s}} \approx 2928.4\text{ GB/s}
+     \]
+带宽利用率 $= \frac{2928.4}{3350} \approx 87.4\%$，非常贴合实际 H100 在流式合并访存下的真实可达 HBM 有效带宽（通常为理论峰值的 $85\% \sim 90\%$）。</li>
+</ul>
+</li>
+</ol>
+</div></details>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../01-03-cuda-platform/"><span class="pager-dir">← 上一节 (1.3)</span><span class="pager-title">1.3 CUDA 平台生态</span></a>
+        <a class="pager-card next" href="../02-02-intro-to-cuda-python/"><span class="pager-dir">下一节 (2.2) →</span><span class="pager-title">2.2 CUDA Python 入门</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#一全局位置与学习路线图一次-cuda-c-启动如何穿透软硬件栈">一、全局位置与学习路线图：一次 CUDA C++ 启动如何穿透软硬件栈</a></li><li class="toc-h2"><a href="#二函数执行空间与变量存储修饰符完全解析">二、函数执行空间与变量存储修饰符完全解析</a></li><li class="toc-h3"><a href="#21-函数修饰符矩阵与-cudaarch-双路编译边界">2.1 函数修饰符矩阵与 __CUDA_ARCH__ 双路编译边界</a></li><li class="toc-h3"><a href="#22-变量修饰符与-gpu-物理内存层级映射">2.2 变量修饰符与 GPU 物理内存层级映射</a></li><li class="toc-h2"><a href="#三启动配置精确数学与-1d2d3d-dim3-线性索引推导">三、启动配置精确数学与 1D/2D/3D dim3 线性索引推导</a></li><li class="toc-h3"><a href="#31-四参数执行配置与硬件上限表">3.1 四参数执行配置与硬件上限表</a></li><li class="toc-h3"><a href="#32-向上取整除法的严格证明与-int32-溢出陷阱">3.2 向上取整除法的严格证明与 int32 溢出陷阱</a></li><li class="toc-h3"><a href="#33-1d-2d-3d-dim3-坐标映射与合并访存约束">3.3 1D / 2D / 3D dim3 坐标映射与合并访存约束</a></li><li class="toc-h3"><a href="#34-为什么-threads-256-是合理的起点sm-占用率验证">3.4 为什么 threads = 256 是合理的起点？（SM 占用率验证）</a></li><li class="toc-h2"><a href="#四显式页锁定-dma-与统一内存的底层传输路径">四、显式页锁定 DMA 与统一内存的底层传输路径</a></li><li class="toc-h2"><a href="#五深度剖析同步错误-vs-异步错误传播生命周期">五、深度剖析：同步错误 vs 异步错误传播生命周期</a></li><li class="toc-h3"><a href="#51-host-device-启动与错误传播生命周期全景图">5.1 Host-Device 启动与错误传播生命周期全景图</a></li><li class="toc-h3"><a href="#52-为什么-cudagetlasterror-紧跟-ltltltgtgtgt-抓不到非法内存访问">5.2 为什么 cudaGetLastError() 紧跟 &amp;lt;&amp;lt;&amp;lt;&amp;gt;&amp;gt;&amp;gt; 抓不到非法内存访问？</a></li><li class="toc-h3"><a href="#53-cudagetlasterror-vs-cudapeekatlasterror-与粘性非粘性错误">5.3 cudaGetLastError vs cudaPeekAtLastError 与粘性/非粘性错误</a></li><li class="toc-h3"><a href="#54-生产级两段式错误排查工作流">5.4 生产级两段式错误排查工作流</a></li><li class="toc-h2"><a href="#六性能计时陷阱cudaeventelapsedtime-vs-主机墙钟计时">六、性能计时陷阱：cudaEventElapsedTime vs 主机墙钟计时</a></li><li class="toc-h3"><a href="#三大计时陷阱拆解">三大计时陷阱拆解</a></li><li class="toc-h3"><a href="#标准生产级计时方案cudaeventt-gpu-硬件时间戳">标准生产级计时方案：cudaEvent_t GPU 硬件时间戳</a></li><li class="toc-h2"><a href="#七线程块簇cc-90与运行时上下文生命周期要点">七、线程块簇（CC 9.0+）与运行时上下文生命周期要点</a></li><li class="toc-h3"><a href="#71-硬件层级完整映射与簇启动约束">7.1 硬件层级完整映射与簇启动约束</a></li><li class="toc-h3"><a href="#72-cuda-120-主上下文初始化与静态全局对象-ub-陷阱">7.2 CUDA 12.0 主上下文初始化与静态全局对象 UB 陷阱</a></li><li class="toc-h2"><a href="#八工程深度演练与自测思考题">八、工程深度演练与自测思考题</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../../assets/app.js"></script>
+  <script src="../../assets/widgets.js"></script>
+</body>
+</html>

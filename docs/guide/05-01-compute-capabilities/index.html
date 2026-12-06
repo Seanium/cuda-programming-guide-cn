@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>5.1 计算能力全规格表（Compute Capabilities） · 交互精学版 · CUDA Programming Guide</title>
+  <meta name="description" content="从 Volta/Ampere/Hopper 到 Blackwell (sm_100/120) 的硬件上限、指令与资源对照" />
+  <link rel="stylesheet" href="../../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>交互精学版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="./" class="active">交互精学版</a>
+        <a href="../../05-01-compute-capabilities/" class="">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link active" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">5.1 · 交互精学版</div>
+        <h1 class="chapter-title">5.1 计算能力全规格表（Compute Capabilities）</h1>
+        <p class="chapter-subtitle">从 Volta/Ampere/Hopper 到 Blackwell (sm_100/120) 的硬件上限、指令与资源对照</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../../05-01-compute-capabilities/">切换至完整译文版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p><strong>计算能力（Compute Capability，<code>X.Y</code>）</strong>绝非市场营销用的产品代号，而是 CUDA 软硬件栈之间最核心的 <strong>ISA 与微架构契约（Hardware-Software Contract）</strong>。从编译器 <code>nvcc</code> / <code>ptxas</code> 的指令选择与寄存器分配，到驱动层的 PTX JIT 翻译，再到内核启动时的硬件资源检查与 SM 调度器（GigaThread Engine）的块分配，一切底层决策都直接锚定在计算能力所定义的硅片上限与特性矩阵上。掌握从 Turing（<code>sm_75</code>）、Ampere（<code>sm_80</code>/<code>86</code>）、Ada（<code>sm_89</code>）、Hopper（<code>sm_90</code>）到 Blackwell（<code>sm_100</code>/<code>103</code>/<code>107</code> 与 <code>sm_120</code>/<code>121</code>）的硬件演化脉络，是从“能跑通 CUDA 代码”跃迁到“贴近 Roofline 理论峰值的系统工程师”的分水岭。</p>
+<h2 id="1-系统栈定位计算能力编码规则与三层编译目标体系">1. 系统栈定位：计算能力编码规则与三层编译目标体系</h2>
+<h3 id="11-主版本号major与次版本号minor的微架构语义">1.1 主版本号（Major）与次版本号（Minor）的微架构语义</h3>
+<p>计算能力 <code>X.Y</code> 由主版本号 <code>X</code> 与次版本号 <code>Y</code> 组成，二者在硬件设计中承担截然不同的角色：</p>
+<ul>
+<li><strong>主版本号 <code>X</code>（微架构世代）</strong>：标识 SM 执行流水线、调度器结构、张量核世代与内存子系统的根本性迭代。例如 <code>7.x</code>（Volta/Turing）、<code>8.x</code>（Ampere/Ada）、<code>9.0</code>（Hopper）、<code>10.x</code>（数据中心 Blackwell，如 B200/B300 系列）、<code>12.x</code>（消费级/工作站 Blackwell，如 GeForce RTX 50 系列）。</li>
+<li><strong>次版本号 <code>Y</code>（产品线 SKU 特化）</strong>：同一主架构下针对数据中心 HPC/AI 训练、边缘嵌入式（Jetson）或图形工作站/消费级显卡的面积与能效剪裁。观察官方表 33–36 的数据可以清晰看到这一分化规律：
+<ul>
+<li><strong>数据中心计算旗舰（<code>8.0</code>、<code>9.0</code>、<code>10.0</code>）</strong>：完整保留 <code>2:1</code> 的高配 FP64 标量吞吐与 FP64 Tensor Core、最高 <strong>64 Warps/SM（2048 线程/SM）</strong>、<strong>32 Blocks/SM</strong> 以及最大容量统一片上 SRAM（192 KB → 256 KB）。</li>
+<li><strong>消费级/图形工作站衍生版（<code>8.6</code>、<code>8.9</code>、<code>12.x</code>）</strong>：将 FP32:FP64 裁剪至 <code>64:1</code>、移除 FP64 Tensor Core、将单 SM 统一数据缓存收敛至 <strong>128 KB</strong>（最大 SMEM 100 KB，单 Block 上限 99 KB），每 SM 常驻线程缩减至 <strong>1536（48 Warps）</strong>，以将晶体管预算倾斜给 FP32/AI 推理吞吐与光线追踪单元。</li>
+<li><strong>专用高容量/高能效变体（<code>10.3</code>、<code>10.7</code>、<code>11.0</code>）</strong>：例如 <code>10.3</code> 保持 <code>256 KB</code> 统一缓存与 <code>64 Warps/SM</code>，但将标量 FP64 裁剪为 <code>64:1</code> 以极致优化 AI 算力密度；而 <strong><code>10.7</code></strong> 则呈现出独特的架构取舍——将统一数据缓存大幅扩容至 <strong>336 KB</strong>（最大 SMEM 达 <strong>328 KB/SM</strong>、<strong>327 KB/Block</strong>），同时将单 SM 常驻线程压至 <strong>1024（32 Warps）</strong> 与 <strong>16 Blocks/SM</strong>，并新增了面向数据完整性的 <strong>TMA 数据有效性报告（TMA Data Validity Reporting）</strong>。</li>
+</ul>
+</li>
+</ul>
+<h3 id="12-三层编译目标体系baseline-subset-family-f-subset-architecture-a">1.2 三层编译目标体系：<code>Baseline</code> $\subset$ <code>Family (f)</code> $\subset$ <code>Architecture (a)</code></h3>
+<p>在 Hopper（<code>sm_90</code>）之前，CUDA 坚持“单向递增兼容”假设：任何 <code>sm_X</code> 引入的新指令都会被所有后续 <code>sm_Y (Y &gt; X)</code> 永久继承。但随着第四代（Hopper <code>wgmma</code>）与第五代（Blackwell <code>tcgen05</code>）Tensor Core 在操作数排布、异步同步机制与片上暂存器（如 TMEM）上的剧烈革新，强制每一代硅片永久背负历史专用张量指令的解码与数据通路成本在物理上已不可持续。</p>
+<p>为此，NVIDIA 自 <code>9.0</code> 起引入 <strong><code>a</code>（Architecture-Specific）</strong>，自 <code>10.0</code> 起引入 <strong><code>f</code>（Family-Specific）</strong>，构建了严谨的<strong>三层特性集包含关系</strong>：</p>
+<pre><code class="hljs language-text">+=================================================================================+
+|   Architecture-Specific Target (后缀 a, e.g. compute_100a / sm_100a)            |
+|   - 包含该精确 CC 的全部专用指令（如特定代际张量核指令/独占硬件扩展）           |
+|   - 兼容性：仅限精确匹配的单一 CC（10.0 专用，不可在 10.3 或 12.0 运行）        |
+|                                                                                 |
+|   +-------------------------------------------------------------------------+   |
+|   |  Family-Specific Target (后缀 f, e.g. compute_100f / sm_100f)           |   |
+|   |  - 包含同家族跨次版本共享的专用加速指令子集                             |   |
+|   |  - 兼容性：同家族内向上兼容（compute_100f -&gt; 10.0 / 10.3 / 10.7）       |   |
+|   |                                                                         |   |
+|   |  +-------------------------------------------------------------------+  |   |
+|   |  |  Baseline Target (无后缀, e.g. compute_100 / sm_100)              |  |   |
+|   |  |  - 仅使用表 32 承诺永久延续的通用指令集                           |  |   |
+|   |  |  - 兼容性：向所有 &gt;= 10.0 的未来架构完全向前兼容（含 11.0/12.x）  |  |   |
+|   |  +-------------------------------------------------------------------+  |   |
+|   +-------------------------------------------------------------------------+   |
++=================================================================================+
+</code></pre>
+<p>从官方表 31 可以提炼出两条极易踩坑的家族边界规则：</p>
+<ol>
+<li><strong>单向子集性</strong>：<code>compute_100f</code> 兼容 <code>10.0 / 10.3 / 10.7</code>，而 <code>compute_103f</code> 仅兼容 <code>10.3 / 10.7</code>（不能倒退运行在 <code>10.0</code> 上），<code>compute_107f</code> 目前仅含 <code>10.7</code>（例如启用 <code>10.7</code> 专属的 TMA 数据有效性报告时必须指定 <code>compute_107f</code> 或 <code>compute_107a</code>）。</li>
+<li><strong>主版本号跨代隔离</strong>：数据中心 Blackwell（<code>10.x</code> 家族）与消费级/工作站 Blackwell（<code>12.x</code> 家族，如 <code>compute_120f</code> 覆盖 <code>12.0 / 12.1</code>）分属<strong>完全独立的家族</strong>。面向 <code>compute_100f</code> 编译的内核无法运行在 <code>sm_120</code>（RTX 5090）上，反之亦然——二者共享同一套基线 PTX，但底层 Tensor Core 与片上存储拓扑存在本质差异。</li>
+</ol>
+<hr>
+<h2 id="2-跨世代硬件演进全景从-turing-到-blackwell">2. 跨世代硬件演进全景：从 Turing 到 Blackwell</h2>
+<p>下表将官方表 32–36 的关键硬件硬指标整合为跨世代横向视图，并补全各代对应的 Tensor Core 指令演进与数据搬运引擎，便于在设计内核 Tile 与评估移植性时一眼锁定架构瓶颈：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">维度 / 硬件指标</th>
+<th style="text-align:center">Turing (<code>7.5</code>)</th>
+<th style="text-align:center">Ampere DC (<code>8.0</code>)</th>
+<th style="text-align:center">Ampere/Ada (<code>8.6</code>/<code>8.9</code>)</th>
+<th style="text-align:center">Hopper (<code>9.0</code>)</th>
+<th style="text-align:center">Blackwell DC (<code>10.0</code> / <code>10.3</code>)</th>
+<th style="text-align:center">Blackwell Ext (<code>10.7</code>)</th>
+<th style="text-align:center">Blackwell Client (<code>12.x</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>每 SM 最大常驻线程 / Warp</strong></td>
+<td style="text-align:center">1024 / 32</td>
+<td style="text-align:center"><strong>2048 / 64</strong></td>
+<td style="text-align:center">1536 / 48</td>
+<td style="text-align:center"><strong>2048 / 64</strong></td>
+<td style="text-align:center"><strong>2048 / 64</strong></td>
+<td style="text-align:center">1024 / 32</td>
+<td style="text-align:center">1536 / 48</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>每 SM 最大常驻 CTA (Block)</strong></td>
+<td style="text-align:center">16</td>
+<td style="text-align:center"><strong>32</strong></td>
+<td style="text-align:center">16 (<code>8.6</code>) / 24 (<code>8.9</code>)</td>
+<td style="text-align:center"><strong>32</strong></td>
+<td style="text-align:center"><strong>32</strong></td>
+<td style="text-align:center">16</td>
+<td style="text-align:center">24</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>每 SM 32-bit 寄存器文件</strong></td>
+<td style="text-align:center"><strong>64 K</strong> (256 KB)</td>
+<td style="text-align:center"><strong>64 K</strong> (256 KB)</td>
+<td style="text-align:center"><strong>64 K</strong> (256 KB)</td>
+<td style="text-align:center"><strong>64 K</strong> (256 KB)</td>
+<td style="text-align:center"><strong>64 K</strong> (256 KB)</td>
+<td style="text-align:center"><strong>64 K</strong> (256 KB)</td>
+<td style="text-align:center"><strong>64 K</strong> (256 KB)</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>单线程寄存器上限</strong></td>
+<td style="text-align:center">255</td>
+<td style="text-align:center">255</td>
+<td style="text-align:center">255</td>
+<td style="text-align:center">255</td>
+<td style="text-align:center">255</td>
+<td style="text-align:center">255</td>
+<td style="text-align:center">255</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>统一数据缓存 (L1+SMEM)</strong></td>
+<td style="text-align:center">96 KB</td>
+<td style="text-align:center">192 KB</td>
+<td style="text-align:center">128 KB</td>
+<td style="text-align:center">256 KB</td>
+<td style="text-align:center">256 KB</td>
+<td style="text-align:center"><strong>336 KB</strong></td>
+<td style="text-align:center">128 KB</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>SMEM 上限 (SM / 单 Block)</strong></td>
+<td style="text-align:center">64 / 64 KB</td>
+<td style="text-align:center">164 / 163 KB</td>
+<td style="text-align:center">100 / 99 KB</td>
+<td style="text-align:center">228 / 227 KB</td>
+<td style="text-align:center">228 / 227 KB</td>
+<td style="text-align:center"><strong>328 / 327 KB</strong></td>
+<td style="text-align:center">100 / 99 KB</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>最小剩余 L1/Texture 缓存</strong></td>
+<td style="text-align:center">32 KB</td>
+<td style="text-align:center">28 KB</td>
+<td style="text-align:center">28 KB</td>
+<td style="text-align:center">28 KB</td>
+<td style="text-align:center">28 KB</td>
+<td style="text-align:center">8 KB</td>
+<td style="text-align:center">28 KB</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>标量 FP32 : FP64 吞吐比</strong></td>
+<td style="text-align:center">32:1</td>
+<td style="text-align:center"><strong>2:1</strong></td>
+<td style="text-align:center">64:1</td>
+<td style="text-align:center"><strong>2:1</strong></td>
+<td style="text-align:center"><strong>2:1</strong> (<code>10.0</code>) / 64:1 (<code>10.3</code>)</td>
+<td style="text-align:center">4:1</td>
+<td style="text-align:center">64:1</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Tensor Core 核心数据格式</strong></td>
+<td style="text-align:center">FP16, INT8, INT4</td>
+<td style="text-align:center">+<strong>FP64, TF32, BF16</strong></td>
+<td style="text-align:center">无 FP64；<code>8.9</code> 新增 <strong>FP8</strong></td>
+<td style="text-align:center">+<strong>FP8</strong> (移除 INT4)</td>
+<td style="text-align:center">+<strong>FP6, FP4</strong> (<code>10.3</code> 无 FP64)</td>
+<td style="text-align:center">FP64~FP4 (无 INT8/4)</td>
+<td style="text-align:center">TF32~FP4, INT8 (无 FP64)</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Tensor Core 指令范式</strong></td>
+<td style="text-align:center">WMMA / 2nd MMA</td>
+<td style="text-align:center">3rd <code>mma.sync</code></td>
+<td style="text-align:center">3rd/4th <code>mma.sync</code></td>
+<td style="text-align:center">4th <strong>WGMMA</strong> (异步 Warpgroup)</td>
+<td style="text-align:center">5th <strong><code>tcgen05</code> + TMEM</strong> (2-CTA)</td>
+<td style="text-align:center">5th <strong><code>tcgen05</code> + TMEM</strong></td>
+<td style="text-align:center">5th MMA (寄存器累加)</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>异步数据搬运引擎</strong></td>
+<td style="text-align:center">无 (经寄存器 LDG/STS)</td>
+<td style="text-align:center"><code>cp.async</code> (逐线程)</td>
+<td style="text-align:center"><code>cp.async</code></td>
+<td style="text-align:center"><strong>TMA</strong> (单线程多维块+多播)</td>
+<td style="text-align:center"><strong>TMA</strong></td>
+<td style="text-align:center"><strong>TMA + 有效性报告</strong></td>
+<td style="text-align:center"><strong>TMA</strong></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Cluster / DSMEM 支持</strong></td>
+<td style="text-align:center">否</td>
+<td style="text-align:center">否</td>
+<td style="text-align:center">否</td>
+<td style="text-align:center"><strong>是</strong></td>
+<td style="text-align:center"><strong>是</strong></td>
+<td style="text-align:center"><strong>是</strong></td>
+<td style="text-align:center"><strong>是</strong></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Green Context 最小粒度/对齐</strong></td>
+<td style="text-align:center">2 / 2 SMs</td>
+<td style="text-align:center">4 / 2 SMs</td>
+<td style="text-align:center">4 / 2 SMs</td>
+<td style="text-align:center"><strong>8 / 8 SMs</strong></td>
+<td style="text-align:center"><strong>8 / 8 SMs</strong></td>
+<td style="text-align:center"><strong>8 / 8 SMs</strong></td>
+<td style="text-align:center"><strong>8 / 8 SMs</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="21-sm-微架构数据通路五代演进图解">2.1 SM 微架构数据通路五代演进图解</h3>
+<p>下面这张硬件框图完整勾勒了 SM 内部数据通路从 <code>sm_75/80</code> 到 <code>sm_90</code> 再到 <code>sm_100</code> 的三次范式级跃迁——核心矛盾始终围绕<strong>“算力暴涨 15× 以上，但 Register File 停留在 256 KB/SM”</strong>这一物理约束展开：</p>
+<pre><code class="hljs language-text">========================================================================================
+  [世代 A: Ampere sm_80]  同步 Warp 级 MMA + 逐线程 cp.async
+========================================================================================
+  HBM/L2 ==(cp.async, 绕过 RF 逐线程写)==&gt; [ Unified L1 / SMEM: 192 KB (SMEM&lt;=164KB) ]
+                                                         |
+                                              (ldmatrix 经交叉开关)
+                                                         v
+   +----------------------------------------------------------------------------------+
+   | 4 x Sub-Partition (每区: 1 Warp Scheduler + 16K x 32b RF = 64 KB; 总计 64K Regs) |
+   |   Operand A(RF) + Operand B(RF) + Acc C/D(RF) ==&gt; [ 3rd-Gen Tensor Core (mma) ]  |
+   +----------------------------------------------------------------------------------+
+   瓶颈: 1) 操作数 A/B 必须全部从 SMEM 搬入 RF，消耗大量 RF 带宽与容量；
+         2) 每个 Warp 独立发射地址计算与 cp.async，指令发射槽位开销高。
+
+========================================================================================
+  [世代 B: Hopper sm_90]  TMA 异步引擎 + WGMMA 直接消费 SMEM + Cluster DSMEM
+========================================================================================
+  HBM/L2 ==(TMA 引擎: 单线程发起 1D~5D 块搬运 + 硬件 Swizzle + Cluster 多播)==+
+                                                                              v
+  [ 邻近 SM (同 Cluster) ] &lt;===(SM-to-SM DSMEM)===&gt; [ Unified L1/SMEM: 256 KB (&lt;=228KB) ]
+                                                         | (直接送入 Tensor Core!)
+                                                         v
+   +----------------------------------------------------------------------------------+
+   | 4 x Sub-Partition (仍为 64K x 32b RF = 256 KB; 支持 setmaxnreg 动态在 Warp 间借调) |
+   |   Operand A(SMEM/RF) + Operand B(SMEM) + Acc C/D(RF) ==&gt; [ 4th-Gen WGMMA ]       |
+   +----------------------------------------------------------------------------------+
+   突破: B/A 直接从 SMEM 馈送至 4-Warp Warpgroup Tensor Core，释放 RF 带宽；
+   残留瓶颈: 巨型 MMA Tile 的 FP32 累加器 C/D 依然全部压在 64K 寄存器文件里！
+
+========================================================================================
+  [世代 C: Blackwell DC sm_100/103/107]  tcgen05 异步张量核 + 专用片上 TMEM (256 KB/SM)
+========================================================================================
+  HBM/L2 ==(TMA + 2-CTA Peer Load)==&gt; [ Unified L1/SMEM: 256 KB (10.7 达 336 KB!) ]
+                                                |
+                                                v  (单线程异步发射 tcgen05.mma)
+                                      +--------------------+
+                                      | 5th-Gen Tensor Core|  (支持 FP6/FP4 块缩放,
+                                      |  (支持 2-CTA 协同) |   2x 吞吐 + 更宽 Tile)
+                                      +---------+----------+
+                                                | (累加器 D 零接触通用 RF!)
+                                                v
+   +-----------------------------------+   +------------------------------------------+
+   | 64K x 32b 通用 Register File      |   | 专用 Tensor Memory (TMEM: 256 KB / SM)   |
+   | (完全解放！仅用于 Epilogue/标量)  |&lt;=&gt;| (128 lanes x 512 cols x 32b, 显式管理)   |
+   +-----------------------------------+   +------------------------------------------+
+</code></pre>
+<div class="callout"><p><strong>系统架构深水区：为什么 64K 寄存器文件跨越 5 代架构纹丝不动？</strong></p>
+<p>查看表 34 最令人震撼的数字之一是：<strong>从 <code>sm_75</code> 到 <code>sm_12.x</code>，每 SM 的 32 位寄存器总量始终精确锁定在 64 K（即 256 KB/SM），单线程上限始终为 255 个</strong>。原因根植于超大规模集成电路（VLSI）的物理极限：</p>
+<ol>
+<li><strong>多端口 SRAM 的面积与功耗平方爆炸</strong>：SM 内部有 4 个 Sub-partition，每个周期需要为 FMA/INT32/SFU/LDST/Tensor Core 同时提供多路源操作数读端口与写回端口（配合 Operand Collector 仲裁）。将通用寄存器文件翻倍不仅带来巨大的 SRAM 静态漏电，更会让交叉开关布线拥塞和单次访问能耗（pJ/op）急剧飙升。</li>
+<li><strong>微架构演进的真正答案是“把重负载逐出通用 RF”</strong>：Ampere 用 <code>cp.async</code> 将全局内存到 SMEM 的搬运移出 RF；Hopper 用 <code>WGMMA</code> 将矩阵输入 $A/B$ 移出 RF，并用 <code>warpgroup.regalloc</code>（<code>setmaxnreg</code>）允许生产者 Warp 把闲置寄存器借给消费者 Warp；Blackwell 数据中心架构（<code>sm_100</code>）则彻底引入独立编址、极低端口复杂度的专用 <strong>Tensor Memory（TMEM）</strong>，将体积最庞大的 FP32 累加器从通用 RF 中完全剥离。</li>
+</ol>
+</div>
+<hr>
+<h2 id="3-四重-sm-硬件约束占用率悬崖与交互式模拟器">3. 四重 SM 硬件约束、占用率悬崖与交互式模拟器</h2>
+<p>SM 能否在每个时钟周期隐藏访存与指令流水线延迟，取决于同时驻留在单个 SM 上的活跃 Warp 数量，即<strong>理论占用率（Theoretical Occupancy）</strong>：</p>
+<p>\[\text{Occupancy} = \frac{W_{\text{active}}}{W_{\max}} = \frac{B_{\text{active}} \cdot W_{\text{blk}}}{W_{\max}}, \qquad W_{\text{blk}} = \left\lceil \frac{\text{blockDim}}{32} \right\rceil\]</p>
+<p>其中，单 SM 可同时驻留的活跃线程块数 $B_{\text{active}}$ 由四道<strong>严格的硬件天花板</strong>取最小值决定：</p>
+<p>\[B_{\text{active}} = \min\Big(B_{\text{warp}},\; B_{\text{slot}},\; B_{\text{reg}},\; B_{\text{smem}}\Big)\]</p>
+<p>下面逐项展开每一项约束的精确硬件公式——<strong>忽略任何一条对齐粒度规则，手工算出的 Occupancy 都会与 Nsight Compute 实测值大相径庭</strong>：</p>
+<h3 id="31-约束一与约束二warp-槽位上限与-cta-硬件槽位上限">3.1 约束一与约束二：Warp 槽位上限与 CTA 硬件槽位上限</h3>
+<p>\[B_{\text{warp}} = \left\lfloor \frac{W_{\max}}{W_{\text{blk}}} \right\rfloor, \qquad B_{\text{slot}} = B_{\max}\]</p>
+<ul>
+<li>在 <code>sm_80 / 90 / 100 / 103</code> 上：$W_{\max} = 64,\; B_{\max} = 32$。若 <code>blockDim = 64</code>（2 Warps/Block），理论上 $B_{\text{warp}} = 64/2 = 32 = B_{\max}$，刚好填满 100% Occupancy；但若 <code>blockDim = 32</code>（1 Warp/Block），则 $B_{\text{slot}} = 32$ 将成为硬瓶颈，Occupancy 封顶在 $32/64 = 50\%$！</li>
+<li>在 <code>sm_86 / 87 / 107</code> 上：$B_{\max} = 16$；在 <code>sm_89 / 110 / 12.x</code> 上：$B_{\max} = 24,\; W_{\max} = 48$。若在 <code>sm_86</code> 上启动 <code>blockDim = 64</code>（2 Warps/Block），最多只能驻留 16 个 Block，即 $16 \times 2 = 32$ Warps，Occupancy 直接卡死在 $32/48 = 66.7\%$。</li>
+</ul>
+<h3 id="32-约束三寄存器文件约束与占用率悬崖occupancy-cliff">3.2 约束三：寄存器文件约束与“占用率悬崖（Occupancy Cliff）”</h3>
+<p>虽然表 34 给出每 SM 共 65,536 个 32 位寄存器，但硬件并非按单线程 1 个寄存器分配，而是遵循两级物理粒度（以 <code>sm_75</code>–<code>sm_12.x</code> 为例）：</p>
+<ol>
+<li><strong>Warp 级分配粒度（256 regs/warp = 8 regs/thread）</strong>：
+\[R_{\text{warp}} = \left\lceil \frac{32 \cdot R_{\text{thr}}}{256} \right\rceil \times 256 = \left\lceil \frac{R_{\text{thr}}}{8} \right\rceil \times 256\]</li>
+<li><strong>4 个 Sub-partition 独立分库（每区 $65536 / 4 = 16384$ regs）</strong>：
+每个 Sub-partition 的寄存器文件物理独立，因此单个 Sub-partition 最多能容纳的 Warp 数为：
+\[W_{\text{reg\_sub}} = \left\lfloor \frac{16384}{R_{\text{warp}}} \right\rfloor \implies W_{\text{reg\_SM}} = 4 \cdot W_{\text{reg\_sub}}\]
+最终由寄存器决定的每 SM 最大 Block 数为：
+\[B_{\text{reg}} = \left\lfloor \frac{W_{\text{reg\_SM}}}{W_{\text{blk}}} \right\rfloor = \left\lfloor \frac{4 \cdot \lfloor 16384 / R_{\text{warp}} \rfloor}{W_{\text{blk}}} \right\rfloor\]</li>
+</ol>
+<p>这条向下取整的阶梯函数直接造就了著名的 <strong>Register Occupancy Cliff（寄存器占用率悬崖）</strong>（以 $W_{\max} = 64$ 的 <code>sm_80/90/100</code> 为例）：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:center">每线程寄存器 $R_{\text{thr}}$</th>
+<th style="text-align:center">对齐后 $R_{\text{warp}}$</th>
+<th style="text-align:center">每 Sub-partition 最大 Warp</th>
+<th style="text-align:center">全 SM 最大 Warp ($W_{\text{reg\_SM}}$)</th>
+<th style="text-align:center">理论最大 Occupancy</th>
+<th style="text-align:left">悬崖效应说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:center">$1 \sim 32$</td>
+<td style="text-align:center">$\le 1024$</td>
+<td style="text-align:center">16 (满载)</td>
+<td style="text-align:center">64</td>
+<td style="text-align:center"><strong>100.0%</strong></td>
+<td style="text-align:left">满载黄金区间</td>
+</tr>
+<tr>
+<td style="text-align:center"><strong>$33 \sim 40$</strong></td>
+<td style="text-align:center">1280</td>
+<td style="text-align:center"><strong>12</strong></td>
+<td style="text-align:center"><strong>48</strong></td>
+<td style="text-align:center"><strong>75.0%</strong></td>
+<td style="text-align:left"><strong>悬崖 #1</strong>：多用 1 个寄存器（32→33），吞吐并发骤降 <strong>25%</strong></td>
+</tr>
+<tr>
+<td style="text-align:center">$41 \sim 48$</td>
+<td style="text-align:center">1536</td>
+<td style="text-align:center">10</td>
+<td style="text-align:center">40</td>
+<td style="text-align:center">62.5%</td>
+<td style="text-align:left">注意 40 不是 16 的倍数，16-Warp Block 只能放 2 个（32 Warps）</td>
+</tr>
+<tr>
+<td style="text-align:center">$49 \sim 56$</td>
+<td style="text-align:center">1792</td>
+<td style="text-align:center">9</td>
+<td style="text-align:center">36</td>
+<td style="text-align:center">56.25%</td>
+<td style="text-align:left">—</td>
+</tr>
+<tr>
+<td style="text-align:center">$57 \sim 64$</td>
+<td style="text-align:center">2048</td>
+<td style="text-align:center">8</td>
+<td style="text-align:center">32</td>
+<td style="text-align:center"><strong>50.0%</strong></td>
+<td style="text-align:left">常见高算术强度内核甜蜜点</td>
+</tr>
+<tr>
+<td style="text-align:center"><strong>$65 \sim 72$</strong></td>
+<td style="text-align:center">2304</td>
+<td style="text-align:center"><strong>7</strong></td>
+<td style="text-align:center"><strong>28</strong></td>
+<td style="text-align:center"><strong>43.75%</strong></td>
+<td style="text-align:left">若 <code>blockDim = 256</code> (8 Warps)，$\lfloor 28/8 \rfloor = 3$ Blks = <strong>24 Warps (37.5%)</strong></td>
+</tr>
+<tr>
+<td style="text-align:center">$121 \sim 128$</td>
+<td style="text-align:center">4096</td>
+<td style="text-align:center">4</td>
+<td style="text-align:center">16</td>
+<td style="text-align:center"><strong>25.0%</strong></td>
+<td style="text-align:left">大 Tile GEMM / FlashAttention 典型区间</td>
+</tr>
+<tr>
+<td style="text-align:center">$129 \sim 255$</td>
+<td style="text-align:center">$\le 8192$</td>
+<td style="text-align:center">2</td>
+<td style="text-align:center">8</td>
+<td style="text-align:center"><strong>12.5%</strong></td>
+<td style="text-align:left">极端寄存器分块或 <code>warpgroup</code> 借调上限</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="33-约束四统一-l1smem-离散切分与-1-kb-硬件保留陷阱">3.3 约束四：统一 L1/SMEM 离散切分与 1 KB 硬件保留陷阱</h3>
+<p>仔细核对表 34 与表 35，会发现两个极其关键的工程细节：</p>
+<ol>
+<li><strong>1 KB 硬件系统保留（<code>sm_80+</code>）</strong>：在 <code>sm_80</code> 上每 SM 最大 SMEM 为 <strong>164 KB</strong>，但单个 Block 最大只能申请 <strong>163 KB</strong>；在 <code>sm_90 / 100 / 103 / 110</code> 上为 <strong>228 KB vs 227 KB</strong>；在 <code>sm_86 / 89 / 12.x</code> 上为 <strong>100 KB vs 99 KB</strong>；在 <code>sm_107</code> 上为 <strong>328 KB vs 327 KB</strong>。这 <strong>1 KB 差额由硬件/驱动永久保留用于系统元数据</strong>（例如部分异步屏障、内核参数或运行时辅助状态）。如果你的单 Block 静态+动态 SMEM 精确写成 <code>228 * 1024</code> 字节，在 H100/B200 上会直接触发 <code>cudaErrorInvalidValue</code> 启动失败！</li>
+<li><strong>离散切分档位与 1 KB 块分配粒度</strong>：
+单 SM 实际可用的共享内存天花板 $S_{\max}$ 只能取表 35 中预定义的离散档位（例如 <code>sm_90/100</code> 为 <code>{0, 8, 16, 32, 64, 100, 132, 164, 196, 228}</code> KB），且单 Block 的 SMEM 分配在硬件上按 <strong>1 KB</strong>（或部分架构下 128B/256B 对齐后以 1 KB 级切分评估）向上取整：
+\[S_{\text{blk\_alloc}} = \left\lceil \frac{S_{\text{static}} + S_{\text{dynamic}}}{1024} \right\rceil \text{ KB}, \qquad B_{\text{smem}} = \left\lfloor \frac{S_{\max}}{S_{\text{blk\_alloc}}} \right\rfloor\]
+同时务必注意两道<strong>显式 Opt-in 门禁</strong>：
+<ul>
+<li>任意架构上，单 Block 请求 $> 48\text{ KB}$ SMEM 时，<strong>必须</strong>改用 <code>extern __shared__</code> 动态共享内存，并在启动前调用：
+<code>cudaFuncSetAttribute(kernel, cudaFuncAttributeMaxDynamicSharedMemorySize, bytes)</code>。</li>
+<li>在 <strong><code>sm_107</code></strong> 上启用 <strong>328 KB</strong> 超大共享内存档位（此时 L1/Texture 缓存被压缩至仅剩 $336 - 328 = 8\text{ KB}$）时，还必须额外设置 <code>cudaFuncAttributeSharedMemoryMode</code> 或 <code>cudaLaunchAttributeSharedMemoryMode</code> 为 <code>cudaSharedMemoryModeAllowOversizedSharedMemory</code>。</li>
+</ul>
+</li>
+</ol>
+<h3 id="34-交互实验sm-占用率四重硬件约束模拟器">3.4 交互实验：SM 占用率四重硬件约束模拟器</h3>
+<p>在下方交互模拟器中切换 <code>sm_80</code> / <code>sm_90</code> / <code>sm_100</code>，亲自验证三类典型边界现象：</p>
+<ul>
+<li><strong>实验 A（寄存器悬崖）</strong>：固定 <code>sm_90</code>、<code>blockDim = 256</code>、<code>SMEM = 32 KB</code>，将 <code>Regs/Thread</code> 从 <code>64</code> 滑到 <code>72</code>，观察活跃 Block 从 <code>4</code> 骤降至 <code>3</code>（Occupancy 从 <code>50%</code> 跌至 <code>37.5%</code>）。</li>
+<li><strong>实验 B（SMEM 跨代跃升）</strong>：固定 <code>blockDim = 256</code>、<code>Regs/Thread = 48</code>、<code>SMEM = 56 KB</code>，将架构从 <code>sm_80</code>（164 KB）切换到 <code>sm_90</code>（228 KB），观察 <code>SMEM 约束上限</code> 从 <code>2 Blocks</code> 跃升至 <code>4 Blocks</code>（Occupancy 从 <code>25%</code> 直接翻倍到 <code>50%</code>）。</li>
+<li><strong>实验 C（小 Block 槽位封顶）</strong>：设置 <code>blockDim = 32</code>、<code>Regs/Thread = 32</code>、<code>SMEM = 0 KB</code>，观察为什么即使寄存器和共享内存全空，Occupancy 也永远被硬件 <code>32 Blocks/SM</code> 锁死在 <code>50.0%</code>。</li>
+</ul>
+<div data-widget="cuda-occupancy-calc"></div>
+<div class="callout"><p><strong>工程反直觉警告：千万不要盲目追求 100% Occupancy！</strong></p>
+<p>根据 Little's Law，隐藏全球访存延迟（约 400–600 周期）或算术流水线延迟（约 4–24 周期）只需要足够的<strong>指令级并行（ILP）与线程级并行（TLP）之积</strong>。在现代 AI / HPC 核心算子（如 CUTLASS GEMM、FlashAttention-2/3）中：</p>
+<ul>
+<li><strong>Memory-Bound 算子</strong>（如 Elementwise、LayerNorm、RMSNorm、Softmax）：通常需要较高 Occupancy（$\ge 50\%$–$75\%$）来保持足够的 in-flight 访存请求以打满 HBM 带宽。</li>
+<li><strong>Compute-Bound / Tensor Core 算子</strong>：增大单 CTA 的 Tile 尺寸（例如 $128 \times 256$）会成比例提高算术强度（Arithmetic Intensity，$\text{FLOPs/Byte} \propto \frac{MN}{M+N}$），同时拉高寄存器和 SMEM 消耗。在 H100 (<code>sm_90</code>) 上，即便单 SM 仅驻留 <strong>1 个 CTA（256–384 线程，Occupancy 仅 12.5%–18.75%）</strong>，只要配合 <strong>TMA 多级流水线 + WGMMA 异步发射</strong>，单 CTA 就足以将全部 4 个 Tensor Core 喂到 90%+ 峰值利用率。此时若强行用 <code>--maxrregcount</code> 压低寄存器去换取 50% Occupancy，反而会导致严重的 <strong>Local Memory Register Spilling</strong>，性能暴跌 2×–5×！</li>
+</ul>
+</div>
+<hr>
+<h2 id="4-核心硬件特性的跨代机制深度拆解">4. 核心硬件特性的跨代机制深度拆解</h2>
+<h3 id="41-tensor-core-五代演进与数据类型变迁表-36-深度解读">4.1 Tensor Core 五代演进与数据类型变迁（表 36 深度解读）</h3>
+<p>对比表 36 中各计算能力支持的输入数据类型，可以清晰看到 NVIDIA AI 计算芯片的架构演进逻辑：</p>
+<ol>
+<li><strong>Turing (<code>7.5</code>) — 推理量化试水</strong>：仅支持 <code>FP16</code>、<code>INT8</code>、<code>INT4</code>，尚不支持 <code>BF16</code> 与 <code>TF32</code>，且通过 <code>wmma</code> / 早期 Warp 级 <code>mma</code> 同步执行。</li>
+<li><strong>Ampere (<code>8.0 / 8.6 / 8.7</code>) — 训练与科学计算全面统一</strong>：
+<ul>
+<li>引入 <strong><code>TF32</code></strong>（19 位内部格式：1 符号 + 8 指数同 FP32 + 10 尾数同 FP16）与 <strong><code>BF16</code></strong>，彻底消除 FP16 训练时的梯度溢出与 Loss Scaling 负担；</li>
+<li><code>8.0</code>（A100）首次加入 <strong><code>FP64</code> Tensor Core</strong>（<code>dmma</code>），将传统 HPC 双精度矩阵算力推上新台阶（而 <code>8.6</code>/<code>8.7</code> 将其移除）。</li>
+</ul>
+</li>
+<li><strong>Ada (<code>8.9</code>) 与 Hopper (<code>9.0</code>) — FP8 时代与 Warpgroup 异步化</strong>：
+<ul>
+<li><code>8.9</code> 与 <code>9.0</code> 正式引入 <strong><code>FP8</code>（E4M3 / E5M2）</strong> Tensor Core；</li>
+<li>注意一个极易忽略的表格变化：<strong>自 <code>9.0</code> 起，所有架构均已彻底移除硬件 <code>INT4</code> Tensor Core 支持</strong>！因为整数低比特量化在 LLM 激活/权重分布存在离群值时精度塌陷严重，行业重心转向浮点微缩放格式。</li>
+<li>在执行模型上，<code>9.0</code>（需 <code>sm_90a</code>）引入了跨 4 个连续 Warp（128 线程）的异步 <strong><code>wgmma.mma_async</code></strong>，操作数直接从 SMEM 流向 Tensor Core。</li>
+</ul>
+</li>
+<li><strong>Blackwell (<code>10.0 / 10.3 / 10.7 / 11.0 / 12.x</code>) — 亚字节浮点 FP6/FP4 与 TMEM 革命</strong>：
+<ul>
+<li>全系新增 <strong><code>FP6</code></strong> 与 <strong><code>FP4</code>（支持 OCP MXFP4 / NVFP4 块级微缩放量化）</strong>，将大语言模型推理的带宽与显存占用再砍一半；</li>
+<li>仔细观察 <strong><code>10.7</code></strong> 在表 36 中的独特配置：它支持 <code>FP64</code> 到 <code>FP4</code> 的全浮点谱系，但<strong>移除了 <code>INT8</code></strong>（与 <code>10.0</code>/<code>10.3</code>/<code>12.x</code> 不同）；而 <strong><code>10.3</code>、<code>11.0</code>、<code>12.x</code></strong> 则移除了 <code>FP64</code> Tensor Core，专攻 AI 低精度计算密度。</li>
+<li>在数据中心 <code>10.0/10.3/10.7</code>（<code>sm_100a</code>/<code>sm_100f</code>）上，第五代 Tensor Core（<code>tcgen05.mma</code>）不仅支持<strong>单线程异步发射</strong>和 <strong>2-CTA 协作矩阵乘</strong>（两个 SM 共同拼装超宽权重矩阵，将 SMEM 带宽需求减半），更将结果写入专用的 <strong>TMEM</strong>，彻底终结了累加器与通用寄存器抢空间的十年顽疾。</li>
+</ul>
+</li>
+</ol>
+<h3 id="42-异步数据通路与原语演进表-32-深度解读">4.2 异步数据通路与原语演进（表 32 深度解读）</h3>
+<p>表 32 列出的十余项硬件特性并非零散拼凑，而是构成了现代 GPU <strong>“异步计算-搬运完全解耦（Warp Specialization）”</strong> 软件栈的四大基石：</p>
+<ul>
+<li><strong>Ampere (<code>8.x</code>) 奠基异步流水线</strong>：
+<ul>
+<li>硬件加速 <code>memcpy_async</code>（<code>cp.async</code>）+ 硬件加速分离式 Arrive/Wait 屏障（<code>mbarrier</code>）+ L2 缓存驻留管理（<code>cudaAccessPolicyWindow</code>）+ <code>redux.sync</code>（单指令 Warp 归约）+ 原生 <code>bfloat16</code> 标量/向量运算。</li>
+<li>这使得在 <code>sm_80</code> 上首次能够实现“不经寄存器、计算与全局内存搬运重叠”的多级软件流水线（Software Pipelining）。</li>
+</ul>
+</li>
+<li><strong>Hopper (<code>9.0</code>) 跃迁至集群与张量引擎</strong>：
+<ul>
+<li><strong>TMA（Tensor Memory Accelerator）</strong>：专用硬件 DMA 引擎，只需单个线程提交一个 <code>CUtensorMap</code> 描述符，硬件自动完成高达 5D 张量的地址步长计算、越界自动补零、SMEM Swizzle 防 Bank Conflict 排布以及跨 SM 的 <strong>Multicast（多播）</strong>。</li>
+<li><strong>Thread Block Cluster &amp; Distributed Shared Memory（DSMEM）</strong>：在 Grid 与 Block 之间插入 <strong>Cluster</strong> 层级，调度器保证同一 Cluster 内的 CTA 被联合调度到同一 GPC（Graphics Processing Cluster）内，通过 SM-to-SM 专用高速网络直接读写同伴 CTA 的 Shared Memory，将跨块通信延迟从 ~200 周期（经 L2）压低至 ~50–100 周期。</li>
+<li><strong>128-bit 原子操作与向量浮点原子加</strong>：<code>sm_90+</code> 支持全局/共享内存 128-bit 整数原子（方便无锁指针+版本戳 CAS）以及全局内存 <code>float2</code>/<code>float4</code> 向量 <code>atomicAdd()</code>（大幅提升梯度归约/Scatter-Add 吞吐）。</li>
+<li><strong>DPX 指令</strong>：加速动态规划（如 Smith-Waterman 基因比对、Floyd-Warshall 最短路）的三元最小/最大+加法复合指令。注意表 32 中的关键差异：<strong>仅 <code>9.0</code> 与 <code>10.x</code> 提供原生硬件 DPX 加速</strong>，在 <code>7.x / 8.x / 11.0 / 12.x</code> 上编译器会将其自动回退为多条基础指令模拟！</li>
+</ul>
+</li>
+<li><strong>Blackwell (<code>10.x+</code>) 拓展高精度与可靠性</strong>：
+<ul>
+<li>全系（<code>10.x / 11.0 / 12.x</code>）新增 <strong>128-bit 精度浮点运算</strong>（quad-precision FP128）支持；</li>
+<li><code>10.7</code> 新增架构/家族专属的 <strong>TMA 数据有效性报告（TMA Data Validity Reporting）</strong>，允许批量异步拷贝在硬件层回报数据完整性状态（须用 <code>compute_107f</code> 或 <code>compute_107a</code> 编译）。</li>
+</ul>
+</li>
+</ul>
+<h3 id="43-green-contexts-与物理-sm-拓扑对齐表-33-末尾两行解析">4.3 Green Contexts 与物理 SM 拓扑对齐（表 33 末尾两行解析）</h3>
+<p>表 33 最后两行经常被初学者忽略，却对在线推理服务（例如 Prefill 与 Decode 共卡隔离，或计算与 NCCL 通信隔离）至关重要：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">计算能力</th>
+<th style="text-align:center">Green Context 最小 SM 分区大小 (<code>useFlags=0</code>)</th>
+<th style="text-align:center">SM 协同调度对齐粒度 (<code>useFlags=0</code>)</th>
+<th style="text-align:left">背后对应的物理拓扑约束</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>7.5</code></td>
+<td style="text-align:center">2 SMs</td>
+<td style="text-align:center">2 SMs</td>
+<td style="text-align:left">按单个 TPC（2 SMs/TPC）切分</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>8.0 / 8.6 / 8.7 / 8.9</code></td>
+<td style="text-align:center">4 SMs</td>
+<td style="text-align:center">2 SMs</td>
+<td style="text-align:left">最小分区 2 TPCs，按 TPC 对齐</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>9.0 / 10.x / 11.0 / 12.x</code></td>
+<td style="text-align:center"><strong>8 SMs</strong></td>
+<td style="text-align:center"><strong>8 SMs</strong></td>
+<td style="text-align:left">为保证 <strong>Thread Block Cluster</strong> 能在同一 GPC 内联合调度并维持 TMA Multicast/DSMEM 亲和性，强制按 8 SM 粒度对齐</td>
+</tr>
+</tbody>
+</table></div>
+<p>这意味着在 H100/B200 上通过 <code>cuDevSmResourceSplitByCount()</code> 切分 Green Context 时，即使你只为通信内核申请 <code>4</code> 个 SM，驱动也会按 <strong>8 SM</strong> 对齐向下/向上取整并消耗完整 8 个 SM 配额。</p>
+<h3 id="44-libcu-ltcudadevicesgt-现代自省编程范式">4.4 <code>libcu++</code> <code>&lt;cuda/devices&gt;</code> 现代自省编程范式</h3>
+<p>传统 CUDA 代码大量依赖 <code>cudaGetDeviceProperties()</code>——但该函数需要一次昂贵的驱动查询并返回体积庞大的结构体（包含大量与当前决策无关的字段），且无法在设备端 <code>constexpr</code> 分支中使用。现代 CUDA（CCCL / <code>libcu++</code>）推荐使用 <code>&lt;cuda/devices&gt;</code> 实现<strong>编译期 + 运行期双轨零开销自省</strong>：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/devices&gt;</span></span>
+
+<span class="hljs-comment">// 1. 设备端编译期零开销裁剪：根据当前编译目标自动选择指令通路与 SMEM 策略</span>
+<span class="hljs-keyword">template</span> &lt;<span class="hljs-keyword">typename</span> T&gt;
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">adaptive_kernel</span><span class="hljs-params">(T* data, <span class="hljs-type">int</span> n)</span> </span>{
+    <span class="hljs-comment">// current_arch_traits() 是 constexpr，编译期完全常量折叠，零运行时开销</span>
+    <span class="hljs-keyword">constexpr</span> <span class="hljs-keyword">auto</span> traits = cuda::device::<span class="hljs-built_in">current_arch_traits</span>();
+
+    <span class="hljs-function"><span class="hljs-keyword">if</span> <span class="hljs-title">constexpr</span> <span class="hljs-params">(traits.tma_supported)</span> </span>{
+        <span class="hljs-comment">// sm_90+: 走 TMA 异步块加载 + mbarrier 通路</span>
+    } <span class="hljs-keyword">else</span> <span class="hljs-keyword">if</span> <span class="hljs-keyword">constexpr</span> (traits.cp_async_supported) {
+        <span class="hljs-comment">// sm_80~89: 走 cp.async 逐线程异步流水线通路</span>
+    } <span class="hljs-keyword">else</span> {
+        <span class="hljs-comment">// sm_75: 走同步寄存器中转通路</span>
+    }
+
+    <span class="hljs-keyword">if</span> <span class="hljs-keyword">constexpr</span> (traits.redux_intrinsic) {
+        <span class="hljs-comment">// sm_80+: 使用单周期硬件 Warp 归约 redux.sync</span>
+    } <span class="hljs-keyword">else</span> {
+        <span class="hljs-comment">// sm_75: 回退至 __shfl_down_sync 树形归约</span>
+    }
+}
+
+<span class="hljs-comment">// 2. 主机端运行期动态查询：精确匹配目标物理设备的 opt-in SMEM 上限</span>
+<span class="hljs-type">void</span> <span class="hljs-built_in">configure_launch</span>(<span class="hljs-type">int</span> device_id, <span class="hljs-type">const</span> <span class="hljs-type">void</span>* kernel_ptr, <span class="hljs-type">size_t</span> req_smem) {
+    <span class="hljs-keyword">auto</span> cc     = cuda::device_attributes::<span class="hljs-built_in">compute_capability</span>(device_id);
+    <span class="hljs-keyword">auto</span> traits = cuda::<span class="hljs-built_in">arch_traits_for</span>(cc); <span class="hljs-comment">// 查表映射，无需全量 GetDeviceProperties</span>
+
+    <span class="hljs-keyword">if</span> (req_smem &gt; traits.max_shared_memory_per_block_optin) {
+        <span class="hljs-comment">// 安全降级 Tile 尺寸，避免 cudaErrorInvalidValue</span>
+    } <span class="hljs-keyword">else</span> <span class="hljs-keyword">if</span> (req_smem &gt; traits.max_shared_memory_per_block) { <span class="hljs-comment">// &gt; 48 KB</span>
+        <span class="hljs-built_in">cudaFuncSetAttribute</span>(kernel_ptr,
+                             cudaFuncAttributeMaxDynamicSharedMemorySize,
+                             <span class="hljs-keyword">static_cast</span>&lt;<span class="hljs-type">int</span>&gt;(req_smem));
+    }
+}
+</code></pre>
+<div class="callout"><p><strong>生产级 Fatbin 编译策略与 <code>a</code>/<code>f</code>/基线目标避坑指南</strong></p>
+<p>在多代 GPU 混布的集群（例如同时包含 A100、L40S、H100、B200、B300 与 RTX 5090）中构建单一二进制库时，最常见的线上事故是 <code>cudaErrorNoKernelImageForDevice</code> 或性能静默退化。请牢记以下三条铁律：</p>
+<ol>
+<li><strong>永远为未来未知架构保留一份无后缀 Baseline PTX</strong>：例如 <code>-gencode arch=compute_100,code=compute_100</code>（或以最低通用架构为基准保留 PTX），否则当新架构上线时驱动无法执行 PTX JIT。</li>
+<li><strong><code>sm_90a</code> / <code>compute_90a</code> 绝对不可向前 JIT</strong>：在 H100 上使用 WGMMA 必须加 <code>-gencode arch=compute_90a,code=sm_90a</code>，但请务必清楚该 cubin <strong>只在 9.0 上运行</strong>——切勿只打包 <code>compute_90a</code> 而不为 <code>sm_100f</code> / <code>sm_120f</code> 提供对应代码路径。</li>
+<li><strong>优先用 <code>f</code>（家族目标）替代 <code>a</code>（架构目标）以减少二进制膨胀</strong>：如果内核仅使用 Blackwell 数据中心家族共享的 <code>tcgen05</code> 特性，编译 <code>-gencode arch=compute_100f,code=sm_100f</code> 即可一次覆盖 <code>10.0</code>、<code>10.3</code> 与 <code>10.7</code>（同时内嵌 <code>compute_100f</code> PTX 供同家族未来成员 JIT）；仅当用到严格单一代际独占指令（如 <code>10.0</code> 专有特性或 <code>10.7</code> TMA 有效性报告配合 <code>compute_107a</code>）时，才启用 <code>a</code> 后缀。</li>
+</ol>
+</div>
+<hr>
+<h2 id="5-深度推导与自测实战">5. 深度推导与自测实战</h2>
+<details class="problem-details"><summary>实战推导 1：跨架构 Occupancy 悬崖与四重约束精确计算（sm_80 vs sm_89 vs sm_90 vs sm_107）</summary><div class="details-body"><p><strong>题目背景</strong>：
+你编写了一个高性能融合算子内核 <code>fused_norm_gemv</code>，经 <code>nvcc --ptxas-options=-v</code> 编译后报告资源消耗为：</p>
+<ul>
+<li>线程块配置：<code>blockDim = 256</code>（即 $W_{\text{blk}} = 8$ Warps/Block）</li>
+<li>寄存器消耗：<code>68 registers / thread</code></li>
+<li>动态共享内存：<code>56 KB / block</code>（静态共享内存 <code>0 KB</code>）</li>
+</ul>
+<p><strong>问题</strong>：</p>
+<ol>
+<li>分别计算该内核在 <strong><code>sm_80</code></strong>、<strong><code>sm_89</code></strong>、<strong><code>sm_90</code></strong> 与 <strong><code>sm_107</code></strong> 四个架构上的：实际每 Block 寄存器占用、四重约束上限（$B_{\text{warp}}, B_{\text{slot}}, B_{\text{reg}}, B_{\text{smem}}$）、最终活跃 Block/Warp 数、理论 Occupancy，以及各架构的<strong>第一瓶颈</strong>。</li>
+<li>如果你通过 <code>__launch_bounds__(256, 4)</code> 或代码重构将每线程寄存器从 <code>68</code> 压低至 <code>64</code>（不引发明显 register spill），哪个架构的 Occupancy 会立刻提升？提升多少？哪个架构依然纹丝不动？为什么？</li>
+</ol>
+<hr>
+<p><strong>完整分步解答</strong>：</p>
+<p><strong>第一步：计算公共的 Warp 级与 Block 级寄存器占用</strong></p>
+<ul>
+<li>每线程 <code>68</code> 个寄存器，按硬件 8 regs/thread（256 regs/warp）向上对齐：
+\[R_{\text{warp}} = \left\lceil \frac{32 \times 68}{256} \right\rceil \times 256 = \left\lceil 8.5 \right\rceil \times 256 = 9 \times 256 = 2304 \text{ regs/warp}\]</li>
+<li>单个 Sub-partition（16,384 regs）可容纳的最大 Warp 数：
+\[W_{\text{reg\_sub}} = \left\lfloor \frac{16384}{2304} \right\rfloor = \lfloor 7.111 \rfloor = 7 \text{ warps/sub-partition}\]</li>
+<li>全 SM（4 个 Sub-partition）的寄存器总并发 Warp 上限：
+\[W_{\text{reg\_SM}} = 4 \times 7 = 28 \text{ warps/SM}\]</li>
+<li>因为每个 Block 需要 $W_{\text{blk}} = 8$ Warps，所以由寄存器决定的最大 Block 数为（四代架构均为 64K 寄存器文件）：
+\[B_{\text{reg}} = \left\lfloor \frac{28}{8} \right\rfloor = \mathbf{3 \text{ Blocks/SM}}\]</li>
+</ul>
+<p><strong>第二步：逐架构核算四重约束（注意必须已对 &gt;48 KB SMEM 执行 <code>cudaFuncAttributeMaxDynamicSharedMemorySize</code> opt-in）</strong></p>
+<ol>
+<li>
+<p><strong>Ampere <code>sm_80</code></strong>（$W_{\max}=64, B_{\max}=32, S_{\max}=164\text{ KB}$）：</p>
+<ul>
+<li>$B_{\text{warp}} = 64 / 8 = 8$</li>
+<li>$B_{\text{slot}} = 32$</li>
+<li>$B_{\text{reg}} = 3$</li>
+<li>$B_{\text{smem}} = \lfloor 164 / 56 \rfloor = \lfloor 2.928 \rfloor = \mathbf{2}$</li>
+<li>结果：$B_{\text{active}} = \min(8, 32, 3, 2) = \mathbf{2\text{ Blocks}}$，$W_{\text{active}} = 16$，<strong>Occupancy = $16/64 = 25.0\%$</strong>，第一瓶颈：<strong>SMEM</strong>（且实际选用的离散档位为 132 KB 或 164 KB，2 块占用 112 KB）。</li>
+</ul>
+</li>
+<li>
+<p><strong>Ada <code>sm_89</code></strong>（$W_{\max}=48, B_{\max}=24, S_{\max}=100\text{ KB}$）：</p>
+<ul>
+<li>$B_{\text{warp}} = 48 / 8 = 6$</li>
+<li>$B_{\text{slot}} = 24$</li>
+<li>$B_{\text{reg}} = 3$</li>
+<li>$B_{\text{smem}} = \lfloor 100 / 56 \rfloor = \mathbf{1}$</li>
+<li>结果：$B_{\text{active}} = \min(6, 24, 3, 1) = \mathbf{1\text{ Block}}$，$W_{\text{active}} = 8$，<strong>Occupancy = $8/48 = 16.7\%$</strong>，第一瓶颈：<strong>SMEM</strong>。</li>
+</ul>
+</li>
+<li>
+<p><strong>Hopper <code>sm_90</code></strong>（$W_{\max}=64, B_{\max}=32, S_{\max}=228\text{ KB}$）：</p>
+<ul>
+<li>$B_{\text{warp}} = 8$，$B_{\text{slot}} = 32$，$B_{\text{reg}} = 3$</li>
+<li>$B_{\text{smem}} = \lfloor 228 / 56 \rfloor = \lfloor 4.071 \rfloor = \mathbf{4}$</li>
+<li>结果：$B_{\text{active}} = \min(8, 32, 3, 4) = \mathbf{3\text{ Blocks}}$，$W_{\text{active}} = 24$，<strong>Occupancy = $24/64 = 37.5\%$</strong>，第一瓶颈：<strong>寄存器</strong>！</li>
+</ul>
+</li>
+<li>
+<p><strong>Blackwell <code>sm_107</code></strong>（$W_{\max}=32, B_{\max}=16, S_{\max}=328\text{ KB}$（若启用超大模式）或 $228\text{ KB}$）：</p>
+<ul>
+<li>$B_{\text{warp}} = 32 / 8 = 4$，$B_{\text{slot}} = 16$，$B_{\text{reg}} = 3$</li>
+<li>$B_{\text{smem}} = \lfloor 228 / 56 \rfloor = 4$（无需启用 328 KB 超大模式即已达 4）</li>
+<li>结果：$B_{\text{active}} = \min(4, 16, 3, 4) = \mathbf{3\text{ Blocks}}$，$W_{\text{active}} = 24$，<strong>Occupancy = $24/32 = 75.0\%$</strong>，第一瓶颈：<strong>寄存器</strong>！</li>
+</ul>
+</li>
+</ol>
+<p><strong>第三步：将寄存器从 <code>68</code> 降至 <code>64</code> 的架构分化效应</strong></p>
+<ul>
+<li>$R_{\text{thr}} = 64 \implies R_{\text{warp}} = 8 \times 256 = 2048$</li>
+<li>$W_{\text{reg\_sub}} = \lfloor 16384 / 2048 \rfloor = 8 \implies W_{\text{reg\_SM}} = 32 \implies B_{\text{reg}} = 32 / 8 = \mathbf{4\text{ Blocks/SM}}$</li>
+<li><strong>结果对比</strong>：
+<ul>
+<li><strong><code>sm_90</code></strong>：从 3 Blocks 跃升至 <strong>4 Blocks</strong>（32 Warps，<strong>Occupancy 37.5% → 50.0%，+33% 并发</strong>）！</li>
+<li><strong><code>sm_107</code></strong>：从 3 Blocks 跃升至 <strong>4 Blocks</strong>（32 Warps，<strong>Occupancy 75.0% → 100.0%，打满 SM</strong>）！</li>
+<li><strong><code>sm_80</code> 与 <code>sm_89</code> 纹丝不动</strong>：因为它们的第一瓶颈是 SMEM（分别卡在 2 Blocks 与 1 Block）。在 <code>sm_80</code> 上，若想突破 2 Blocks，必须同时将单块 SMEM 从 <code>56 KB</code> 压到 <code>&lt;= 54 KB</code>（$54 \times 3 = 162 \le 164\text{ KB}$）才能解锁第 3 个 Block！</li>
+</ul>
+</li>
+</ul>
+</div></details>
+<details class="problem-details"><summary>实战推导 2：Hopper sm_90 与 Blackwell sm_100 上 GEMM 多级流水线的 SMEM 与寄存器预算封顶分析</summary><div class="details-body"><p><strong>题目背景</strong>：
+你在设计一个 BF16 输入、FP32 累加的 Tensor Core GEMM 内核，单 CTA 的矩阵分块尺寸为 $B_M = 128,\; B_N = 256,\; B_K = 64$，采用 TMA 异步多级环形缓冲流水线（Stage 数量为 $S$）。每个 Stage 需要在 SMEM 中存放：</p>
+<ul>
+<li>矩阵 $A$ Tile：$B_M \times B_K \times 2\text{ B} = 128 \times 64 \times 2 = 16\text{ KB}$</li>
+<li>矩阵 $B$ Tile：$B_N \times B_K \times 2\text{ B} = 256 \times 64 \times 2 = 32\text{ KB}$</li>
+<li>每 Stage 合计：$16 + 32 = 48\text{ KB}$</li>
+<li>另有 Epilogue 输出暂存与 <code>mbarrier</code> 元数据共占用 $35\text{ KB}$ 固定 SMEM。</li>
+</ul>
+<p><strong>问题</strong>：</p>
+<ol>
+<li>在 Hopper <code>sm_90</code>（及 Blackwell <code>sm_100</code>）上，单 CTA 最多能开启多少级流水线 $S$？若把固定开销压缩到 <code>36 KB</code> 且设 $S=4$，为什么 <code>4 * 48 + 36 = 228 KB</code> 会导致运行时直接报错？</li>
+<li>在 Hopper <code>sm_90</code> 上，假设使用 2 个消费者 Warpgroup（共 256 个计算线程）共同持有 $128 \times 256$ 的 FP32 累加器，仅累加器本身需要消耗多少个 32 位寄存器/线程？加上 1 个生产者 Warpgroup（128 线程，用于发起 TMA）时，如何避免触及每 SM 64K 寄存器上限？</li>
+<li>迁移到 Blackwell <code>sm_100</code>（<code>tcgen05.mma</code> + TMEM）后，这批 $128 \times 256$ FP32 累加器的存储压力如何发生质变？</li>
+</ol>
+<hr>
+<p><strong>完整分步解答</strong>：</p>
+<p><strong>1. 流水线级数 $S$ 与 1 KB 硬件保留硬上限</strong></p>
+<ul>
+<li>查表 34：<strong><code>sm_90</code> 与 <code>sm_100</code> 的单 SM 最大 SMEM 为 228 KB，但单 Block（CTA）最大 SMEM 仅为 227 KB</strong>（1 KB 由硬件保留）。</li>
+<li>因此必须满足不等式：
+\[48 \cdot S + 35 \le 227 \implies 48 \cdot S \le 192 \implies S \le \mathbf{4}\]
+当 $S=4$ 时，总计 $4 \times 48 + 35 = 227\text{ KB}$，恰好踩在物理红线上（须显式 opt-in <code>cudaFuncAttributeMaxDynamicSharedMemorySize = 227 * 1024</code>）。</li>
+<li>若固定开销为 <code>36 KB</code> 且 $S=4$，总申请量为 <code>228 KB &gt; 227 KB</code>（超出了 <code>max_shared_memory_per_block_optin</code>），<code>cudaFuncSetAttribute</code> 或 Kernel 启动将直接返回 <strong><code>cudaErrorInvalidValue</code></strong>！</li>
+</ul>
+<p><strong>2. Hopper <code>sm_90</code> 上的通用 Register File 预算核算</strong></p>
+<ul>
+<li>$128 \times 256 = 32,768$ 个 FP32 累加器元素 = <strong>32,768 个 32 位寄存器</strong>，正好占去整个 SM 64K 寄存器文件的一半！</li>
+<li>分摊到 256 个消费者线程上，仅累加器就需要：
+\[\frac{32768}{256} = \mathbf{128 \text{ regs/thread}}\]</li>
+<li>加上地址索引、循环变量、Epilogue 类型转换等临时寄存器（通常需 40–60 个），消费者线程实际需求约 <strong>168–192 regs/thread</strong>（按 8 对齐至 192 regs/thread），256 个消费者线程总计占用：
+\[256 \times 192 = 49,152 \text{ regs}\]</li>
+<li>如果剩余的 128 个生产者线程也按相同寄存器上限分配，则需要 $128 \times 192 = 24,576$ regs，总计 $73,728 > 65,536$，<strong>直接超出单 SM 64K 寄存器上限导致编译/启动失败或严重 Register Spill</strong>！</li>
+<li><strong>Hopper 标准解法</strong>：使用 <code>sm_90</code> 的动态寄存器重分配指令 <code>setmaxnreg</code>（<code>warpgroup.regalloc</code>）：生产者 Warpgroup（仅负责 TMA 发射，无需累加器）主动调用 <code>setmaxnreg.dec</code> 将自身上限降至 <strong>40 regs/thread</strong>（仅占 $128 \times 40 = 5,120$ regs），将腾出的配额交给消费者 Warpgroup 调用 <code>setmaxnreg.inc</code> 升至 <strong>232 regs/thread</strong>（$256 \times 232 = 59,392$ regs），总计 $5120 + 59392 = 64,512 \le 65,536$，完美装入单个 SM！</li>
+</ul>
+<p><strong>3. Blackwell <code>sm_100</code> 上 TMEM 带来的范式级解放</strong></p>
+<ul>
+<li>32,768 个 FP32 累加器（$32768 \times 4\text{ B} = \mathbf{128\text{ KB}}$）被 <code>tcgen05.mma</code> 直接存放在每 SM 独立配置的 <strong>256 KB 专用 TMEM</strong> 中（仅占 TMEM 一半容量，甚至允许对两个 $128 \times 256$ 输出 Tile 做双缓冲重叠 Epilogue！）。</li>
+<li>通用 64K Register File 中<strong>零个寄存器被长生命周期累加器占领</strong>，因此：
+<ul>
+<li>不再需要耗费 256 个计算线程仅为了“凑够寄存器来装累加器”；</li>
+<li>Epilogue Warp 按小切片分批用 <code>tcgen05.ld</code> 从 TMEM 读出结果并写回 HBM，极大降低寄存器压力，同时允许更大的 $B_M \times B_N$ Tile 与更高的流水线重叠度。</li>
+</ul>
+</li>
+</ul>
+</div></details>
+<details class="problem-details"><summary>实战推导 3：多代异构 GPU 集群 Fatbin 编译目标与运行时故障排查</summary><div class="details-body"><p><strong>题目背景</strong>：
+你的推理框架需要发布一个预编译共享库 <code>libfastgemm.so</code>，目标运行集群包含以下 6 种 GPU：</p>
+<ul>
+<li>A100 (<code>8.0</code>)、L40S (<code>8.9</code>)、H100 (<code>9.0</code>)、B200 (<code>10.0</code>)、B300 (<code>10.3</code>)、RTX 5090 (<code>12.0</code>)，以及一款带 TMA 数据有效性报告的定制 SKU (<code>10.7</code>)。</li>
+</ul>
+<p>内核中包含四套条件编译后端：</p>
+<ul>
+<li>后端 1：<code>cp.async</code> + <code>mma.sync</code>（基线通用后端，支持 <code>sm_80+</code>）</li>
+<li>后端 2：Hopper <code>wgmma.mma_async</code> + TMA（仅 <code>sm_90a</code>）</li>
+<li>后端 3：Blackwell 数据中心 <code>tcgen05.mma</code> 通用家族内核（面向 <code>10.x</code> 家族）</li>
+<li>后端 4：<code>10.7</code> 专用高可靠内核（使用 328 KB SMEM + TMA 数据有效性报告）</li>
+</ul>
+<p><strong>问题</strong>：</p>
+<ol>
+<li>给出最小化二进制体积且零兼容性漏洞的 <code>nvcc -gencode</code> 编译参数组合，并说明每一条 <code>-gencode</code> 分别覆盖哪几款 GPU。</li>
+<li>运维团队报告了以下三个真实线上故障，请分别指出根因与精确修复方案：
+<ul>
+<li><strong>故障 A</strong>：在 RTX 5090 (<code>12.0</code>) 上运行只编译了 <code>-gencode arch=compute_100f,code=sm_100f</code> 与 <code>-gencode arch=compute_100f,code=compute_100f</code> 的测试程序，报错 <code>cudaErrorNoKernelImageForDevice</code>。</li>
+<li><strong>故障 B</strong>：在 L40S (<code>8.9</code>) 上运行后端 1（单块申请 <code>64 KB</code> 动态 SMEM），在 A100 上明明正常，在 L40S 上却报 <code>cudaErrorInvalidValue</code>；排查发现代码里硬编码了 <code>cudaFuncSetAttribute(..., 128 * 1024)</code>。</li>
+<li><strong>故障 C</strong>：在 <code>10.7</code> 设备上已经调用了 <code>cudaFuncSetAttribute(k, cudaFuncAttributeMaxDynamicSharedMemorySize, 320 * 1024)</code>，启动仍然失败。</li>
+</ul>
+</li>
+</ol>
+<hr>
+<p><strong>完整分步解答</strong>：</p>
+<p><strong>1. 推荐的 <code>nvcc -gencode</code> 生产构建矩阵</strong></p>
+<pre><code class="hljs language-bash">nvcc \
+  -gencode <span class="hljs-built_in">arch</span>=compute_80,code=sm_80 \
+  -gencode <span class="hljs-built_in">arch</span>=compute_89,code=sm_89 \
+  -gencode <span class="hljs-built_in">arch</span>=compute_90a,code=sm_90a \
+  -gencode <span class="hljs-built_in">arch</span>=compute_100f,code=sm_100f \
+  -gencode <span class="hljs-built_in">arch</span>=compute_107f,code=sm_107f \
+  -gencode <span class="hljs-built_in">arch</span>=compute_120f,code=sm_120f \
+  -gencode <span class="hljs-built_in">arch</span>=compute_100,code=compute_100 \
+  fastgemm.cu -o libfastgemm.so
+</code></pre>
+<p>各条目覆盖逻辑解析：</p>
+<ul>
+<li><code>sm_80</code> / <code>sm_89</code>：分别原生覆盖 A100 (<code>8.0</code>) 与 L40S (<code>8.9</code>，启用 FP8 <code>mma</code>)。</li>
+<li><code>sm_90a</code>：原生覆盖 H100 (<code>9.0</code>)，解锁 <code>wgmma</code> 架构专属指令（注意不能用无后缀 <code>sm_90</code> 替代）。</li>
+<li><code>sm_100f</code>（家族目标）：一次编译原生覆盖 <strong><code>10.0</code>（B200）、<code>10.3</code>（B300）与 <code>10.7</code></strong> 共享的后端 3 家族特性，无需为 <code>10.0</code> 和 <code>10.3</code> 分别生成两份独立 <code>a</code> 后缀 cubin。</li>
+<li><code>sm_107f</code>（或 <code>sm_107a</code>）：专门解锁 <code>10.7</code> 的 TMA 数据有效性报告（参见表 32 脚注 <code>[2]</code>），同时保持对 <code>10.7</code> 所属家族未来扩展成员的兼容。</li>
+<li><code>sm_120f</code>：原生覆盖 RTX 5090 (<code>12.0</code>) 及其同家族 <code>12.1</code> 设备（启用 <code>12.x</code> 的 FP4/FP6 Tensor Core）。</li>
+<li><code>arch=compute_100,code=compute_100</code>（无后缀基线 PTX）：作为面向未知未来架构（如 <code>11.0</code> 或更晚主版本）的兜底 JIT 映像，确保绝不会出现 <code>cudaErrorNoKernelImageForDevice</code>。</li>
+</ul>
+<p><strong>2. 三个线上故障的精准根因与修复</strong></p>
+<ul>
+<li><strong>故障 A 根因</strong>：<code>compute_100f</code> 是 <strong><code>10.x</code> 家族专属目标</strong>，查表 31 可知其仅兼容 <code>10.0 / 10.3 / 10.7</code>，<strong>完全不兼容 <code>12.0</code></strong>（即使保留了 <code>compute_100f</code> PTX，驱动也禁止将 <code>100f</code> PTX JIT 到非同家族的 <code>12.0</code> 设备上）。
+<ul>
+<li><strong>修复</strong>：为 <code>12.0</code> 添加 <code>-gencode arch=compute_120f,code=sm_120f</code>（或至少保留无后缀基线 PTX <code>-gencode arch=compute_100,code=compute_100</code>）。</li>
+</ul>
+</li>
+<li><strong>故障 B 根因</strong>：查表 34，<code>sm_80</code>（A100）单 Block 最大 SMEM 为 <strong>163 KB</strong>，所以设置 <code>128 KB</code> 合法；但 <code>sm_89</code>（L40S）统一数据缓存仅 128 KB，单 Block 最大 SMEM 上限为 <strong>99 KB</strong>！请求 <code>128 KB &gt; 99 KB</code> 直接触发 <code>cudaErrorInvalidValue</code>。
+<ul>
+<li><strong>修复</strong>：绝不硬编码 opt-in 数值，改用 <code>cuda::arch_traits_for(cc).max_shared_memory_per_block_optin</code>（或直接传入内核实际需要的精确 <code>64 * 1024</code>，而非盲目申请 128 KB）。</li>
+</ul>
+</li>
+<li><strong>故障 C 根因</strong>：查表 35 脚注 <code>[5]</code>，在 <code>sm_107</code> 上启用 <strong>328 KB 超大共享内存模式</strong>（单 Block 请求超过 227 KB、介于 228–327 KB 之间）时，仅设置 <code>cudaFuncAttributeMaxDynamicSharedMemorySize</code> 是不够的，硬件默认禁止将 L1 压缩至仅剩 8 KB。
+<ul>
+<li><strong>修复</strong>：在设置最大动态 SMEM 的同时，显式通过函数属性 <code>cudaFuncAttributeSharedMemoryMode</code> 或启动属性 <code>cudaLaunchAttributeSharedMemoryMode</code> 启用 <strong><code>cudaSharedMemoryModeAllowOversizedSharedMemory</code></strong>。</li>
+</ul>
+</li>
+</ul>
+</div></details>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../04-23-driver-entry-point-access/"><span class="pager-dir">← 上一节 (4.23)</span><span class="pager-title">4.23 驱动入口点动态访问</span></a>
+        <a class="pager-card next" href="../05-02-environment-variables/"><span class="pager-dir">下一节 (5.2) →</span><span class="pager-title">5.2 CUDA 环境变量</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#1-系统栈定位计算能力编码规则与三层编译目标体系">1. 系统栈定位：计算能力编码规则与三层编译目标体系</a></li><li class="toc-h3"><a href="#11-主版本号major与次版本号minor的微架构语义">1.1 主版本号（Major）与次版本号（Minor）的微架构语义</a></li><li class="toc-h3"><a href="#12-三层编译目标体系baseline-subset-family-f-subset-architecture-a">1.2 三层编译目标体系：Baseline $\subset$ Family (f) $\subset$ Architecture (a)</a></li><li class="toc-h2"><a href="#2-跨世代硬件演进全景从-turing-到-blackwell">2. 跨世代硬件演进全景：从 Turing 到 Blackwell</a></li><li class="toc-h3"><a href="#21-sm-微架构数据通路五代演进图解">2.1 SM 微架构数据通路五代演进图解</a></li><li class="toc-h2"><a href="#3-四重-sm-硬件约束占用率悬崖与交互式模拟器">3. 四重 SM 硬件约束、占用率悬崖与交互式模拟器</a></li><li class="toc-h3"><a href="#31-约束一与约束二warp-槽位上限与-cta-硬件槽位上限">3.1 约束一与约束二：Warp 槽位上限与 CTA 硬件槽位上限</a></li><li class="toc-h3"><a href="#32-约束三寄存器文件约束与占用率悬崖occupancy-cliff">3.2 约束三：寄存器文件约束与“占用率悬崖（Occupancy Cliff）”</a></li><li class="toc-h3"><a href="#33-约束四统一-l1smem-离散切分与-1-kb-硬件保留陷阱">3.3 约束四：统一 L1/SMEM 离散切分与 1 KB 硬件保留陷阱</a></li><li class="toc-h3"><a href="#34-交互实验sm-占用率四重硬件约束模拟器">3.4 交互实验：SM 占用率四重硬件约束模拟器</a></li><li class="toc-h2"><a href="#4-核心硬件特性的跨代机制深度拆解">4. 核心硬件特性的跨代机制深度拆解</a></li><li class="toc-h3"><a href="#41-tensor-core-五代演进与数据类型变迁表-36-深度解读">4.1 Tensor Core 五代演进与数据类型变迁（表 36 深度解读）</a></li><li class="toc-h3"><a href="#42-异步数据通路与原语演进表-32-深度解读">4.2 异步数据通路与原语演进（表 32 深度解读）</a></li><li class="toc-h3"><a href="#43-green-contexts-与物理-sm-拓扑对齐表-33-末尾两行解析">4.3 Green Contexts 与物理 SM 拓扑对齐（表 33 末尾两行解析）</a></li><li class="toc-h3"><a href="#44-libcu-ltcudadevicesgt-现代自省编程范式">4.4 libcu++ &amp;lt;cuda/devices&amp;gt; 现代自省编程范式</a></li><li class="toc-h2"><a href="#5-深度推导与自测实战">5. 深度推导与自测实战</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../../assets/app.js"></script>
+  <script src="../../assets/widgets.js"></script>
+</body>
+</html>

@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4.7 Green Contexts：轻量级 SM 资源分区与延迟隔离 · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="SM 资源描述符切分、多租户推理与通信计算隔离及动态负载均衡" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/04-07-green-contexts/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link active" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">4.7 · 完整译文版</div>
+        <h1 class="chapter-title">4.7 Green Contexts：轻量级 SM 资源分区与延迟隔离</h1>
+        <p class="chapter-subtitle">SM 资源描述符切分、多租户推理与通信计算隔离及动态负载均衡</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/04-07-green-contexts/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p><strong>绿色上下文（Green Context，简称 GC）</strong> 是一种轻量级执行上下文，自创建起即与一组特定的 GPU 硬件资源绑定。用户可以在创建绿色上下文时对 GPU 资源进行静态划分——目前支持划分的资源类型为<strong>流式多处理器（Streaming Multiprocessor，SM）</strong>与<strong>工作队列（Work Queue，WQ）</strong>——从而确保提交到该绿色上下文的 GPU 任务只能使用其预分配到的 SM 与工作队列。这种机制有助于显著降低、或更精细地控制因共享底层硬件资源而引发的相互干扰。单个应用程序可以同时拥有多个绿色上下文。</p>
+<p>使用绿色上下文无需修改任何 GPU 端设备代码（核函数），只需在主机端（Host）做少量改动（例如创建绿色上下文，并为该绿色上下文创建对应的 CUDA 流）。绿色上下文在多种工程场景下都极为实用：例如，在没有其他约束的前提下，它可以确保始终有一批空闲 SM 可供延迟敏感型核函数立即启动执行；也可以在不改动任何核函数代码的情况下，快速评估核函数在更少 SM 数量下的扩展性与性能表现。</p>
+<p>绿色上下文最早通过 <strong>CUDA Driver API</strong> 提供支持。从 <strong>CUDA 13.1</strong> 开始，上下文概念通过<strong>执行上下文（Execution Context，简称 EC）</strong>这一抽象暴露到了 <strong>CUDA Runtime API</strong> 中。目前，一个执行上下文既可以对应<strong>主上下文（Primary Context）</strong>（即 Runtime API 用户此前一直隐式交互的上下文），也可以对应一个绿色上下文。本节在指代绿色上下文时，将交替使用“执行上下文（execution context）”与“绿色上下文（green context）”两个术语。</p>
+<p>随着绿色上下文在 Runtime 层的开放，官方强烈建议直接使用 CUDA Runtime API。本节所有代码示例也均完全采用 CUDA Runtime API 编写。</p>
+<div class="callout"><p><strong>Runtime API（CUDA 13.1+）与 Driver API（CUDA 12.4+）核心符号对照</strong></p>
+<p>在 CUDA 12.4–13.0 或直接对接驱动层的代码库中，绿色上下文通过 CUDA Driver API 操作。其核心类型与函数和本节介绍的 CUDA 13.1+ Runtime API 存在一一对应关系：</p>
+<ul>
+<li>资源结构体与描述符：<code>CUdevResource</code> ↔ <code>cudaDevResource</code>，<code>CUdevResourceDesc</code> ↔ <code>cudaDevResourceDesc_t</code></li>
+<li>获取设备资源：<code>cuDeviceGetDevResource</code> ↔ <code>cudaDeviceGetDevResource</code></li>
+<li>SM 资源切分：<code>cuDevSmResourceSplitByCount</code> ↔ <code>cudaDevSmResourceSplitByCount</code>，<code>cuDevSmResourceSplit</code> ↔ <code>cudaDevSmResourceSplit</code></li>
+<li>生成资源描述符：<code>cuDevResourceGenerateDesc</code> ↔ <code>cudaDevResourceGenerateDesc</code></li>
+<li>创建绿色上下文：<code>cuGreenCtxCreate</code> ↔ <code>cudaGreenCtxCreate</code>（返回句柄 <code>CUgreenCtx</code> ↔ <code>cudaExecutionContext_t</code>）</li>
+<li>创建绑定流：<code>cuGreenCtxStreamCreate</code> ↔ <code>cudaExecutionCtxStreamCreate</code></li>
+</ul>
+</div>
+<p>本节其余内容组织如下：4.7.1 节给出核心动机与适用场景；4.7.2 节展示绿色上下文的易用性；4.7.3 节介绍设备资源（Device Resource）与资源描述符（Resource Descriptor）结构体；4.7.4 节分步骤讲解如何创建绿色上下文；4.7.5 节说明如何向绿色上下文提交并启动任务；4.7.6 节补充介绍其他执行上下文 API；最后，4.7.7 节通过一个完整的 Nsight Systems 实测案例进行总结。</p>
+<h2 id="471-动机与适用场景">4.7.1. 动机与适用场景</h2>
+<p>在常规模式下启动 CUDA 核函数时，用户无法直接控制该核函数能够占用多少个 SM，只能通过修改核函数的启动网格尺寸（launch geometry）或调整影响单 SM 最大活跃线程块数量的因素来间接施加影响。此外，当多个核函数在 GPU 上并发执行时（例如运行在不同的 CUDA 流上，或作为同一个 CUDA Graph 的独立节点），它们也会彼此争抢同一批 SM 资源。</p>
+<p>然而，在许多实际应用场景中，用户需要确保 GPU 上<strong>始终保留有可用资源</strong>，使延迟敏感型（latency-sensitive）任务能够第一时间启动并尽快完成。绿色上下文通过对 SM 资源进行静态划分，使特定绿色上下文只能使用其创建时被分配到的那组 SM，从而为这一需求提供了直接的硬件级手段。</p>
+<p>图 45 展示了这样一个典型场景。假设应用程序中有两个相互独立的核函数 A 和 B，分别运行在两个不同的非阻塞 CUDA 流（non-blocking CUDA stream）上。核函数 A 率先启动，并迅速占满了整张 GPU 的所有可用 SM。随后，延迟敏感型核函数 B 被提交执行，但此时 GPU 上已没有任何空闲 SM。因此，核函数 B 必须一直等到核函数 A 进入收尾阶段（ramp down）——即核函数 A 的部分线程块陆续执行完毕释放 SM 后——才能开始执行。图 45 中的上方子图刻画了这种情形：关键任务 B 的启动被明显推迟。图中纵轴表示被占用的 SM 百分比，横轴表示时间。</p>
+<figure class="book-figure"><img src="../assets/images/green_contexts_motivation.png" alt="绿色上下文核心动机：静态资源划分让延迟敏感任务 B 避免排队等待" loading="lazy" /><figcaption>绿色上下文核心动机：静态资源划分让延迟敏感任务 B 避免排队等待</figcaption></figure>
+<p><em>图 45 动机示意：绿色上下文的静态资源划分使延迟敏感型任务 B 得以更早启动并提前完成。</em></p>
+<p>借助绿色上下文，用户可以将 GPU 的 SM 划分为两部分：核函数 A 所在的绿色上下文 A 仅能访问 GPU 的一部分 SM，而核函数 B 所在的绿色上下文 B 则独占其余 SM。在此配置下，无论核函数 A 的启动网格规模有多大，它都只能使用分配给绿色上下文 A 的那批 SM。因此，只要关键核函数 B 被提交，在不存在其他资源约束的前提下，GPU 必然存在空闲 SM 供其立即启动执行。如图 45 的下方子图所示，尽管核函数 A 自身的执行耗时可能因可用 SM 变少而有所增加，但延迟敏感型任务 B 不再因 SM 资源耗尽而发生排队阻塞。图中为演示起见，将绿色上下文 A 配置为占用整张 GPU 80% 的 SM 数量。</p>
+<p>实现上述行为<strong>完全不需要修改核函数 A 和核函数 B 的任何设备端代码</strong>，只需将它们提交到隶属于对应绿色上下文的 CUDA 流即可。每个绿色上下文应当分配多少个 SM，需要用户根据具体业务场景在创建绿色上下文时自行权衡决定。</p>
+<h3 id="工作队列work-queues">工作队列（Work Queues）</h3>
+<p>流式多处理器（SM）是可为绿色上下文预分配的资源类型之一，另一种可预分配的资源类型则是<strong>工作队列（Work Queue，WQ）</strong>。可以将工作队列理解为一种底层黑盒资源抽象，它与其他硬件因素共同决定 GPU 任务的实际并发度。如果相互独立的 GPU 任务（例如提交在不同 CUDA 流上的核函数）被映射到了同一个底层工作队列中，这些任务之间就可能被引入<strong>伪依赖（false dependence）</strong>，进而退化为串行执行。用户可以通过环境变量 <code>CUDA_DEVICE_MAX_CONNECTIONS</code> 影响 GPU 上硬件工作队列数量的上限（参见 5.2 节与 3.1 节）。</p>
+<p>沿用前文的双核函数案例，假设任务 B 与任务 A 恰好被映射到了同一个工作队列上。在这种情况下，即使通过绿色上下文为任务 B 预留了充足的空闲 SM，任务 B 依然可能被迫等待任务 A 全部执行完毕后才能启动。与 SM 类似，用户无法直接指定底层究竟使用哪几条物理工作队列；但借助绿色上下文，用户可以向驱动显式声明自己期望的最大并发度（即预期并发执行的流有序工作负载数量）。CUDA 驱动会将该数值作为调度提示（hint），尽量避免将来自不同执行上下文的任务映射到相同的工作队列上，从而消除跨执行上下文的非预期串行干扰。</p>
+<div class="callout"><p><strong>注意（Attention）</strong></p>
+<p>即便为不同的绿色上下文分别分配了互不重叠的 SM 资源与工作队列，独立 GPU 任务的<strong>并发执行也并非绝对保证</strong>。更准确的理解是：绿色上下文这一节所介绍的所有机制，本质上都是在<strong>消除可能阻碍并发执行的底层瓶颈因素</strong>（即尽可能降低潜在的资源争用与干扰）。</p>
+</div>
+<h3 id="绿色上下文-vs-mig-与-mps">绿色上下文 vs. MIG 与 MPS</h3>
+<p>为使系统视角更加完整，本小节将绿色上下文与另外两种经典的 GPU 资源划分机制——<strong>MIG（Multi-Instance GPU，多实例 GPU）</strong>与 <strong>MPS（Multi-Process Service，多进程服务）</strong>——进行简要对比。</p>
+<ul>
+<li>
+<p><strong>MIG（多实例 GPU）</strong>：MIG 在硬件层面将支持 MIG 的 GPU 静态切分为多个独立的 MIG 实例（可视为多张“更小的物理 GPU”）。这种切分必须在应用程序启动之前完成，不同应用程序可以分别运行在不同的 MIG 实例上。当用户的单个应用持续无法跑满整卡资源时（随着新一代 GPU 规模越来越大，这种算力闲置问题愈发突出），使用 MIG 将多个应用隔离运行在不同实例上可以显著提升整卡利用率。对于云服务提供商（CSP）而言，MIG 不仅能提高硬件利用率，还能为运行在不同 MIG 实例上的多租户提供严格的<strong>服务质量（QoS）</strong>与硬件级故障/内存带宽隔离。</p>
+<ul>
+<li>然而，MIG <strong>无法解决</strong>前文提到的痛点——即同一应用程序内部，某个关键任务 B 因为同进程其他任务占满全部 SM 而被迫排队延迟。即便该应用运行在单个 MIG 实例内，这一争用问题依然存在。要解决这一问题，可以将<strong>绿色上下文与 MIG 组合使用</strong>：此时可供绿色上下文进一步切分的初始 SM 资源池，就是该应用所在 MIG 实例的全部 SM 资源。</li>
+</ul>
+</li>
+<li>
+<p><strong>MPS（多进程服务）</strong>：MPS 主要面向<strong>多进程场景</strong>（例如 MPI 分布式程序），允许多个独立进程在同一张 GPU 上真正并行执行，而无需经历高开销的上下文时间片轮转（time-slicing）。使用 MPS 需要在应用启动前先运行一个 MPS 控制守护进程（MPS daemon）。默认情况下，所有 MPS 客户端进程会共同竞争整张 GPU（或当前 MIG 实例）上的全部可用 SM。在多客户端进程环境中，MPS 支持通过 <strong>Active Thread Percentage（活跃线程百分比）</strong> 选项实现 SM 资源的动态限额划分，为每个 MPS 客户端进程设定可使用的 SM 百分比上限。与绿色上下文不同，MPS 的活跃线程百分比划分作用在<strong>进程粒度</strong>，且通常需要在启动应用前通过环境变量设定。此外，MPS 的活跃线程百分比仅约束某客户端最多使用 GPU 总 SM 数的 $x\%$（记为 $N$ 个 SM），但这 $N$ 个 SM 可以是 GPU 上的<strong>任意</strong> $N$ 个 SM，并且会随时间动态漂移；而绿色上下文在创建时被分配了 $N$ 个 SM 后，在其整个生命周期内就<strong>严格锁定只能使用这特定的 $N$ 个物理 SM</strong>。</p>
+<ul>
+<li><strong>CUDA 13.1 的 MPS 静态分区</strong>：自 CUDA 13.1 起，如果在启动 MPS 控制守护进程时显式开启静态分区模式，MPS 也支持静态资源切分。在此模式下，用户必须在启动客户端应用时指定其所属的静态分区，此时原有的 Active Thread Percentage 动态共享机制不再适用。静态分区模式下的 MPS 与绿色上下文之间存在两个关键差异：第一，MPS 面向<strong>跨进程</strong>隔离，而绿色上下文同样适用于<strong>单进程内部</strong>的细粒度划分；第二，与绿色上下文不同，静态分区模式下的 MPS <strong>不允许 SM 资源超额订阅（oversubscription）</strong>。</li>
+<li><strong>MPS 执行亲和性（Execution Affinity）</strong>：在 MPS 环境下，用户也可以通过 Driver API <code>cuCtxCreate</code> 结合执行亲和性（execution affinity）参数，以编程方式对 CUDA 上下文进行 SM 数量限额划分，使来自一个或多个进程的不同客户端 CUDA 上下文各自最多使用指定数量的 SM。但与 Active Thread Percentage 一样，这些 SM 依然是 GPU 上的任意 SM 且会随时间变化，不同于绿色上下文的物理绑定语义（该特性即使在启用静态 MPS 分区时依然可用）。此外需要特别指出的是，创建绿色上下文的开销远低于创建常规 MPS 上下文，因为大量底层上下文状态与页表等结构都归属于<strong>主上下文（Primary Context）</strong>并由绿色上下文直接共享。</li>
+</ul>
+</li>
+</ul>
+<h2 id="472-green-contexts-的易用性">4.7.2. Green Contexts 的易用性</h2>
+<p>为了直观展示绿色上下文的接入成本有多低，先看下面这段传统 CUDA 代码：它创建了两个非阻塞 CUDA 流，随后调用业务函数通过 <code>&lt;&lt;&lt;&gt;&gt;&gt;</code> 语法在这两个流上启动核函数。如前所述，除了改动核函数的启动网格尺寸之外，用户无法控制这两个流上的核函数各自能使用多少个 SM。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-type">int</span> gpu_device_index = <span class="hljs-number">0</span>; <span class="hljs-comment">// GPU ordinal</span>
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaSetDevice</span>(gpu_device_index));
+
+cudaStream_t strm1, strm2;
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaStreamCreateWithFlags</span>(&amp;strm1, cudaStreamNonBlocking));
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaStreamCreateWithFlags</span>(&amp;strm2, cudaStreamNonBlocking));
+
+<span class="hljs-comment">// No control over how many SMs kernel(s) running on each stream can use</span>
+<span class="hljs-built_in">code_that_launches_kernels_on_streams</span>(strm1, strm2); <span class="hljs-comment">// what is abstracted in this function + the kernels is the vast majority of your code</span>
+
+<span class="hljs-comment">// cleanup code not shown</span>
+</code></pre>
+<p>从 CUDA 13.1 开始，借助绿色上下文，用户只需增加短短十几行主机端代码、<strong>完全无需修改任何核函数或业务启动封装函数</strong>，就能精确限制不同流上的核函数分别可访问的 SM 数量：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-type">int</span> gpu_device_index = <span class="hljs-number">0</span>; <span class="hljs-comment">// GPU ordinal</span>
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaSetDevice</span>(gpu_device_index));
+
+<span class="hljs-comment">/* ------------------ Code required to create green contexts --------------------------- */</span>
+
+<span class="hljs-comment">// Get all available GPU SM resources</span>
+cudaDevResource initial_GPU_SM_resources {};
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaDeviceGetDevResource</span>(gpu_device_index, &amp;initial_GPU_SM_resources, cudaDevResourceTypeSm));
+
+<span class="hljs-comment">// Split SM resources. This example creates one group with 16 SMs and one with 8. Assuming your GPU has &gt;= 24 SMs</span>
+cudaDevSmResource result[<span class="hljs-number">2</span>] {{}, {}};
+cudaDevSmResourceGroupParams group_params[<span class="hljs-number">2</span>] =  {
+        {.smCount=<span class="hljs-number">16</span>, .coscheduledSmCount=<span class="hljs-number">0</span>, .preferredCoscheduledSmCount=<span class="hljs-number">0</span>, .flags=<span class="hljs-number">0</span>},
+        {.smCount=<span class="hljs-number">8</span>,  .coscheduledSmCount=<span class="hljs-number">0</span>, .preferredCoscheduledSmCount=<span class="hljs-number">0</span>, .flags=<span class="hljs-number">0</span>}};
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaDevSmResourceSplit</span>(&amp;result[<span class="hljs-number">0</span>], <span class="hljs-number">2</span>, &amp;initial_GPU_SM_resources, <span class="hljs-literal">nullptr</span>, <span class="hljs-number">0</span>, &amp;group_params[<span class="hljs-number">0</span>]));
+
+<span class="hljs-comment">// Generate resource descriptors for each resource</span>
+cudaDevResourceDesc_t resource_desc1 {};
+cudaDevResourceDesc_t resource_desc2 {};
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaDevResourceGenerateDesc</span>(&amp;resource_desc1, &amp;result[<span class="hljs-number">0</span>], <span class="hljs-number">1</span>));
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaDevResourceGenerateDesc</span>(&amp;resource_desc2, &amp;result[<span class="hljs-number">1</span>], <span class="hljs-number">1</span>));
+
+<span class="hljs-comment">// Create green contexts</span>
+cudaExecutionContext_t my_green_ctx1 {};
+cudaExecutionContext_t my_green_ctx2 {};
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaGreenCtxCreate</span>(&amp;my_green_ctx1, resource_desc1, gpu_device_index, <span class="hljs-number">0</span>));
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaGreenCtxCreate</span>(&amp;my_green_ctx2, resource_desc2, gpu_device_index, <span class="hljs-number">0</span>));
+
+<span class="hljs-comment">/* ------------------ Modified code --------------------------- */</span>
+
+<span class="hljs-comment">// You just need to use a different CUDA API to create the streams</span>
+cudaStream_t strm1, strm2;
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaExecutionCtxStreamCreate</span>(&amp;strm1, my_green_ctx1, cudaStreamDefault, <span class="hljs-number">0</span>));
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaExecutionCtxStreamCreate</span>(&amp;strm2, my_green_ctx2, cudaStreamDefault, <span class="hljs-number">0</span>));
+
+<span class="hljs-comment">/* ------------------ Unchanged code --------------------------- */</span>
+
+<span class="hljs-comment">// No need to modify any code in this function or in your kernel(s).</span>
+<span class="hljs-comment">// Reminder: what is abstracted in this function + kernels is the vast majority of your code</span>
+<span class="hljs-comment">// Now kernel(s) running on stream strm1 will use at most 16 SMs and kernel(s) on strm2 at most 8 SMs.</span>
+<span class="hljs-built_in">code_that_launches_kernels_on_streams</span>(strm1, strm2);
+
+<span class="hljs-comment">// cleanup code not shown</span>
+</code></pre>
+<p>可以看到，上述示例中展示的多个执行上下文 API 都显式接收一个 <code>cudaExecutionContext_t</code> 句柄参数，因而<strong>会忽略当前调用线程上隐式绑定的上下文</strong>。在此之前，仅使用 CUDA Runtime API（不接触 Driver API）的开发者默认只能与通过 <code>cudaSetDevice()</code> 隐式设为当前线程上下文的主上下文进行交互。向<strong>显式上下文（explicit context-based）</strong>编程范式的演进，不仅带来了更清晰直观的代码语义，相比过去依赖线程局部存储状态（TLS，Thread-Local State）的隐式上下文模式，在多线程与复杂库组合场景下也具备诸多工程优势。</p>
+<p>接下来的各个小节将逐一详述上述示例中的每一个步骤。</p>
+<h2 id="473-设备资源与资源描述符">4.7.3. 设备资源与资源描述符</h2>
+<p>绿色上下文的核心概念是绑定于特定 GPU 设备的<strong>设备资源（Device Resource，<code>cudaDevResource</code>）</strong>。多个设备资源可以按需组合并封装为一个<strong>资源描述符（Resource Descriptor，<code>cudaDevResourceDesc_t</code>）</strong>。一个绿色上下文在运行期间只能访问其创建时所传入资源描述符中封装的那部分硬件资源。</p>
+<p>目前 <code>cudaDevResource</code> 数据结构定义如下：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">struct</span> {
+     <span class="hljs-keyword">enum</span> <span class="hljs-title class_">cudaDevResourceType</span> type;
+     <span class="hljs-keyword">union</span> {
+         <span class="hljs-keyword">struct</span> <span class="hljs-title class_">cudaDevSmResource</span> sm;
+         <span class="hljs-keyword">struct</span> <span class="hljs-title class_">cudaDevWorkqueueConfigResource</span> wqConfig;
+         <span class="hljs-keyword">struct</span> <span class="hljs-title class_">cudaDevWorkqueueResource</span> wq;
+     };
+ };
+</code></pre>
+<p>当前支持的有效资源类型包括：<code>cudaDevResourceTypeSm</code>、<code>cudaDevResourceTypeWorkqueueConfig</code> 与 <code>cudaDevResourceTypeWorkqueue</code>；而 <code>cudaDevResourceTypeInvalid</code> 用于标识无效的资源类型。</p>
+<p>因此，一个有效的设备资源对象可以关联以下三者之一：</p>
+<ul>
+<li>一组特定的流式多处理器（SM）（资源类型 <code>cudaDevResourceTypeSm</code>）；</li>
+<li>一项特定的工作队列配置（资源类型 <code>cudaDevResourceTypeWorkqueueConfig</code>）；</li>
+<li>一个已存在的工作队列资源（资源类型 <code>cudaDevResourceTypeWorkqueue</code>）。</li>
+</ul>
+<p>用户可以分别调用 <code>cudaExecutionCtxGetDevResource</code> 和 <code>cudaStreamGetDevResource</code> API，查询某个执行上下文或某条 CUDA 流是否关联了特定类型的 <code>cudaDevResource</code>。一个执行上下文可以同时关联多种类型的设备资源（例如同时关联 SM 资源与工作队列资源），而一条 CUDA 流仅能查询其关联的 SM 类型资源。</p>
+<p>默认情况下，每张 GPU 设备都完整拥有全部三种设备资源：涵盖整张 GPU 所有 SM 的 SM 类型资源、涵盖所有可用工作队列的工作队列配置资源，以及与之对应的预存在工作队列资源。这三类初始资源均可通过 <code>cudaDeviceGetDevResource</code> API 获取。</p>
+<h3 id="核心设备资源结构体字段详解">核心设备资源结构体字段详解</h3>
+<p>不同资源类型的结构体字段，有的需要由用户显式赋值，有的则由对应的 CUDA API 自动填充。官方建议对所有设备资源结构体<strong>一律进行零初始化（zero-initialize）</strong>。</p>
+<ul>
+<li>
+<p><strong>SM 类型设备资源（<code>cudaDevSmResource</code>）</strong> 包含以下关键字段：</p>
+<ul>
+<li><code>unsigned int smCount</code>：该资源中包含的可用 SM 数量；</li>
+<li><code>unsigned int minSmPartitionSize</code>：对该资源执行切分时所需的最小 SM 分区大小；</li>
+<li><code>unsigned int smCoscheduledAlignment</code>：该资源中保证能够在同一个 GPU 处理集群（GPC，GPU Processing Cluster）内<strong>协同调度（co-scheduled）</strong>的 SM 数量，该属性直接关系到线程块簇（Thread Block Clusters）的发射能力。当 <code>flags</code> 为 0 时，<code>smCount</code> 必须是该值的整数倍；</li>
+<li><code>unsigned int flags</code>：当前支持的标志位为 <code>0</code>（默认）、<code>cudaDevSmResourceGroupBackfill</code> 以及 <code>cudaDevSmResourceGroupLocalityDomainId</code>（参见 <code>cudaDevSmResourceGroup</code> 标志说明）。</li>
+<li>以上字段均通过对应的切分 API（<code>cudaDevSmResourceSplitByCount</code> 或 <code>cudaDevSmResourceSplit</code>）在生成 SM 资源时自动设置，或者通过 <code>cudaDeviceGetDevResource</code> 获取 GPU 初始 SM 资源时自动填充。<strong>用户绝不应直接手动修改这些字段</strong>。详情参见下一小节。</li>
+</ul>
+</li>
+<li>
+<p><strong>工作队列配置设备资源（<code>cudaDevWorkqueueConfigResource</code>）</strong> 包含以下关键字段：</p>
+<ul>
+<li><code>int device</code>：工作队列资源所在的 GPU 设备序号；</li>
+<li><code>unsigned int wqConcurrencyLimit</code>：期望避免伪依赖的流有序（stream-ordered）并发工作负载数量；</li>
+<li><code>enum cudaDevWorkqueueConfigScope sharingScope</code>：工作队列资源的共享作用域。支持两个取值：<code>cudaDevWorkqueueConfigScopeDeviceCtx</code>（默认）和 <code>cudaDevWorkqueueConfigScopeGreenCtxBalanced</code>。采用默认选项时，所有上下文共享同一套工作队列资源；采用平衡（balanced）选项时，驱动会以用户指定的 <code>wqConcurrencyLimit</code> 作为提示，尽可能为不同的绿色上下文分配互不重叠的工作队列资源。</li>
+<li>这些字段需要由<strong>用户手动设置</strong>。与 SM 资源不同，目前没有类似 split API 的接口用来切分生成工作队列配置资源，唯一能由 API 填充的是通过 <code>cudaDeviceGetDevResource</code> 查询得到的设备默认工作队列配置资源。</li>
+</ul>
+</li>
+<li>
+<p><strong>预存在工作队列资源（<code>cudaDevResourceTypeWorkqueue</code>）</strong> 没有任何可供用户设置的字段。与其他资源类型一致，可以通过 <code>cudaDeviceGetDevResource</code>（注：原文笔误作 <code>cudaDevGetDevResource</code>）获取指定 GPU 设备的预存在工作队列资源。</p>
+</li>
+</ul>
+<h2 id="474-green-context-创建示例">4.7.4. Green Context 创建示例</h2>
+<p>创建一个绿色上下文主要包含以下四个核心步骤：</p>
+<ol>
+<li><strong>步骤 1</strong>：获取初始资源集合，通常是从目标 GPU 设备抓取全部可用资源；</li>
+<li><strong>步骤 2</strong>：使用切分 API 将 SM 资源划分为一个或多个分区（如有需要，同时构造工作队列配置资源）；</li>
+<li><strong>步骤 3</strong>：创建资源描述符，将所需的一组（或多种类型）资源封装到一起；</li>
+<li><strong>步骤 4</strong>：基于该资源描述符创建绿色上下文，完成底层硬件资源的预留与绑定。</li>
+</ol>
+<p>绿色上下文创建完成后，即可为其创建专属的 CUDA 流。此后提交到该流上的 GPU 任务（例如通过 <code>&lt;&lt;&lt; &gt;&gt;&gt;</code> 启动的核函数）都将严格受限于该绿色上下文预分配到的硬件资源。第三方加速库（如 cuBLAS、cuDNN 等）也可以无缝受益于绿色上下文——用户只需将归属于该绿色上下文的 CUDA 流传递给库函数接口即可（详见 4.7.5 节）。</p>
+<h3 id="4741-步骤-1获取可用-gpu-资源">4.7.4.1. 步骤 1：获取可用 GPU 资源</h3>
+<p>创建绿色上下文的第一步是获取可用的设备资源并填充 <code>cudaDevResource</code> 结构体。目前支持三种起始来源：<strong>GPU 设备</strong>、<strong>已有执行上下文</strong>以及 <strong>CUDA 流</strong>。</p>
+<p>对应的 CUDA Runtime API 函数签名如下：</p>
+<ul>
+<li>从<strong>设备</strong>获取：<code>cudaError_t cudaDeviceGetDevResource(int device, cudaDevResource* resource, cudaDevResourceType type)</code></li>
+<li>从<strong>执行上下文</strong>获取：<code>cudaError_t cudaExecutionCtxGetDevResource(cudaExecutionContext_t ctx, cudaDevResource* resource, cudaDevResourceType type)</code></li>
+<li>从<strong>流</strong>获取：<code>cudaError_t cudaStreamGetDevResource(cudaStream_t hStream, cudaDevResource* resource, cudaDevResourceType type)</code></li>
+</ul>
+<p>上述三个接口均支持所有合法的 <code>cudaDevResourceType</code> 枚举值，唯一例外是 <code>cudaStreamGetDevResource</code> <strong>仅支持</strong>获取 SM 类型的资源（<code>cudaDevResourceTypeSm</code>）。</p>
+<p>通常情况下，我们会从 GPU 设备出发获取初始资源。以下代码演示了如何读取指定 GPU 的全部可用 SM 资源，并在调用成功后查看 SM 总数以及与后续切分相关的对齐约束参数：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-type">int</span> current_device = <span class="hljs-number">0</span>; <span class="hljs-comment">// assume device ordinal of 0</span>
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaSetDevice</span>(current_device));
+
+cudaDevResource initial_SM_resources = {};
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaDeviceGetDevResource</span>(current_device <span class="hljs-comment">/* GPU device */</span>,
+                                   &amp;initial_SM_resources <span class="hljs-comment">/* device resource to populate */</span>,
+                                   cudaDevResourceTypeSm <span class="hljs-comment">/* resource type*/</span>));
+
+std::cout &lt;&lt; <span class="hljs-string">&quot;Initial SM resources: &quot;</span> &lt;&lt; initial_SM_resources.sm.smCount &lt;&lt; <span class="hljs-string">&quot; SMs&quot;</span> &lt;&lt; std::endl; <span class="hljs-comment">// number of available SMs</span>
+
+<span class="hljs-comment">// Special fields relevant for partitioning (see Step 3 below)</span>
+std::cout &lt;&lt; <span class="hljs-string">&quot;Min. SM partition size: &quot;</span> &lt;&lt;  initial_SM_resources.sm.minSmPartitionSize &lt;&lt; <span class="hljs-string">&quot; SMs&quot;</span> &lt;&lt; std::endl;
+std::cout &lt;&lt; <span class="hljs-string">&quot;SM co-scheduled alignment: &quot;</span> &lt;&lt;  initial_SM_resources.sm.smCoscheduledAlignment &lt;&lt; <span class="hljs-string">&quot; SMs&quot;</span> &lt;&lt; std::endl;
+</code></pre>
+<p>同理，也可以通过如下方式获取设备当前的工作队列配置资源：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-type">int</span> current_device = <span class="hljs-number">0</span>; <span class="hljs-comment">// assume device ordinal of 0</span>
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaSetDevice</span>(current_device));
+
+cudaDevResource initial_WQ_config_resources = {};
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaDeviceGetDevResource</span>(current_device <span class="hljs-comment">/* GPU device */</span>,
+                                   &amp;initial_WQ_config_resources <span class="hljs-comment">/* device resource to populate */</span>,
+                                   cudaDevResourceTypeWorkqueueConfig <span class="hljs-comment">/* resource type*/</span>));
+
+std::cout &lt;&lt; <span class="hljs-string">&quot;Initial WQ config. resources: &quot;</span> &lt;&lt; std::endl;
+std::cout &lt;&lt; <span class="hljs-string">&quot;  - WQ concurrency limit: &quot;</span> &lt;&lt; initial_WQ_config_resources.wqConfig.wqConcurrencyLimit &lt;&lt; std::endl;
+std::cout &lt;&lt; <span class="hljs-string">&quot;  - WQ sharing scope: &quot;</span> &lt;&lt; initial_WQ_config_resources.wqConfig.sharingScope &lt;&lt; std::endl;
+</code></pre>
+<p>当 <code>cudaDeviceGetDevResource</code> 成功返回后，用户可以检查 <code>wqConcurrencyLimit</code> 字段。当起点为 GPU 设备时，该值将与环境变量 <code>CUDA_DEVICE_MAX_CONNECTIONS</code> 的设定值（或其系统默认值）保持一致。</p>
+<h3 id="4742-步骤-2划分-sm-资源">4.7.4.2. 步骤 2：划分 SM 资源</h3>
+<p>第二步是将获取到的 SM 类型 <code>cudaDevResource</code> 静态切分为一个或多个分区，并可选地将未分配完的零头 SM 收纳到一个<strong>剩余分区（remaining partition）</strong>中。CUDA 提供了两个专用切分接口：<code>cudaDevSmResourceSplitByCount()</code> 与 <code>cudaDevSmResourceSplit()</code>。其中，<code>cudaDevSmResourceSplitByCount()</code> 只能切分出一个或多个<strong>同构（homogeneous，每组 SM 数完全相同）</strong>分区外加一个可选剩余分区；而 <code>cudaDevSmResourceSplit()</code> 则支持单次调用直接切分出<strong>异构（heterogeneous，各组 SM 数各不相同）</strong>分区外加一个可选剩余分区。这两个 API 均仅适用于 SM 类型的设备资源。</p>
+<h4><code>cudaDevSmResourceSplitByCount</code> API</h4>
+<p><code>cudaDevSmResourceSplitByCount</code> 的 Runtime API 函数签名如下：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">cudaError_t <span class="hljs-title">cudaDevSmResourceSplitByCount</span><span class="hljs-params">(
+    cudaDevResource* result,
+    <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span>* nbGroups,
+    <span class="hljs-type">const</span> cudaDevResource* input,
+    cudaDevResource* remaining,
+    <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> useFlags,
+    <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> minCount)</span></span>;
+</code></pre>
+<p>如图 46 所示，用户请求将输入 SM 资源 <code>input</code> 切分为 <code>*nbGroups</code> 个同构分组，且每组至少包含 <code>minCount</code> 个 SM。然而，实际返回的结果可能包含一个被更新后的 <code>*nbGroups</code> 值，每组实际分得的 SM 数量记为 <code>N</code>。其中，更新后的 <code>*nbGroups</code> 会小于或等于最初请求的组数，而每组的实际 SM 数 <code>N</code> 会大于或等于 <code>minCount</code>。产生这种向上/向下修正的原因在于不同 GPU 架构自带特定的<strong>划分粒度（granularity）与对齐（alignment）约束</strong>。</p>
+<figure class="book-figure"><img src="../assets/images/green_contexts_resource_split_by_count.png" alt="使用 cudaDevSmResourceSplitByCount API 进行同构 SM 资源划分" loading="lazy" /><figcaption>使用 cudaDevSmResourceSplitByCount API 进行同构 SM 资源划分</figcaption></figure>
+<p><em>图 46 使用 <code>cudaDevSmResourceSplitByCount</code> API 切分同构 SM 资源分组与剩余分区示意图。</em></p>
+<p>表 33（参见第 5.1 节计算能力附录）列出了当前所有受支持计算能力在默认 <code>useFlags = 0</code> 条件下的最小 SM 分区大小（<code>minSmPartitionSize</code>）与 SM 协同调度对齐值（<code>smCoscheduledAlignment</code>）。如步骤 1 所示，用户也可以在运行时直接从 <code>cudaDevSmResource</code> 的对应字段读取这两个值。通过传入非零 <code>useFlags</code>，可以放宽部分对齐要求。表 17 以计算能力 9.0（Hopper，拥有 132 个 SM 的 GH200）为例——在 <code>useFlags = 0</code> 时其单分区最小 SM 数为 8 且 SM 数量必须为 8 的倍数——具体展示了请求参数与实际切分结果之间的差异及原因：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">请求 <code>*nbGroups</code></th>
+<th style="text-align:left">请求 <code>minCount</code></th>
+<th style="text-align:left">请求 <code>useFlags</code></th>
+<th style="text-align:left">实际结果（GH200，132 SMs）</th>
+<th style="text-align:left">剩余分区 SM 数</th>
+<th style="text-align:left">调整原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">2</td>
+<td style="text-align:left">72</td>
+<td style="text-align:left"><code>0</code></td>
+<td style="text-align:left">1 组，每组 72 SMs</td>
+<td style="text-align:left">60</td>
+<td style="text-align:left">总量不能超过 132 SMs</td>
+</tr>
+<tr>
+<td style="text-align:left">6</td>
+<td style="text-align:left">11</td>
+<td style="text-align:left"><code>0</code></td>
+<td style="text-align:left">6 组，每组 16 SMs</td>
+<td style="text-align:left">36</td>
+<td style="text-align:left">满足 8 的倍数对齐约束</td>
+</tr>
+<tr>
+<td style="text-align:left">6</td>
+<td style="text-align:left">11</td>
+<td style="text-align:left"><code>CU_DEV_SM_RESOURCE_SPLIT_IGNORE_SM_COSCHEDULING</code></td>
+<td style="text-align:left">6 组，每组 12 SMs</td>
+<td style="text-align:left">60</td>
+<td style="text-align:left">放宽至 2 的倍数对齐约束</td>
+</tr>
+<tr>
+<td style="text-align:left">2</td>
+<td style="text-align:left">1</td>
+<td style="text-align:left"><code>0</code></td>
+<td style="text-align:left">2 组，每组 8 SMs</td>
+<td style="text-align:left">116</td>
+<td style="text-align:left">满足单分区最小 8 SMs 约束</td>
+</tr>
+</tbody>
+</table></div>
+<p>下面的代码片段演示了如何请求将可用 SM 资源切分为 5 个同构分组，每组至少包含 8 个 SM：</p>
+<pre><code class="hljs language-cpp">cudaDevResource avail_resources = {};
+<span class="hljs-comment">// Code that has populated avail_resources not shown</span>
+
+<span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> min_SM_count = <span class="hljs-number">8</span>;
+<span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> actual_split_groups = <span class="hljs-number">5</span>; <span class="hljs-comment">// may be updated</span>
+
+cudaDevResource actual_split_result[<span class="hljs-number">5</span>] = {{}, {}, {}, {}, {}};
+cudaDevResource remaining_partition = {};
+
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaDevSmResourceSplitByCount</span>(&amp;actual_split_result[<span class="hljs-number">0</span>],
+                                         &amp;actual_split_groups,
+                                         &amp;avail_resources,
+                                         &amp;remaining_partition,
+                                         <span class="hljs-number">0</span> <span class="hljs-comment">/*useFlags */</span>,
+                                         min_SM_count));
+
+std::cout &lt;&lt; <span class="hljs-string">&quot;Split &quot;</span> &lt;&lt; avail_resources.sm.smCount &lt;&lt; <span class="hljs-string">&quot; SMs into &quot;</span> &lt;&lt; actual_split_groups &lt;&lt; <span class="hljs-string">&quot; groups &quot;</span> \
+          &lt;&lt; <span class="hljs-string">&quot;with &quot;</span> &lt;&lt; actual_split_result[<span class="hljs-number">0</span>].sm.smCount &lt;&lt; <span class="hljs-string">&quot; each &quot;</span> \
+          &lt;&lt; <span class="hljs-string">&quot;and a remaining group with &quot;</span> &lt;&lt; remaining_partition.sm.smCount &lt;&lt; <span class="hljs-string">&quot; SMs&quot;</span> &lt;&lt; std::endl;
+</code></pre>
+<p>使用该接口时需要注意以下五点：</p>
+<ul>
+<li>可以传入 <code>result = nullptr</code>，在不实际分配结果数组的情况下预先探测（query）本次参数最多可创建出多少个分组；</li>
+<li>如果不关心剩余的零头 SM，可以将 <code>remaining</code> 设为 <code>nullptr</code>；</li>
+<li><strong>剩余分区（remaining partition）不享有与 <code>result</code> 中同构分组同等的功能或性能保证</strong>（例如在 GPC 拓扑连续性与线程块簇协同调度能力方面）；</li>
+<li><code>useFlags</code> 在默认情况下应设为 <code>0</code>，同时还支持 <code>cudaDevSmResourceSplitIgnoreSmCoscheduling</code> 与 <code>cudaDevSmResourceSplitMaxPotentialClusterSize</code> 两种标志；</li>
+<li>任何切分得到的 <code>cudaDevResource</code> 都<strong>不能直接被再次切分</strong>——若要进行二次划分，必须先经过步骤 3 和步骤 4 将其封装为资源描述符并创建出绿色上下文，再从该绿色上下文重新获取资源进行划分。</li>
+</ul>
+<p>更多细节请参阅 CUDA Runtime API 手册中关于 <code>cudaDevSmResourceSplitByCount</code> 的说明。</p>
+<h4><code>cudaDevSmResourceSplit</code> API</h4>
+<p>如前所述，单次调用 <code>cudaDevSmResourceSplitByCount</code> 只能得到多个 SM 数量完全相等的同构分区（外加一个剩余分区）。对于不同绿色上下文需要不同算力配比的<strong>异构工作负载（heterogeneous workloads）</strong>，这一限制颇为不便。若仅靠 <code>SplitByCount</code> 实现异构划分，通常不得不反复执行步骤 1–4 对已有资源进行多轮嵌套切分；或者在某些情况下，先按各目标分区 SM 数的最大公约数（GCD）切出一批细粒度同构小块，再在步骤 3 中将若干小块重新合并。然而，<strong>官方并不推荐这种“先按 GCD 切碎再合并”的做法</strong>，因为如果一开始就向驱动声明所需的较大分区规模，CUDA 驱动往往能在物理拓扑上分配出局部性更优的 SM 集合。</p>
+<p><code>cudaDevSmResourceSplit</code> API 正是为了彻底解决这一局限而设计的，它允许用户在<strong>单次调用中直接创建多个互不重叠的异构 SM 分区</strong>。其函数签名如下：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">cudaError_t <span class="hljs-title">cudaDevSmResourceSplit</span><span class="hljs-params">(
+    cudaDevResource* result,
+    <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> nbGroups,
+    <span class="hljs-type">const</span> cudaDevResource* input,
+    cudaDevResource* remainder,
+    <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> flags,
+    cudaDevSmResourceGroupParams* groupParams)</span></span>;
+</code></pre>
+<p>该接口依据 <code>groupParams</code> 数组中为每一组分别指定的参数要求，尝试将输入资源 <code>input</code> 切分为 <code>nbGroups</code> 个有效设备资源并写入 <code>result</code> 数组，同时可选地生成一个 <code>remainder</code> 剩余分区。如图 47 所示，在一次成功的切分中，<code>result</code> 内的每个资源组都可以拥有彼此不同的 SM 数量，但任何有效分组的 SM 数都绝不会为 0。</p>
+<figure class="book-figure"><img src="../assets/images/green_contexts_resource_split.png" alt="使用 cudaDevSmResourceSplit API 进行异构 SM 资源划分" loading="lazy" /><figcaption>使用 cudaDevSmResourceSplit API 进行异构 SM 资源划分</figcaption></figure>
+<p><em>图 47 使用 <code>cudaDevSmResourceSplit</code> API 单次切分异构 SM 资源分组示意图。</em></p>
+<p>在请求异构切分时，用户需要为 <code>result</code> 中的每一组指定 <code>groupParams[i].smCount</code>，且该值必须始终为 <strong>2 的倍数</strong>（例如图 47 中 <code>groupParams[0].smCount = X</code>，<code>groupParams[1].smCount = Y</code>）。不过，如果应用程序使用了<strong>线程块簇（Thread Block Clusters）</strong>，仅仅指定 SM 数量是不够的：由于一个簇内的所有线程块必须保证被硬件协同调度（co-scheduled），用户还需要通过 <code>groupParams[i].coscheduledSmCount</code> 显式声明该资源组需要支持的最大协同调度簇规模。对于计算能力 10.0 及以上（CC 10.0+，如 Blackwell）的 GPU，线程块簇还引入了<strong>首选簇维度（preferred cluster dimension）</strong>特性——它是默认簇维度的整数倍，单次核函数启动期间硬件会尽可能采用更大的首选簇维度，无法满足时再回退至默认簇维度；用户可以通过 <code>groupParams[i].preferredCoscheduledSmCount</code> 字段向驱动传递这一首选簇维度提示。最后，如果用户希望放宽对齐约束、向某一分组中尽可能回填更多可用 SM，可以将对应项的 <code>flags</code> 字段设为非默认回填标志。</p>
+<p>该 API 还支持将某个分组定向绑定至特定的<strong>局部性域（Locality Domain）</strong>：在 <code>cudaDevSmResourceGroupParams.flags</code> 中设置 <code>cudaDevSmResourceGroupLocalityDomainId</code>，并将 <code>cudaDevSmResourceGroupParams.localityDomainId</code> 设为该资源下合法的局部性域 ID 后，<code>cudaDevSmResourceSplit</code> 会优先从该局部性域中选取 SM。若同时设置了 <code>cudaDevSmResourceGroupBackfill</code>，则当目标局部性域的 SM 用尽后，CUDA 驱动可以从目标域之外回填剩余所需的 SM（整体编程模型详见局部性域相关章节）。</p>
+<p>为了提供更高的灵活性，<code>cudaDevSmResourceSplit</code> 还内置了<strong>探索模式（discovery mode）</strong>，适用于用户事先无法确定某一个或多个分组具体可获得多少 SM 的场景——例如，用户希望在满足“支持大小为 4 的线程块簇”的前提下，为某个分组分配尽可能多的 SM。启用探索模式的方法非常简单：只需将对应 <code>groupParams</code> 项中的 <code>smCount</code> 设为 <code>0</code>。在 <code>cudaDevSmResourceSplit</code> 成功返回后，驱动会自动将该项的 <code>smCount</code> 字段回填为一个合法的非零值，称为<strong>实际 <code>smCount</code>（actual <code>smCount</code>）</strong>；如果传入的 <code>result</code> 不为 <code>nullptr</code>（即并非预演试运行），则 <code>result</code> 中对应分组的 <code>smCount</code> 也会被同步设为该数值。需要特别注意：<strong><code>groupParams</code> 数组中 <code>nbGroups</code> 个条目的排列顺序至关重要</strong>，驱动会严格按照从左到右（索引 <code>0</code> 到 <code>nbGroups - 1</code>）的顺序依次求值与分配。</p>
+<p>表 18 概括了 <code>cudaDevSmResourceSplit</code> 各核心参数及 <code>groupParams[i]</code>（$i \in [0, \text{nbGroups})$）字段的合法取值：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">参数 / 字段</th>
+<th style="text-align:left">归属</th>
+<th style="text-align:left">说明与合法取值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>result</code></td>
+<td style="text-align:left">API 参数</td>
+<td style="text-align:left">传入 <code>nullptr</code> 表示探索性试运行（dry run）；否则为接收切分结果的非空数组指针</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>nbGroups</code></td>
+<td style="text-align:left">API 参数</td>
+<td style="text-align:left">请求切分的分组数量</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>input</code></td>
+<td style="text-align:left">API 参数</td>
+<td style="text-align:left">待切分的输入 SM 资源</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>remainder</code></td>
+<td style="text-align:left">API 参数</td>
+<td style="text-align:left">接收剩余 SM 的资源指针；不需要剩余分区时传入 <code>nullptr</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>flags</code></td>
+<td style="text-align:left">API 参数</td>
+<td style="text-align:left"><code>0</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>smCount</code></td>
+<td style="text-align:left"><code>groupParams[i]</code></td>
+<td style="text-align:left"><code>0</code>（探索模式）或合法的非零 SM 数量</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>coscheduledSmCount</code></td>
+<td style="text-align:left"><code>groupParams[i]</code></td>
+<td style="text-align:left"><code>0</code>（架构默认值）或合法的协同调度 SM 数量</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>preferredCoscheduledSmCount</code></td>
+<td style="text-align:left"><code>groupParams[i]</code></td>
+<td style="text-align:left"><code>0</code>（架构默认值）或合法的首选协同调度 SM 数量提示（hint）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>flags</code></td>
+<td style="text-align:left"><code>groupParams[i]</code></td>
+<td style="text-align:left"><code>0</code>（默认）、<code>cudaDevSmResourceGroupBackfill</code> 或 <code>cudaDevSmResourceGroupLocalityDomainId</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>使用注意事项（Notes）</strong>：</p>
+<ol>
+<li>
+<p><strong><code>cudaDevSmResourceSplit</code> 的返回值语义取决于 <code>result</code> 是否为空</strong>：</p>
+<ul>
+<li>当 <code>result != nullptr</code> 时：仅当切分完全成功、且成功构建出全部 <code>nbGroups</code> 个满足要求的有效 <code>cudaDevResource</code> 分组时，API 才返回 <code>cudaSuccess</code>；否则返回错误码。由于多种不同的配置错误都可能返回同一个错误码（例如 <code>cudaErrorInvalidResourceConfiguration</code>），开发调试期间强烈建议设置环境变量 <code>CUDA_LOG_FILE</code>，以获取更详尽的底层错误诊断日志。</li>
+<li>当 <code>result == nullptr</code> 时：即便某个分组最终算出的 <code>smCount</code> 为 0（这种情形在 <code>result != nullptr</code> 时会报错），API 也可能返回 <code>cudaSuccess</code>。可以将此模式视为探索系统支持能力（尤其是配合探索模式时）的 <strong>dry-run 试运行模式</strong>。</li>
+</ul>
+</li>
+<li>
+<p><strong>当 <code>result != nullptr</code> 且调用成功时</strong>，对于任意 $i \in [0, \text{nbGroups})$，生成的 <code>result[i]</code> 资源类型为 <code>cudaDevResourceTypeSm</code>，且其 <code>result[i].sm.smCount</code>（无论是用户显式指定的非零值还是探索模式回填的值）必然同时满足以下三条约束：</p>
+<ul>
+<li>是 <strong>2 的整数倍</strong>；</li>
+<li>落在区间 $[2, \text{input.sm.smCount}]$ 之内；</li>
+<li>未设置 <code>cudaDevSmResourceGroupBackfill</code> 时，必须是实际 <code>groupParams[i].coscheduledSmCount</code> 的整数倍；若设置了回填标志，则必须大于或等于该值。</li>
+</ul>
+</li>
+<li>
+<p><strong>默认值查询技巧</strong>：将 <code>coscheduledSmCount</code> 或 <code>preferredCoscheduledSmCount</code> 设为 <code>0</code> 表示采用当前 GPU 的架构默认值。这两个默认值均等于通过 <code>cudaDeviceGetDevResource</code> 从<strong>整张设备</strong>（而非某个子资源）获取到的 SM 资源的 <code>smCoscheduledAlignment</code> 字段。也可以将二者初始化为 <code>0</code> 后执行一次 <code>result = nullptr</code> 的 dry-run 切分，直接读取驱动回填后的结构体值（如下例所示）：</p>
+</li>
+</ol>
+<pre><code class="hljs language-cpp"><span class="hljs-type">int</span> gpu_device_index = <span class="hljs-number">0</span>;
+cudaDevResource initial_GPU_SM_resources {};
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaDeviceGetDevResource</span>(gpu_device_index, &amp;initial_GPU_SM_resources, cudaDevResourceTypeSm));
+std::cout &lt;&lt; <span class="hljs-string">&quot;Default value will be equal to &quot;</span> &lt;&lt; initial_GPU_SM_resources.sm.smCoscheduledAlignment &lt;&lt; std::endl;
+
+<span class="hljs-type">int</span> default_split_flags = <span class="hljs-number">0</span>;
+cudaDevSmResourceGroupParams group_params_tmp = {.smCount=<span class="hljs-number">0</span>, .coscheduledSmCount=<span class="hljs-number">0</span>, .preferredCoscheduledSmCount=<span class="hljs-number">0</span>, .flags=<span class="hljs-number">0</span>};
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaDevSmResourceSplit</span>(<span class="hljs-literal">nullptr</span>, <span class="hljs-number">1</span>, &amp;initial_GPU_SM_resources, <span class="hljs-literal">nullptr</span> <span class="hljs-comment">/*remainder*/</span>, default_split_flags, &amp;group_params_tmp));
+std::cout &lt;&lt; <span class="hljs-string">&quot;coscheduledSmcount default value: &quot;</span> &lt;&lt; group_params.coscheduledSmCount &lt;&lt; std::endl;
+std::cout &lt;&lt; <span class="hljs-string">&quot;preferredCoscheduledSmcount default value: &quot;</span> &lt;&lt; group_params.preferredCoscheduledSmCount &lt;&lt; std::endl;
+</code></pre>
+<p><em>(注：上述官方示例代码最后两行中的 <code>group_params</code> 在实际编译时应对应前文声明的 <code>group_params_tmp</code>。)</em></p>
+<ol start="4">
+<li><strong>剩余分区无结构约束</strong>：如果传入了非空的 <code>remainder</code>，生成的剩余分区对其 SM 数量与协同调度能力不作任何保证，需要用户自行探测该分区实际可支持的集群规模。</li>
+</ol>
+<p>在深入逐字段剖析 <code>cudaDevSmResourceGroupParams</code> 之前，表 19 给出了一组典型的实战切分用例。假设 <code>initial_GPU_SM_resources</code> 已按上文方式从设备获取完毕，各用例均可直接套用如下模板代码：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-type">int</span> nbGroups = <span class="hljs-number">2</span>; <span class="hljs-comment">// update as needed</span>
+<span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> default_split_flags = <span class="hljs-number">0</span>;
+cudaDevResource remainder {}; <span class="hljs-comment">// update as needed</span>
+cudaDevResource result_use_case[<span class="hljs-number">2</span>] = {{}, {}}; <span class="hljs-comment">// Update depending on number of groups planned. Increase size if you plan to also use a workqueue resource</span>
+cudaDevSmResourceGroupParams group_params_use_case[<span class="hljs-number">2</span>] = {{.smCount = X, .coscheduledSmCount=<span class="hljs-number">0</span>, .preferredCoscheduledSmCount = <span class="hljs-number">0</span>, .flags = <span class="hljs-number">0</span>},
+                                                         {.smCount = Y, .coscheduledSmCount=<span class="hljs-number">0</span>, .preferredCoscheduledSmCount = <span class="hljs-number">0</span>, .flags = <span class="hljs-number">0</span>}}
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaDevSmResourceSplit</span>(&amp;result_use_case[<span class="hljs-number">0</span>], nbGroups, &amp;initial_GPU_SM_resources, remainder, default_split_flags, &amp;group_params_use_case[<span class="hljs-number">0</span>]));
+</code></pre>
+<p><strong>表 19：<code>cudaDevSmResourceSplit</code> 典型切分用例对照表</strong></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">用例编号</th>
+<th style="text-align:left">目标与场景描述</th>
+<th style="text-align:left"><code>nbGroups</code></th>
+<th style="text-align:left"><code>remainder</code></th>
+<th style="text-align:left"><code>i</code></th>
+<th style="text-align:left"><code>smCount</code></th>
+<th style="text-align:left"><code>coscheduledSmCount</code></th>
+<th style="text-align:left"><code>preferredCoscheduledSmCount</code></th>
+<th style="text-align:left"><code>flags</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>1</strong></td>
+<td style="text-align:left">获取 1 个 16-SM 资源，不关心剩余 SM，可能使用线程块簇</td>
+<td style="text-align:left"><code>1</code></td>
+<td style="text-align:left"><code>nullptr</code></td>
+<td style="text-align:left"><code>0</code></td>
+<td style="text-align:left"><code>16</code></td>
+<td style="text-align:left"><code>0</code></td>
+<td style="text-align:left"><code>0</code></td>
+<td style="text-align:left"><code>0</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>2a</strong></td>
+<td style="text-align:left">获取 1 个 16-SM 资源 + 1 个容纳其余全部 SM 的资源，不使用簇（方案 2a：第二组直接取 <code>remainder</code>）</td>
+<td style="text-align:left"><code>1</code></td>
+<td style="text-align:left">非空</td>
+<td style="text-align:left"><code>0</code></td>
+<td style="text-align:left"><code>16</code></td>
+<td style="text-align:left"><code>2</code></td>
+<td style="text-align:left"><code>2</code></td>
+<td style="text-align:left"><code>0</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>2b</strong></td>
+<td style="text-align:left">同 2a，不使用簇（方案 2b：第二组作为正式分组 <code>result_use_case[1]</code>，通过探索模式+回填吸纳全部剩余 SM）</td>
+<td style="text-align:left"><code>2</code></td>
+<td style="text-align:left"><code>nullptr</code></td>
+<td style="text-align:left"><code>0</code></td>
+<td style="text-align:left"><code>16</code></td>
+<td style="text-align:left"><code>2</code></td>
+<td style="text-align:left"><code>2</code></td>
+<td style="text-align:left"><code>0</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>2b（续）</strong></td>
+<td style="text-align:left">（同上，<code>groupParams[1]</code>）</td>
+<td style="text-align:left"><code>2</code></td>
+<td style="text-align:left"><code>nullptr</code></td>
+<td style="text-align:left"><code>1</code></td>
+<td style="text-align:left"><code>0</code></td>
+<td style="text-align:left"><code>2</code></td>
+<td style="text-align:left"><code>2</code></td>
+<td style="text-align:left"><code>cudaDevSmResourceGroupBackfill</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>3</strong></td>
+<td style="text-align:left">获取两个分别为 28 SM 与 32 SM 的异构资源，均需支持大小为 4 的线程块簇</td>
+<td style="text-align:left"><code>2</code></td>
+<td style="text-align:left"><code>nullptr</code></td>
+<td style="text-align:left"><code>0</code></td>
+<td style="text-align:left"><code>28</code></td>
+<td style="text-align:left"><code>4</code></td>
+<td style="text-align:left"><code>4</code></td>
+<td style="text-align:left"><code>0</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>3（续）</strong></td>
+<td style="text-align:left">（同上，<code>groupParams[1]</code>）</td>
+<td style="text-align:left"><code>2</code></td>
+<td style="text-align:left"><code>nullptr</code></td>
+<td style="text-align:left"><code>1</code></td>
+<td style="text-align:left"><code>32</code></td>
+<td style="text-align:left"><code>4</code></td>
+<td style="text-align:left"><code>4</code></td>
+<td style="text-align:left"><code>0</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>4</strong></td>
+<td style="text-align:left">获取 1 个尽可能大且支持 8-block 簇的资源 + 1 个剩余分区</td>
+<td style="text-align:left"><code>1</code></td>
+<td style="text-align:left">非空</td>
+<td style="text-align:left"><code>0</code></td>
+<td style="text-align:left"><code>0</code></td>
+<td style="text-align:left"><code>8</code></td>
+<td style="text-align:left"><code>8</code></td>
+<td style="text-align:left"><code>0</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>5</strong></td>
+<td style="text-align:left">获取 1 个尽可能大且支持 4-block 簇的资源，以及 1 个 8-SM 资源（<strong>注意顺序</strong>：必须先分配 8-SM 固定组，否则探索组可能耗尽全部 SM）</td>
+<td style="text-align:left"><code>2</code></td>
+<td style="text-align:left"><code>nullptr</code></td>
+<td style="text-align:left"><code>0</code></td>
+<td style="text-align:left"><code>8</code></td>
+<td style="text-align:left"><code>2</code></td>
+<td style="text-align:left"><code>2</code></td>
+<td style="text-align:left"><code>0</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>5（续）</strong></td>
+<td style="text-align:left">（同上，<code>groupParams[1]</code>）</td>
+<td style="text-align:left"><code>2</code></td>
+<td style="text-align:left"><code>nullptr</code></td>
+<td style="text-align:left"><code>1</code></td>
+<td style="text-align:left"><code>0</code></td>
+<td style="text-align:left"><code>4</code></td>
+<td style="text-align:left"><code>4</code></td>
+<td style="text-align:left"><code>0</code></td>
+</tr>
+</tbody>
+</table></div>
+<h4><code>cudaDevSmResourceGroupParams</code> 各字段详细说明</h4>
+<ul>
+<li>
+<p><strong><code>smCount</code></strong>：</p>
+<ul>
+<li>控制 <code>result</code> 中对应分组的 SM 数量。</li>
+<li><strong>合法取值</strong>：<code>0</code>（探索模式）或满足以下条件的非零值（非探索模式）：
+<ul>
+<li>必须为 2 的倍数，且处于 $[2, \text{input->sm.smCount}]$ 范围内；</li>
+<li>当 <code>flags == 0</code> 时必须是实际 <code>coscheduledSmCount</code> 的倍数；当启用回填标志时必须大于或等于 <code>coscheduledSmCount</code>。</li>
+</ul>
+</li>
+<li><strong>适用场景</strong>：事先不知道或不想写死 SM 数量时使用探索模式；需要精确配额时使用非探索模式。</li>
+<li><strong>说明</strong>：探索模式下，当传入非空 <code>result</code> 且调用成功后，实际回填的 SM 数量同样严格满足上述非零取值约束。</li>
+</ul>
+</li>
+<li>
+<p><strong><code>coscheduledSmCount</code></strong>：</p>
+<ul>
+<li>控制在计算能力 9.0+ 设备上被绑定到一起（协同调度）以支撑线程块簇启动的 SM 数量，直接影响最终分组的 SM 数量和该分组能够支持的簇大小。</li>
+<li><strong>合法取值</strong>：<code>0</code>（当前架构默认值）或非零值（必须是 2 的倍数，且不超过架构上限）。</li>
+<li><strong>适用场景</strong>：使用线程块簇时，选用架构默认值或结合当前架构的最大可移植簇大小手动指定；若代码完全不使用线程块簇，可直接指定最小支持值 <code>2</code> 或默认值 <code>0</code>。</li>
+<li><strong>说明</strong>：使用默认值 <code>0</code> 时，切分成功后实际生效的 <code>coscheduledSmCount</code> 同样满足合法非零约束。当 <code>flags</code> 非零时，最终 <code>smCount &gt;= coscheduledSmCount</code>。可以将 <code>coscheduledSmCount</code> 理解为赋予有效分组的底层“拓扑结构保证”（最坏情况下该分组也至少能运行一个大小为 <code>coscheduledSmCount</code> 的线程块簇）。但剩余分区不具备此类结构保证，用户必须自行探测其可启动的簇大小。</li>
+</ul>
+</li>
+<li>
+<p><strong><code>preferredCoscheduledSmCount</code></strong>：</p>
+<ul>
+<li>作为向驱动提供的提示（hint），指示驱动在条件允许时尽量将多个大小为实际 <code>coscheduledSmCount</code> 的小组进一步合并为更大的 <code>preferredCoscheduledSmCount</code> 协同组，以便在计算能力 10.0（Blackwell）及更高版本设备上发挥首选簇维度（<code>cudaLaunchAttributeValue::preferredClusterDim</code>）优势。</li>
+<li><strong>合法取值</strong>：<code>0</code>（当前架构默认值）或非零值（必须是实际 <code>coscheduledSmCount</code> 的整数倍）。</li>
+<li><strong>适用场景</strong>：在 CC 10.0+ 设备上且确实用到首选簇维度时，手动设置大于 2 的合适值；若不使用簇，则设为与 <code>coscheduledSmCount</code> 相同的值（同设为 <code>2</code> 或同设为 <code>0</code>）。</li>
+<li><strong>说明</strong>：设为 <code>0</code> 时，切分成功后的实际值同样满足上述约束。</li>
+</ul>
+</li>
+<li>
+<p><strong><code>flags</code></strong>：</p>
+<ul>
+<li>控制最终分组的 SM 数量是严格按实际 <code>coscheduledSmCount</code> 的整数倍对齐（默认），还是允许向该分组回填额外 SM（backfill）。在回填模式下，实际得到的 <code>result[i].sm.smCount</code> 将大于或等于指定的 <code>groupParams[i].smCount</code>。</li>
+<li><strong>合法取值</strong>：<code>0</code>（默认）、<code>cudaDevSmResourceGroupBackfill</code>（或配合局部性域标志 <code>cudaDevSmResourceGroupLocalityDomainId</code>）。</li>
+<li><strong>适用场景</strong>：设为 <code>0</code> 可保证该分组能够规整地并发运行多个大小为 <code>coscheduledSmCount</code> 的线程块簇；设为回填标志则用于“尽可能多拿 SM”，其中额外回填进来的零头 SM 不提供协同调度保证。</li>
+<li><strong>说明</strong>：启用回填标志创建的分组依然可以支持线程块簇（例如至少保证能够运行一个大小为 <code>coscheduledSmCount</code> 的簇）。</li>
+</ul>
+</li>
+</ul>
+<h3 id="4743-步骤-2续添加工作队列资源">4.7.4.3. 步骤 2（续）：添加工作队列资源</h3>
+<p>如果用户还希望为绿色上下文显式配置工作队列资源，需要手动构造一个工作队列配置资源项。下面的代码展示了如何在数组末尾追加一个针对 0 号 GPU、采用平衡共享作用域（balanced sharing scope）且并发度上限提示为 4 的工作队列配置资源：</p>
+<pre><code class="hljs language-cpp">cudaDevResource split_result[<span class="hljs-number">2</span>] = {{}, {}};
+<span class="hljs-comment">// code to populate split_result[0] not shown; used split API with nbGroups=1</span>
+
+<span class="hljs-comment">// The last resource will be a workqueue resource.</span>
+split_result[<span class="hljs-number">1</span>].type = cudaDevResourceTypeWorkqueueConfig;
+split_result[<span class="hljs-number">1</span>].wqConfig.device = <span class="hljs-number">0</span>; <span class="hljs-comment">// assume device ordinal of 0</span>
+split_result[<span class="hljs-number">1</span>].wqConfig.sharingScope = cudaDevWorkqueueConfigScopeGreenCtxBalanced;
+split_result[<span class="hljs-number">1</span>].wqConfig.wqConcurrencyLimit = <span class="hljs-number">4</span>;
+</code></pre>
+<p>将 <code>wqConcurrencyLimit</code> 设为 <code>4</code>，意味着向驱动传达“预期最多同时有 4 条流有序工作负载并发执行”的提示，驱动在分配底层工作队列时会尽可能满足这一并发提示。</p>
+<h3 id="4744-步骤-3创建资源描述符">4.7.4.4. 步骤 3：创建资源描述符</h3>
+<p>完成资源切分后，下一步是调用 <code>cudaDevResourceGenerateDesc</code> API，将期望赋予某一个绿色上下文的全部资源打包生成一个资源描述符。</p>
+<p>函数签名如下：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">cudaError_t <span class="hljs-title">cudaDevResourceGenerateDesc</span><span class="hljs-params">(
+    cudaDevResourceDesc_t *phDesc,
+    cudaDevResource *resources,
+    <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> nbResources)</span></span>;
+</code></pre>
+<p>该接口支持将多个 <code>cudaDevResource</code> 组合到同一个描述符中。例如，下面的代码将数组切片 <code>actual_split_result[2]</code> 到 <code>actual_split_result[4]</code> 共 3 组资源合并封装为一个资源描述符——只需确保这些资源在 <code>resources</code> 数组中是连续存放的即可：</p>
+<pre><code class="hljs language-cpp">cudaDevResource actual_split_result[<span class="hljs-number">5</span>] = {};
+<span class="hljs-comment">// code to populate actual_split_result not shown</span>
+
+<span class="hljs-comment">// Generate resource desc. to encapsulate 3 resources: actual_split_result[2] to [4]</span>
+cudaDevResourceDesc_t resource_desc;
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaDevResourceGenerateDesc</span>(&amp;resource_desc, &amp;actual_split_result[<span class="hljs-number">2</span>], <span class="hljs-number">3</span>));
+</code></pre>
+<p>同样，该接口也支持组合<strong>不同类型</strong>的资源——例如将 SM 资源与工作队列配置资源放入同一个连续数组中一并封装。</p>
+<p>要使 <code>cudaDevResourceGenerateDesc</code> 调用成功，必须同时满足以下三个前提条件：</p>
+<ul>
+<li>传入的全部 <code>nbResources</code> 个资源必须属于同一张 GPU 设备；</li>
+<li>如果组合了多个 SM 类型资源，它们必须来自<strong>同一次</strong>切分 API 调用，并且（对于非剩余分区而言）具有相同的 <code>coscheduledSmCount</code> 值；</li>
+<li>单个描述符中最多只能包含<strong>一个</strong>工作队列配置资源（<code>cudaDevResourceTypeWorkqueueConfig</code>）或预存在工作队列资源（<code>cudaDevResourceTypeWorkqueue</code>）。</li>
+</ul>
+<h3 id="4745-步骤-4创建-green-context">4.7.4.5. 步骤 4：创建 Green Context</h3>
+<p>最后一步是调用 <code>cudaGreenCtxCreate</code> API，基于资源描述符正式创建绿色上下文。该绿色上下文在创建完成后即预留并绑定了描述符所封装的全部资源（如 SM、工作队列），且只能访问这部分资源。</p>
+<p>函数签名如下：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">cudaError_t <span class="hljs-title">cudaGreenCtxCreate</span><span class="hljs-params">(
+    cudaExecutionContext_t *phCtx,
+    cudaDevResourceDesc_t desc,
+    <span class="hljs-type">int</span> device,
+    <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> flags)</span></span>;
+</code></pre>
+<p>当前 <code>flags</code> 参数必须设为 <code>0</code>。此外，官方建议在创建绿色上下文之前，先通过 <code>cudaInitDevice</code> 或 <code>cudaSetDevice</code>（后者还会把主上下文设为当前线程的当前上下文）<strong>显式初始化目标设备的主上下文（Primary Context）</strong>，以避免在首次创建绿色上下文时掺入主上下文的惰性初始化开销。</p>
+<p>示例代码如下：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-type">int</span> current_device = <span class="hljs-number">0</span>; <span class="hljs-comment">// assume single GPU</span>
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaSetDevice</span>(current_device)); <span class="hljs-comment">// Or cudaInitDevice</span>
+
+cudaDevResourceDesc_t resource_desc {};
+<span class="hljs-comment">// Code to generate resource_desc not shown</span>
+
+<span class="hljs-comment">// Create a green_ctx on GPU with current_device ID with access to resources from resource_desc</span>
+cudaExecutionContext_t green_ctx {};
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaGreenCtxCreate</span>(&amp;green_ctx, resource_desc, current_device, <span class="hljs-number">0</span>));
+</code></pre>
+<p>绿色上下文创建成功后，可以针对每种资源类型调用 <code>cudaExecutionCtxGetDevResource</code> 进行回查验证。</p>
+<h4>创建多个 Green Context</h4>
+<p>单个应用程序可以按需创建多个绿色上下文（重复上述部分步骤即可）。在绝大多数场景下，各个绿色上下文会被分配<strong>互不重叠（non-overlapping）</strong>的 SM 集合：例如针对前文切分出的 5 组同构资源 <code>actual_split_result[0..4]</code>，绿色上下文 A 的描述符封装 <code>actual_split_result[2..4]</code>，而绿色上下文 B 的描述符封装 <code>actual_split_result[0..1]</code>。此时，任意物理 SM 最多只归属于其中一个绿色上下文。</p>
+<p>不过，绿色上下文同样支持 <strong>SM 超额订阅（SM oversubscription）</strong>，在特定业务场景下也会派上用场。例如，可以让第二个绿色上下文的描述符封装 <code>actual_split_result[0..2]</code>，这样 <code>actual_split_result[2]</code> 中的 SM 就会同时被两个绿色上下文共享（超额订阅），而 <code>[0..1]</code> 与 <code>[3..4]</code> 仍分别由两个绿色上下文独占。是否启用 SM 超额订阅需要根据具体负载特征审慎评估。</p>
+<h2 id="475-green-contexts提交与启动计算任务">4.7.5. Green Contexts：提交与启动计算任务</h2>
+<p>要将核函数定向提交到上述步骤创建的绿色上下文上执行，首先需要调用 <code>cudaExecutionCtxStreamCreate</code> API 为该绿色上下文创建专属的 CUDA 流。此后，凡是在该流上通过 <code>&lt;&lt;&lt; &gt;&gt;&gt;</code> 或 <code>cudaLaunchKernel</code> 启动的核函数，都将严格受限于该流所属执行上下文所预分配的硬件资源（SM 与工作队列）：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Create green_ctx_stream CUDA stream for previously created green_ctx green context</span>
+cudaStream_t green_ctx_stream;
+<span class="hljs-type">int</span> priority = <span class="hljs-number">0</span>;
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaExecutionCtxStreamCreate</span>(&amp;green_ctx_stream,
+                                        green_ctx,
+                                        cudaStreamDefault,
+                                        priority));
+
+<span class="hljs-comment">// Kernel my_kernel will only use the resources (SMs, work queues, as applicable) available to green_ctx_stream&#x27;s execution context</span>
+my_kernel&lt;&lt;&lt;grid_dim, block_dim, <span class="hljs-number">0</span>, green_ctx_stream&gt;&gt;&gt;();
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaGetLastError</span>());
+</code></pre>
+<p>需要指出的是，当 <code>green_ctx</code> 是一个绿色上下文时，向 <code>cudaExecutionCtxStreamCreate</code> 传入的默认标志 <code>cudaStreamDefault</code> 在语义上等价于 <code>cudaStreamNonBlocking</code>（即不会与默认流 <code>0</code> 产生隐式同步阻塞）。</p>
+<h3 id="cuda-graphs-中的绿色上下文">CUDA Graphs 中的绿色上下文</h3>
+<p>当核函数作为 <strong>CUDA Graph</strong>（参见 CUDA Graphs 章节）的节点执行时，存在几处极易踩坑的细节：<strong>与直接启动单个核函数不同，调用 <code>cudaGraphLaunch</code> 时所传入的 CUDA 流并不决定图内核函数节点实际使用的 SM 资源</strong>——该启动流仅仅用于维护图与其他流操作之间的执行依赖关系。</p>
+<p>核函数节点（以及其他适用节点类型）究竟在哪个执行上下文中运行，完全是在<strong>图节点创建阶段</strong>决定的：</p>
+<ul>
+<li><strong>流捕获模式（Stream Capture）</strong>：通过流捕获构建 CUDA Graph 时，参与捕获的 CUDA 流所归属的执行上下文会自动决定对应生成图节点的执行上下文；</li>
+<li><strong>显式 Graph API 模式</strong>：通过图 API 手动构造节点时，用户必须为每个相关节点显式指定执行上下文。例如，添加核函数节点时应使用多态接口 <code>cudaGraphAddNode</code>（节点类型设为 <code>cudaGraphNodeTypeKernel</code>），并在 <code>.kernel</code> 对应的 <code>cudaKernelNodeParamsV2</code> 结构体中显式设置 <code>.ctx</code> 字段。由于旧接口 <code>cudaGraphAddKernelNode</code> 不支持指定执行上下文，在此场景下应当避免使用。此外，<strong>同一个 CUDA Graph 内的不同节点完全可以隶属于不同的执行上下文</strong>。</li>
+</ul>
+<p>若需验证 CUDA Graph 节点的执行上下文归属，可以使用 Nsight Systems 并开启节点级追踪模式（<code>--cuda-graph-trace node</code>），以观察每个具体图节点分别落在哪一行绿色上下文时间线上。注意：在默认的 <em>graph</em> 级追踪模式下，整张图只会笼统地显示在启动该图的流所属的绿色上下文中，无法反映图内部各节点的真实执行上下文。</p>
+<p>若需在程序运行时通过代码验证，可以借助 CUDA Driver API <code>cuGraphKernelNodeGetParams(graph_node, &amp;node_params)</code>，比对 <code>node_params.ctx</code> 字段与预期上下文句柄是否一致。由于 <code>CUgraphNode</code> 与 <code>cudaGraphNode_t</code> 类型可直接互换，该方式完全可行，但需要引入 <code>cuda.h</code> 头文件并直接链接驱动库（<code>-lcuda</code>）。</p>
+<h3 id="线程块簇thread-block-clusters">线程块簇（Thread Block Clusters）</h3>
+<p>使用线程块簇的核函数（参见 1.2.2.1.1 节）同样可以像普通核函数一样提交到绿色上下文流上运行，并使用该绿色上下文预分配到的资源。4.7.4.2 节已经介绍了如何在 SM 切分阶段指定协同调度 SM 数量以支撑簇发射。但与任何使用线程块簇的核函数一样，用户仍应借助占用率查询 API 确定核函数在目标上下文下的最大潜在簇大小（<code>cudaOccupancyMaxPotentialClusterSize</code>）以及（如有需要）最大活跃簇数量（<code>cudaOccupancyMaxActiveClusters</code>）。只要将绿色上下文流赋值给 <code>cudaLaunchConfig_t</code> 结构体的 <code>.stream</code> 字段，这些占用率 API 就会自动以该绿色上下文所拥有的 SM 资源为边界进行计算。这一做法对于接收外部传入绿色上下文流的加速库代码，以及基于<strong>剩余分区</strong>创建的绿色上下文尤为关键。</p>
+<p>示例代码如下：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Assume cudaStream_t gc_stream  has already been created and a __global__ void cluster_kernel exists.</span>
+
+<span class="hljs-comment">// Uncomment to support non portable cluster size, if possible</span>
+<span class="hljs-comment">// CUDA_CHECK(cudaFuncSetAttribute(cluster_kernel, cudaFuncAttributeNonPortableClusterSizeAllowed, 1))</span>
+
+cudaLaunchConfig_t config = {<span class="hljs-number">0</span>};
+config.gridDim          = grid_dim; <span class="hljs-comment">// has to be a multiple of cluster dim.</span>
+config.blockDim         = block_dim;
+config.dynamicSmemBytes = expected_dynamic_shared_mem;
+
+cudaLaunchAttribute attribute[<span class="hljs-number">1</span>];
+attribute[<span class="hljs-number">0</span>].id = cudaLaunchAttributeClusterDimension;
+attribute[<span class="hljs-number">0</span>].val.clusterDim.x = <span class="hljs-number">1</span>;
+attribute[<span class="hljs-number">0</span>].val.clusterDim.y = <span class="hljs-number">1</span>;
+attribute[<span class="hljs-number">0</span>].val.clusterDim.z = <span class="hljs-number">1</span>;
+config.attrs = attribute;
+config.numAttrs = <span class="hljs-number">1</span>;
+
+config.stream=gc_stream; <span class="hljs-comment">// Need to pass the CUDA stream that will be used for that kernel</span>
+
+<span class="hljs-type">int</span> max_potential_cluster_size = <span class="hljs-number">0</span>;
+<span class="hljs-comment">// the next call will ignore cluster dims in launch config</span>
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaOccupancyMaxPotentialClusterSize</span>(&amp;max_potential_cluster_size, cluster_kernel, &amp;config));
+std::cout &lt;&lt; <span class="hljs-string">&quot;max potential cluster size is &quot;</span> &lt;&lt; max_potential_cluster_size &lt;&lt; <span class="hljs-string">&quot; for CUDA stream gc_stream&quot;</span> &lt;&lt; std::endl;
+
+<span class="hljs-comment">// Could choose to update launch config&#x27;s clusterDim with max_potential_cluster_size.</span>
+<span class="hljs-comment">// Doing so would result in a successful cudaLaunchKernelEx call for the same kernel and launch config.</span>
+
+<span class="hljs-type">int</span> num_clusters= <span class="hljs-number">0</span>;
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaOccupancyMaxActiveClusters</span>(&amp;num_clusters, cluster_kernel, &amp;config));
+std::cout &lt;&lt; <span class="hljs-string">&quot;Potential max. active clusters count is &quot;</span> &lt;&lt; num_clusters &lt;&lt; std::endl;
+</code></pre>
+<h3 id="验证绿色上下文是否生效">验证绿色上下文是否生效</h3>
+<p>除了通过观测核函数执行时间变化进行经验性验证外，用户还可以借助 <strong>Nsight Systems</strong> 与 <strong>Nsight Compute</strong> 两款官方性能分析工具直观核验绿色上下文的配置是否准确生效：</p>
+<ul>
+<li>在 <strong>Nsight Systems</strong> 报告的 <code>CUDA HW</code> 时间线区域中，提交到不同绿色上下文流上的核函数会清晰地呈现在彼此独立的 <code>Green Context</code> 行下；</li>
+<li>在 <strong>Nsight Compute</strong> 中，<code>Session</code> 概览页提供了 <strong>Green Context Resources</strong> 可视化视图，而 <code>Details</code> 面板的 <code>Launch Statistics</code> 区域也会显示更新后的 <code># SMs</code> 数值。其中，Session 页的视图以物理 SM 位掩码（bitmask）网格的方式展示了各个绿色上下文实际预分配到的 SM 位置——当应用同时创建了多个绿色上下文时，借此可以一目了然地确认各上下文之间是否存在重叠（严格零重叠，或符合预期的受控超额订阅）。</li>
+</ul>
+<p>图 48 展示了一个在 Nsight Compute 中的典型视图：两个绿色上下文分别被分配了 112 个 SM 与 16 个 SM，且二者完全没有 SM 重叠。通过该视图不仅可以核对每个绿色上下文的 SM 总数，还能直观确认没有任何一个 SM 方格在两个绿色上下文中同时被标绿（即零超额订阅）。</p>
+<figure class="book-figure"><img src="../assets/images/green_contexts_ncu_mask.png" alt="Nsight Compute 中的绿色上下文 SM 资源位掩码视图" loading="lazy" /><figcaption>Nsight Compute 中的绿色上下文 SM 资源位掩码视图</figcaption></figure>
+<p><em>图 48 Nsight Compute 中的 Green Context Resources 位掩码视图：两个绿色上下文分别独占 112 个 SM 与 16 个 SM，无任何重叠。</em></p>
+<p>同时，<code>Launch Statistics</code> 面板也会明确列出分配给当前绿色上下文、因而可供该核函数使用的 SM 数量。需要特别注意：<strong>无论是 Launch Statistics 中的 <code># SMs</code> 还是 Session 页的位掩码，展示的都是该核函数被允许访问的 SM 上限，而非该核函数实际跑满的 SM 数量</strong>。核函数实际运行用到了多少个 SM，仍取决于核函数自身配置（如网格维度、单 SM 活跃块数）以及同一时刻 GPU 上运行的其他并发负载等因素。</p>
+<h2 id="476-其他执行上下文-api">4.7.6. 其他执行上下文 API</h2>
+<p>本小节简要介绍若干常用的辅助执行上下文 API（完整列表请参阅 CUDA Runtime API 参考手册）：</p>
+<ul>
+<li>
+<p><strong>基于 CUDA Event 的上下文级同步</strong>：</p>
+<ul>
+<li><code>cudaError_t cudaExecutionCtxRecordEvent(cudaExecutionContext_t ctx, cudaEvent_t event)</code></li>
+<li><code>cudaError_t cudaExecutionCtxWaitEvent(cudaExecutionContext_t ctx, cudaEvent_t event)</code></li>
+<li>其中，<code>cudaExecutionCtxRecordEvent</code> 会记录一个 CUDA 事件，捕获调用时刻该执行上下文内<strong>全部流上的所有工作/活动</strong>；<code>cudaExecutionCtxWaitEvent</code> 则使后续提交到该执行上下文的<strong>所有未来任务</strong>都等待指定事件完成。</li>
+<li>当一个执行上下文下挂载了多条 CUDA 流时，这两个接口比传统的流级接口简洁得多：若不使用 <code>cudaExecutionCtxRecordEvent</code>，用户不得不在该上下文的每一条流上逐一调用 <code>cudaEventRecord</code> 并让下游任务分别等待所有事件；同理，若不使用 <code>cudaExecutionCtxWaitEvent</code>，则必须对该上下文内的每一条流逐一调用 <code>cudaStreamWaitEvent</code>。</li>
+</ul>
+</li>
+<li>
+<p><strong>CPU 端阻塞同步</strong>：</p>
+<ul>
+<li><code>cudaError_t cudaExecutionCtxSynchronize(cudaExecutionContext_t ctx)</code></li>
+<li>该调用会阻塞调用线程，直到指定执行上下文内的所有任务全部执行完毕。<strong>需要特别留意</strong>：如果传入的 <code>ctx</code> 并非由 <code>cudaGreenCtxCreate</code> 创建，而是通过 <code>cudaDeviceGetExecutionCtx</code> 获取到的<strong>设备主上下文（Primary Context）</strong>，调用 <code>cudaExecutionCtxSynchronize</code> 将同时同步同一张 GPU 设备上创建的所有绿色上下文。</li>
+</ul>
+</li>
+<li>
+<p><strong>属性查询与资源销毁</strong>：</p>
+<ul>
+<li>使用 <code>cudaExecutionCtxGetDevice</code> 查询执行上下文关联的 GPU 设备序号；</li>
+<li>使用 <code>cudaExecutionCtxGetId</code> 获取该执行上下文的全局唯一标识符；</li>
+<li>使用 <code>cudaError_t cudaExecutionCtxDestroy(cudaExecutionContext_t ctx)</code> 销毁由用户显式创建的执行上下文。</li>
+</ul>
+</li>
+</ul>
+<h2 id="477-green-contexts-端到端实战示例">4.7.7. Green Contexts 端到端实战示例</h2>
+<p>本小节通过一个在真实 H100 GPU 上采集的 Nsight Systems 案例，直观演示绿色上下文如何让关键任务更早启动并显著提前完成。与 4.7.1 节的动机模型类似，应用程序包含两个运行在不同非阻塞 CUDA 流上的核函数。CPU 端发射时间线如下：首先在流 <code>strm1</code> 上启动一个长耗时核函数（<code>delay_kernel_us</code>），该核函数需要占满整张 GPU 运行多个波次（multiple waves）；经过一段短暂等待（短于长核函数的总运行时间）后，在流 <code>strm2</code> 上启动一个短耗时但延迟极其敏感的关键核函数（<code>critical_kernel</code>）。实验同时测量了两个核函数的 GPU 纯执行时长，以及从 CPU 发射到 GPU 完成的端到端耗时。</p>
+<p>作为长耗时核函数的负载代理，实验中的 <code>delay_kernel_us</code> 让每个线程块固定执行若干微秒，且总线程块数远大于整张 GPU 的可用 SM 数。</p>
+<p><strong>基线对照组（无绿色上下文，仅使用流优先级）</strong>：首先不启用绿色上下文，但为关键核函数所在的 CUDA 流配置了高于长耗时核函数流的<strong>流优先级（stream priority）</strong>。凭借高流优先级，一旦长耗时核函数的部分线程块执行结束释放出 SM，关键核函数即可插队抢占启动。然而，由于 GPU 硬件不会抢占正在 SM 上执行中的线程块，关键核函数依然不得不苦等当前波次中耗时较长的线程块自然退出，从而导致启动明显滞后。</p>
+<p>图 49 展示了这一对照组在 Nsight Systems 中的时间线报告：长耗时核函数运行在 Stream 13 上，而短耗时关键核函数运行在更高优先级的 Stream 14 上。如图所示，关键核函数从发射到真正开始执行被迫空等了 <strong>0.9 ms</strong>（如果两条流优先级相同，关键核函数的等待时间还会长得多）。</p>
+<figure class="book-figure"><img src="../assets/images/green_contexts_nsys_example_no_GCs_with_prio.png" alt="无绿色上下文（仅靠高优先级流）时的 Nsight Systems 时间线：关键核函数仍排队等待 0.9ms" loading="lazy" /><figcaption>无绿色上下文（仅靠高优先级流）时的 Nsight Systems 时间线：关键核函数仍排队等待 0.9ms</figcaption></figure>
+<p><em>图 49 未使用绿色上下文（仅启用流优先级）时的 Nsight Systems 时间线：高优先级流 Stream 14 上的关键核函数仍被迫等待 0.9 ms 才得以启动。</em></p>
+<p><strong>实验组（启用绿色上下文静态划分）</strong>：接下来创建两个分配有互不重叠 SM 集合的绿色上下文。在拥有 132 个 SM 的 H100 GPU 上，本例为演示起见将 16 个 SM 分配给承载关键核函数的绿色上下文（Green Context 3），将 112 个 SM 分配给承载长耗时核函数的绿色上下文（Green Context 2）。如图 50 所示，由于 Green Context 3 独占的 16 个 SM 始终空闲待命，关键核函数在发射后几乎实现了<strong>零等待瞬时启动</strong>。</p>
+<p>与独立运行在整卡上相比，短耗时关键核函数自身的 GPU 纯执行时长可能会略有拉长（因为其可用 SM 上限被约束为 16 个）；长耗时核函数亦然（从最多 132 个 SM 降至 112 个 SM）。然而，最核心的收益在于：<strong>关键核函数得以大幅提前启动并显著提前完成端到端交付</strong>（当然，如前文反复强调，前提是未受其他共享瓶颈限制，绿色上下文无法绝对保证所有场景下的并发执行）。</p>
+<figure class="book-figure"><img src="../assets/images/green_contexts_nsys_example_w_GCs.png" alt="启用绿色上下文后的 Nsight Systems 时间线：关键核函数几乎瞬时启动并提前完成" loading="lazy" /><figcaption>启用绿色上下文后的 Nsight Systems 时间线：关键核函数几乎瞬时启动并提前完成</figcaption></figure>
+<p><em>图 50 启用绿色上下文后的 Nsight Systems 时间线：Green Context 3（16 SMs）独占资源使关键核函数近乎零延迟启动。</em></p>
+<p>在所有实际生产系统中，最优的 SM 切分比例都不存在统一公式，必须结合具体工作负载特征通过基准测试与剖析实验逐案确定。</p>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../04-06-fine-grained-synchronization/"><span class="pager-dir">← 上一节 (4.6)</span><span class="pager-title">4.6 细粒度同步原语</span></a>
+        <a class="pager-card next" href="../04-08-locality-domains/"><span class="pager-dir">下一节 (4.8) →</span><span class="pager-title">4.8 局部性域 (Locality Domains)</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#471-动机与适用场景">4.7.1. 动机与适用场景</a></li><li class="toc-h3"><a href="#工作队列work-queues">工作队列（Work Queues）</a></li><li class="toc-h3"><a href="#绿色上下文-vs-mig-与-mps">绿色上下文 vs. MIG 与 MPS</a></li><li class="toc-h2"><a href="#472-green-contexts-的易用性">4.7.2. Green Contexts 的易用性</a></li><li class="toc-h2"><a href="#473-设备资源与资源描述符">4.7.3. 设备资源与资源描述符</a></li><li class="toc-h3"><a href="#核心设备资源结构体字段详解">核心设备资源结构体字段详解</a></li><li class="toc-h2"><a href="#474-green-context-创建示例">4.7.4. Green Context 创建示例</a></li><li class="toc-h3"><a href="#4741-步骤-1获取可用-gpu-资源">4.7.4.1. 步骤 1：获取可用 GPU 资源</a></li><li class="toc-h3"><a href="#4742-步骤-2划分-sm-资源">4.7.4.2. 步骤 2：划分 SM 资源</a></li><li class="toc-h3"><a href="#4743-步骤-2续添加工作队列资源">4.7.4.3. 步骤 2（续）：添加工作队列资源</a></li><li class="toc-h3"><a href="#4744-步骤-3创建资源描述符">4.7.4.4. 步骤 3：创建资源描述符</a></li><li class="toc-h3"><a href="#4745-步骤-4创建-green-context">4.7.4.5. 步骤 4：创建 Green Context</a></li><li class="toc-h2"><a href="#475-green-contexts提交与启动计算任务">4.7.5. Green Contexts：提交与启动计算任务</a></li><li class="toc-h3"><a href="#cuda-graphs-中的绿色上下文">CUDA Graphs 中的绿色上下文</a></li><li class="toc-h3"><a href="#线程块簇thread-block-clusters">线程块簇（Thread Block Clusters）</a></li><li class="toc-h3"><a href="#验证绿色上下文是否生效">验证绿色上下文是否生效</a></li><li class="toc-h2"><a href="#476-其他执行上下文-api">4.7.6. 其他执行上下文 API</a></li><li class="toc-h2"><a href="#477-green-contexts-端到端实战示例">4.7.7. Green Contexts 端到端实战示例</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

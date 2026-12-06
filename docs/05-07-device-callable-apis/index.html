@@ -1,0 +1,1227 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>5.7 设备端可调用 API 与内建原语（Device-Callable APIs &amp; Intrinsics） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="Warp Vote/Match/Shuffle、位操作、Fence、时钟计数器与设备端 printf/malloc" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/05-07-device-callable-apis/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link active" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">5.7 · 完整译文版</div>
+        <h1 class="chapter-title">5.7 设备端可调用 API 与内建原语（Device-Callable APIs &amp; Intrinsics）</h1>
+        <p class="chapter-subtitle">Warp Vote/Match/Shuffle、位操作、Fence、时钟计数器与设备端 printf/malloc</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/05-07-device-callable-apis/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>本章包含可在 CUDA 核函数（kernel）和设备端代码中调用的各类 API 与原语（intrinsics）的参考资料和 API 文档。</p>
+<h2 id="571-内存屏障原语接口memory-barrier-primitives-interface">5.7.1. 内存屏障原语接口（Memory Barrier Primitives Interface）</h2>
+<p>内存屏障原语 API 是 <code>cuda::barrier</code> 功能的类 C（C-like）底层接口。通过包含头文件 <code>&lt;cuda_awbarrier_primitives.h&gt;</code> 即可使用这些原语。</p>
+<h3 id="5711-数据类型">5.7.1.1. 数据类型</h3>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">typedef</span> <span class="hljs-comment">/* implementation defined */</span> <span class="hljs-type">__mbarrier_t</span>;
+<span class="hljs-keyword">typedef</span> <span class="hljs-comment">/* implementation defined */</span> <span class="hljs-type">__mbarrier_token_t</span>;
+</code></pre>
+<h3 id="5712-内存屏障原语-api">5.7.1.2. 内存屏障原语 API</h3>
+<pre><code class="hljs language-cpp"><span class="hljs-type">uint32_t</span> __mbarrier_maximum_count();
+<span class="hljs-type">void</span> __mbarrier_init(<span class="hljs-type">__mbarrier_t</span>* bar, <span class="hljs-type">uint32_t</span> expected_count);
+</code></pre>
+<ul>
+<li><code>bar</code> 必须是指向 <code>__shared__</code> 内存的指针。</li>
+<li><code>expected_count &lt;= __mbarrier_maximum_count()</code>。</li>
+<li>将 <code>*bar</code> 在当前阶段（current phase）及下一阶段（next phase）的预期到达计数（expected arrival count）初始化为 <code>expected_count</code>。</li>
+</ul>
+<pre><code class="hljs language-cpp"><span class="hljs-type">void</span> __mbarrier_inval(<span class="hljs-type">__mbarrier_t</span>* bar);
+</code></pre>
+<ul>
+<li><code>bar</code> 必须是指向驻留在共享内存（shared memory）中屏障对象的指针。</li>
+<li>在将对应的共享内存重新用于其他用途之前，必须先对 <code>*bar</code> 执行失效（invalidation）操作。</li>
+</ul>
+<pre><code class="hljs language-cpp"><span class="hljs-type">__mbarrier_token_t</span> __mbarrier_arrive(<span class="hljs-type">__mbarrier_t</span>* bar);
+</code></pre>
+<ul>
+<li>在调用此函数之前，必须已完成 <code>*bar</code> 的初始化。</li>
+<li>当前待到达计数（pending count）不能为零。</li>
+<li>原子递减（atomically decrement）屏障当前阶段的待到达计数。</li>
+<li>返回一个与递减操作发生前瞬间的屏障状态相关联的到达令牌（arrival token）。</li>
+</ul>
+<pre><code class="hljs language-cpp"><span class="hljs-type">__mbarrier_token_t</span> __mbarrier_arrive_and_drop(<span class="hljs-type">__mbarrier_t</span>* bar);
+</code></pre>
+<ul>
+<li>在调用此函数之前，必须已完成 <code>*bar</code> 的初始化。</li>
+<li>当前待到达计数不能为零。</li>
+<li>原子递减屏障当前阶段的待到达计数，同时递减下一阶段的预期到达计数（expected count）。</li>
+<li>返回一个与递减操作发生前瞬间的屏障状态相关联的到达令牌。</li>
+</ul>
+<pre><code class="hljs language-cpp"><span class="hljs-type">bool</span> __mbarrier_test_wait(<span class="hljs-type">__mbarrier_t</span>* bar, <span class="hljs-type">__mbarrier_token_t</span> token);
+</code></pre>
+<ul>
+<li><code>token</code> 必须与 <code>*bar</code> 的紧邻上一阶段（immediately preceding phase）或当前阶段（current phase）相关联。</li>
+<li>如果 <code>token</code> 与 <code>*bar</code> 的紧邻上一阶段相关联，则返回 <code>true</code>；否则返回 <code>false</code>。</li>
+</ul>
+<pre><code class="hljs language-cpp"><span class="hljs-type">bool</span> __mbarrier_test_wait_parity(<span class="hljs-type">__mbarrier_t</span>* bar, <span class="hljs-type">bool</span> phase_parity);
+</code></pre>
+<ul>
+<li><code>phase_parity</code> 必须指示 <code>*bar</code> 的当前阶段或紧邻上一阶段的奇偶性（parity）。<code>true</code> 对应奇数阶段，<code>false</code> 对应偶数阶段。</li>
+<li>如果 <code>phase_parity</code> 指示的是 <code>*bar</code> 紧邻上一阶段的整数奇偶性，则返回 <code>true</code>；否则返回 <code>false</code>。</li>
+</ul>
+<pre><code class="hljs language-cpp"><span class="hljs-type">bool</span> __mbarrier_try_wait(<span class="hljs-type">__mbarrier_t</span>* bar, <span class="hljs-type">__mbarrier_token_t</span> token, <span class="hljs-type">uint32_t</span> max_sleep_nanosec);
+</code></pre>
+<ul>
+<li><code>token</code> 必须与 <code>*bar</code> 的紧邻上一阶段或当前阶段相关联。</li>
+<li>如果 <code>token</code> 与 <code>*bar</code> 的紧邻上一阶段相关联，则返回 <code>true</code>。否则，正在执行的线程可能会被挂起（suspended）。被挂起的线程会在指定阶段完成时恢复执行（返回 <code>true</code>），或在阶段完成之前达到系统相关的时长上限后恢复执行（返回 <code>false</code>）。</li>
+<li><code>max_sleep_nanosec</code> 指定了时间上限（单位为纳秒），可用于替代系统默认的时间上限。</li>
+</ul>
+<pre><code class="hljs language-cpp"><span class="hljs-type">bool</span> __mbarrier_try_wait_parity(<span class="hljs-type">__mbarrier_t</span>* bar, <span class="hljs-type">bool</span> phase_parity, <span class="hljs-type">uint32_t</span> max_sleep_nanosec);
+</code></pre>
+<ul>
+<li><code>phase_parity</code> 必须指示 <code>*bar</code> 的当前阶段或紧邻上一阶段的奇偶性。<code>true</code> 对应奇数阶段，<code>false</code> 对应偶数阶段。</li>
+<li>如果 <code>phase_parity</code> 指示的是 <code>*bar</code> 紧邻上一阶段的整数奇偶性，则返回 <code>true</code>。否则，正在执行的线程可能会被挂起。被挂起的线程会在指定阶段完成时恢复执行（返回 <code>true</code>），或在阶段完成之前达到系统相关的时长上限后恢复执行（返回 <code>false</code>）。</li>
+<li><code>max_sleep_nanosec</code> 指定了时间上限（单位为纳秒），可用于替代系统默认的时间上限。</li>
+</ul>
+<h2 id="572-流水线原语接口pipeline-primitives-interface">5.7.2. 流水线原语接口（Pipeline Primitives Interface）</h2>
+<p>流水线原语为 <code>&lt;cuda/pipeline&gt;</code> 提供的功能提供了类 C（C-like）的底层接口。通过包含 <code>&lt;cuda_pipeline.h&gt;</code> 头文件即可使用流水线原语接口；在未启用 ISO C++ 2011 兼容性编译时，请包含 <code>&lt;cuda_pipeline_primitives.h&gt;</code> 头文件。</p>
+<blockquote>
+<p><strong>注意</strong>：流水线原语 API 仅支持追踪满足特定大小与对齐要求的、从全局内存（global memory）到共享内存（shared memory）的异步拷贝操作。其功能等价于线程作用域为 <code>cuda::thread_scope_thread</code> 的 <code>cuda::pipeline</code> 对象。</p>
+</blockquote>
+<h3 id="5721-memcpyasync-原语">5.7.2.1. <code>memcpy_async</code> 原语</h3>
+<pre><code class="hljs language-cpp"><span class="hljs-type">void</span> __pipeline_memcpy_async(<span class="hljs-type">void</span>* __restrict__ dst_shared,
+                             <span class="hljs-type">const</span> <span class="hljs-type">void</span>* __restrict__ src_global,
+                             <span class="hljs-type">size_t</span> size_and_align,
+                             <span class="hljs-type">size_t</span> zfill=<span class="hljs-number">0</span>);
+</code></pre>
+<ul>
+<li>请求将如下操作提交以进行异步求值：</li>
+</ul>
+<pre><code class="hljs language-cpp"><span class="hljs-type">size_t</span> i = <span class="hljs-number">0</span>;
+<span class="hljs-keyword">for</span> (; i &lt; size_and_align - zfill; ++i) ((<span class="hljs-type">char</span>*)dst_shared)[i] = ((<span class="hljs-type">char</span>*)src_global)[i]; <span class="hljs-comment">/* copy */</span>
+<span class="hljs-keyword">for</span> (; i &lt; size_and_align; ++i) ((<span class="hljs-type">char</span>*)dst_shared)[i] = <span class="hljs-number">0</span>; <span class="hljs-comment">/* zero-fill */</span>
+</code></pre>
+<ul>
+<li>使用要求：
+<ul>
+<li><code>dst_shared</code> 必须是指向 <code>memcpy_async</code> 目标共享内存的指针。</li>
+<li><code>src_global</code> 必须是指向 <code>memcpy_async</code> 源全局内存的指针。</li>
+<li><code>size_and_align</code> 必须为 4、8 或 16。</li>
+<li><code>zfill &lt;= size_and_align</code>。</li>
+<li><code>dst_shared</code> 与 <code>src_global</code> 的地址对齐必须满足 <code>size_and_align</code>。</li>
+</ul>
+</li>
+<li>在等待 <code>memcpy_async</code> 操作完成之前，任何线程修改源内存或观察目标内存都将导致数据竞争（race condition）。在提交 <code>memcpy_async</code> 操作与等待其完成之间，以下任何行为都会引入数据竞争：
+<ul>
+<li>从 <code>dst_shared</code> 读取数据（load）。</li>
+<li>向 <code>dst_shared</code> 或 <code>src_global</code> 写入数据（store）。</li>
+<li>对 <code>dst_shared</code> 或 <code>src_global</code> 执行原子更新（atomic update）。</li>
+</ul>
+</li>
+</ul>
+<h3 id="5722-commit-原语">5.7.2.2. Commit 原语</h3>
+<pre><code class="hljs language-cpp"><span class="hljs-type">void</span> __pipeline_commit();
+</code></pre>
+<ul>
+<li>将已提交的 <code>memcpy_async</code> 操作作为当前批次（batch）提交（commit）到流水线中。</li>
+</ul>
+<h3 id="5723-wait-原语">5.7.2.3. Wait 原语</h3>
+<pre><code class="hljs language-cpp"><span class="hljs-type">void</span> __pipeline_wait_prior(<span class="hljs-type">size_t</span> N);
+</code></pre>
+<ul>
+<li>设 <code>{0, 1, 2, ..., L}</code> 为给定线程调用 <code>__pipeline_commit()</code> 所关联的批次索引序列。</li>
+<li>等待<strong>至少</strong>直到并包含第 <code>L-N</code> 个批次的所有异步拷贝操作完成。</li>
+</ul>
+<h3 id="5724-arrive-on-barrier-原语">5.7.2.4. Arrive On Barrier 原语</h3>
+<pre><code class="hljs language-cpp"><span class="hljs-type">void</span> __pipeline_arrive_on(<span class="hljs-type">__mbarrier_t</span>* bar);
+</code></pre>
+<ul>
+<li><code>bar</code> 指向共享内存中的一个屏障对象。</li>
+<li>将屏障的到达计数递增 1；当排序在此调用之前的所有 <code>memcpy_async</code> 操作全部完成时，到达计数会递减 1，因此对到达计数的净影响为零。用户有责任确保该到达计数的递增不会超过 <code>__mbarrier_maximum_count()</code>。</li>
+</ul>
+<h2 id="573-协作组-apicooperative-groups-api">5.7.3. 协作组 API（Cooperative Groups API）</h2>
+<h3 id="5731-cooperativegroupsh">5.7.3.1. <code>cooperative_groups.h</code></h3>
+<h4>5.7.3.1.1. <code>class thread_block</code></h4>
+<p>每位 CUDA 程序员都已熟悉一种特定的线程组：线程块（thread block）。协作组（Cooperative Groups）扩展引入了一个新的数据类型 <code>thread_block</code>，用于在核函数内部显式表示这一概念。</p>
+<p><code>class thread_block;</code></p>
+<p>构造方式：</p>
+<pre><code class="hljs language-cpp">thread_block g = this_thread_block();
+</code></pre>
+<p><strong>公有成员函数（Public Member Functions）：</strong></p>
+<ul>
+<li><code>static void sync()</code>：同步该线程组中指定的全部线程，等价于 <code>g.barrier_wait(g.barrier_arrive())</code>。</li>
+<li><code>thread_block::arrival_token barrier_arrive()</code>：到达 <code>thread_block</code> 屏障，返回一个需要传入 <code>barrier_wait()</code> 的令牌（token）。</li>
+<li><code>void barrier_wait(thread_block::arrival_token&amp;&amp; t)</code>：在 <code>thread_block</code> 屏障上等待，以右值引用形式接收由 <code>barrier_arrive()</code> 返回的到达令牌。</li>
+<li><code>static unsigned int thread_rank()</code>：调用线程在 <code>[0, num_threads)</code> 范围内的线性编号（rank）。</li>
+<li><code>static dim3 group_index()</code>：该线程块在所启动网格（grid）中的三维索引。</li>
+<li><code>static dim3 thread_index()</code>：该线程在所启动线程块中的三维索引。</li>
+<li><code>static dim3 dim_threads()</code>：以线程为单位的已启动线程块维度。</li>
+<li><code>static unsigned int num_threads()</code>：该线程组中的线程总数。</li>
+</ul>
+<p>遗留成员函数（别名）：</p>
+<ul>
+<li><code>static unsigned int size()</code>：该线程组中的线程总数（<code>num_threads()</code> 的别名）。</li>
+<li><code>static dim3 group_dim()</code>：已启动线程块的维度（<code>dim_threads()</code> 的别名）。</li>
+</ul>
+<p><strong>示例：</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">/// Loading an integer from global into shared memory</span>
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">kernel</span><span class="hljs-params">(<span class="hljs-type">int</span> *globalInput)</span> </span>{
+    __shared__ <span class="hljs-type">int</span> x;
+    thread_block g = this_thread_block();
+    <span class="hljs-comment">// Choose a leader in the thread block</span>
+    <span class="hljs-keyword">if</span> (g.<span class="hljs-built_in">thread_rank</span>() == <span class="hljs-number">0</span>) {
+        <span class="hljs-comment">// load from global into shared for all threads to work with</span>
+        x = (*globalInput);
+    }
+    <span class="hljs-comment">// After loading data into shared memory, you want to synchronize</span>
+    <span class="hljs-comment">// if all threads in your thread block need to see it</span>
+    g.<span class="hljs-built_in">sync</span>(); <span class="hljs-comment">// equivalent to __syncthreads();</span>
+}
+</code></pre>
+<p><strong>注意</strong>：组内所有线程必须共同参与集合操作（collective operations），否则行为未定义。</p>
+<p><strong>相关类型</strong>：<code>thread_block</code> 数据类型派生自更通用的 <code>thread_group</code> 数据类型，后者可用于表示更广泛的一类线程组。</p>
+<h4>5.7.3.1.2. <code>class cluster_group</code></h4>
+<p>该组对象表示在单个集群（cluster）中启动的所有线程。相关 API 在所有计算能力（Compute Capability）9.0 及以上的硬件上均可用。在这些硬件上，当启动非集群网格（non-cluster grid）时，API 会将其视为一个 $1 \times 1 \times 1$ 的集群。</p>
+<p><code>class cluster_group;</code></p>
+<p>构造方式：</p>
+<pre><code class="hljs language-cpp">cluster_group g = this_cluster();
+</code></pre>
+<p><strong>公有成员函数（Public Member Functions）：</strong></p>
+<ul>
+<li><code>static void sync()</code>：同步该线程组中指定的全部线程，等价于 <code>g.barrier_wait(g.barrier_arrive())</code>。</li>
+<li><code>static cluster_group::arrival_token barrier_arrive()</code>：到达集群屏障，返回一个需要传入 <code>barrier_wait()</code> 的令牌。</li>
+<li><code>static void barrier_wait(cluster_group::arrival_token&amp;&amp; t)</code>：在集群屏障上等待，以右值引用形式接收由 <code>barrier_arrive()</code> 返回的到达令牌。</li>
+<li><code>static unsigned int thread_rank()</code>：调用线程在 <code>[0, num_threads)</code> 范围内的编号。</li>
+<li><code>static unsigned int block_rank()</code>：调用线程块在 <code>[0, num_blocks)</code> 范围内的编号。</li>
+<li><code>static unsigned int num_threads()</code>：该集群组中的线程总数。</li>
+<li><code>static unsigned int num_blocks()</code>：该集群组中的线程块总数。</li>
+<li><code>static dim3 dim_threads()</code>：以线程为单位的已启动集群维度。</li>
+<li><code>static dim3 dim_blocks()</code>：以线程块为单位的已启动集群维度。</li>
+<li><code>static dim3 block_index()</code>：调用线程块在已启动集群中的三维索引。</li>
+<li><code>static unsigned int query_shared_rank(const void *addr)</code>：获取指定共享内存地址所属的线程块编号（block rank）。</li>
+<li><code>static T* map_shared_rank(T *addr, int rank)</code>：获取同一集群中另一编号为 <code>rank</code> 的线程块内某共享内存变量的映射地址。</li>
+</ul>
+<p>遗留成员函数（别名）：</p>
+<ul>
+<li><code>static unsigned int size()</code>：该线程组中的线程总数（<code>num_threads()</code> 的别名）。</li>
+</ul>
+<h4>5.7.3.1.3. <code>class grid_group</code></h4>
+<p>该组对象表示在单个网格（grid）中启动的所有线程。除 <code>sync()</code> 外的所有 API 在任何时候均可用；但如需跨整个网格进行同步，则必须使用协作启动（cooperative launch）API。</p>
+<p><code>class grid_group;</code></p>
+<p>构造方式：</p>
+<pre><code class="hljs language-cpp">grid_group g = this_grid();
+</code></pre>
+<p><strong>公有成员函数（Public Member Functions）：</strong></p>
+<ul>
+<li><code>bool is_valid() const</code>：返回该 <code>grid_group</code> 是否具备同步能力。</li>
+<li><code>void sync() const</code>：同步该组中指定的全部线程，等价于 <code>g.barrier_wait(g.barrier_arrive())</code>。</li>
+<li><code>grid_group::arrival_token barrier_arrive()</code>：到达网格屏障，返回一个需要传入 <code>barrier_wait()</code> 的令牌。</li>
+<li><code>void barrier_wait(grid_group::arrival_token&amp;&amp; t)</code>：在网格屏障上等待，以右值引用形式接收由 <code>barrier_arrive()</code> 返回的到达令牌。</li>
+<li><code>static unsigned long long thread_rank()</code>：调用线程在 <code>[0, num_threads)</code> 范围内的编号。</li>
+<li><code>static unsigned long long block_rank()</code>：调用线程块在 <code>[0, num_blocks)</code> 范围内的编号。</li>
+<li><code>static unsigned long long cluster_rank()</code>：调用集群在 <code>[0, num_clusters)</code> 范围内的编号。</li>
+<li><code>static unsigned long long num_threads()</code>：该组中的线程总数。</li>
+<li><code>static unsigned long long num_blocks()</code>：该组中的线程块总数。</li>
+<li><code>static unsigned long long num_clusters()</code>：该组中的集群总数。</li>
+<li><code>static dim3 dim_blocks()</code>：以线程块为单位的已启动网格维度。</li>
+<li><code>static dim3 dim_clusters()</code>：以集群为单位的已启动网格维度。</li>
+<li><code>static dim3 block_index()</code>：当前线程块在已启动网格中的三维索引。</li>
+<li><code>static dim3 cluster_index()</code>：当前集群在已启动网格中的三维索引。</li>
+</ul>
+<p>遗留成员函数（别名）：</p>
+<ul>
+<li><code>static unsigned long long size()</code>：该组中的线程总数（<code>num_threads()</code> 的别名）。</li>
+<li><code>static dim3 group_dim()</code>：已启动网格的维度（<code>dim_blocks()</code> 的别名）。</li>
+</ul>
+<h4>5.7.3.1.4. <code>class thread_block_tile</code></h4>
+<p>这是分块组（tiled group）的模板化版本，使用模板参数指定分块（tile）的大小——由于大小在编译期已知，因此具有更优的执行优化潜力。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">template</span> &lt;<span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> Size, <span class="hljs-keyword">typename</span> ParentT = <span class="hljs-type">void</span>&gt;
+<span class="hljs-keyword">class</span> thread_block_tile;
+</code></pre>
+<p>构造方式：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">template</span> &lt;<span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> Size, <span class="hljs-keyword">typename</span> ParentT&gt;
+<span class="hljs-function">_CG_QUALIFIER thread_block_tile&lt;Size, ParentT&gt; <span class="hljs-title">tiled_partition</span><span class="hljs-params">(<span class="hljs-type">const</span> ParentT&amp; g)</span>
+</span></code></pre>
+<p><code>Size</code> 必须是 2 的幂且小于或等于 1024。下方“注意”一节说明了在计算能力 7.5 及以下硬件上创建大于 32 线程的分块时所需的额外步骤。</p>
+<p><code>ParentT</code> 是划分出此组的父组类型。它会被自动推导；但如果显式为 <code>void</code>，则该来源信息会存储在组句柄（handle）而非类型本身中。</p>
+<p><strong>公有成员函数（Public Member Functions）：</strong></p>
+<ul>
+<li><code>void sync() const</code>：同步该组中指定的线程。</li>
+<li><code>unsigned long long num_threads() const</code>：该组中的线程总数。</li>
+<li><code>unsigned long long thread_rank() const</code>：调用线程在 <code>[0, num_threads)</code> 范围内的编号。</li>
+<li><code>unsigned long long meta_group_size() const</code>：返回划分父组时所创建的子组总数。</li>
+<li><code>unsigned long long meta_group_rank() const</code>：当前组在从父组划分出的所有分块集合中的线性编号（范围为 <code>[0, meta_group_size)</code>）。</li>
+<li><code>T shfl(T var, unsigned int src_rank) const</code>：参见 Warp Shuffle 函数。<strong>注意：对于大小大于 32 的分块，组内所有线程必须指定相同的 <code>src_rank</code>，否则行为未定义。</strong></li>
+<li><code>T shfl_up(T var, int delta) const</code>：参见 Warp Shuffle 函数，仅适用于大小小于或等于 32 的分块。</li>
+<li><code>T shfl_down(T var, int delta) const</code>：参见 Warp Shuffle 函数，仅适用于大小小于或等于 32 的分块。</li>
+<li><code>T shfl_xor(T var, int delta) const</code>：参见 Warp Shuffle 函数，仅适用于大小小于或等于 32 的分块。</li>
+<li><code>int any(int predicate) const</code>：参见 Warp Vote 函数。</li>
+<li><code>int all(int predicate) const</code>：参见 Warp Vote 函数。</li>
+<li><code>unsigned int ballot(int predicate) const</code>：参见 Warp Vote 函数，仅适用于大小小于或等于 32 的分块。</li>
+<li><code>unsigned int match_any(T val) const</code>：参见 Warp Match 函数，仅适用于大小小于或等于 32 的分块。</li>
+<li><code>unsigned int match_all(T val, int &amp;pred) const</code>：参见 Warp Match 函数，仅适用于大小小于或等于 32 的分块。</li>
+</ul>
+<p>遗留成员函数（别名）：</p>
+<ul>
+<li><code>unsigned long long size() const</code>：该组中的线程总数（<code>num_threads()</code> 的别名）。</li>
+</ul>
+<p><strong>注意：</strong></p>
+<ul>
+<li>此处使用的是模板化数据结构 <code>thread_block_tile</code>，组的大小是作为模板参数而非函数实参传递给 <code>tiled_partition</code> 调用的。</li>
+<li>使用 C++11 及以上标准编译时，<code>shfl</code>、<code>shfl_up</code>、<code>shfl_down</code> 和 <code>shfl_xor</code> 函数可接受任意类型的对象。这意味着只要非整型类型满足以下约束，就可以对其进行 shuffle：
+<ul>
+<li>满足平凡可复制（trivially copyable），即 <code>is_trivially_copyable&lt;T&gt;::value == true</code>。</li>
+<li>对于大小小于或等于 32 的分块需满足 <code>sizeof(T) &lt;= 32</code>，对于更大的分块需满足 <code>sizeof(T) &lt;= 8</code>。</li>
+</ul>
+</li>
+<li>在计算能力 7.5 及以下的硬件上，大小超过 32 的分块需要为其预留少量内存。这可以通过驻留在共享内存或全局内存中的结构体模板 <code>cooperative_groups::block_tile_memory</code> 来实现：</li>
+</ul>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">template</span> &lt;<span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> MaxBlockSize = <span class="hljs-number">1024</span>&gt;
+<span class="hljs-keyword">struct</span> block_tile_memory;
+</code></pre>
+<p><code>MaxBlockSize</code> 指定当前线程块的最大线程数。对于仅以较小线程数启动的核函数，可使用该参数最小化 <code>block_tile_memory</code> 的共享内存占用。随后必须将此 <code>block_tile_memory</code> 传递给 <code>cooperative_groups::this_thread_block</code>，从而允许所得的 <code>thread_block</code> 被划分为大于 32 线程的分块。接受 <code>block_tile_memory</code> 参数的 <code>this_thread_block</code> 重载是一个集合操作，必须由 <code>thread_block</code> 中的所有线程共同调用。在计算能力 8.0 及以上的硬件上也可以使用 <code>block_tile_memory</code>，以便用同一份源代码兼容不同计算能力的架构；在不需要该预留内存的硬件上，于共享内存中实例化它不会消耗实际内存。</p>
+<p><strong>示例：</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">/// The following code will create two sets of tiled groups, of size 32 and 4 respectively:</span>
+<span class="hljs-comment">/// The latter has the provenance encoded in the type, while the first stores it in the handle</span>
+thread_block block = this_thread_block();
+thread_block_tile&lt;<span class="hljs-number">32</span>&gt; tile32 = <span class="hljs-built_in">tiled_partition</span>&lt;<span class="hljs-number">32</span>&gt;(block);
+thread_block_tile&lt;<span class="hljs-number">4</span>, thread_block&gt; tile4 = <span class="hljs-built_in">tiled_partition</span>&lt;<span class="hljs-number">4</span>&gt;(block);
+</code></pre>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">/// The following code will create tiles of size 128 on all Compute Capabilities.</span>
+<span class="hljs-comment">/// block_tile_memory can be omitted on Compute Capability 8.0 or higher.</span>
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">kernel</span><span class="hljs-params">(...)</span> </span>{
+    <span class="hljs-comment">// reserve shared memory for thread_block_tile usage,</span>
+    <span class="hljs-comment">//   specify that block size will be at most 256 threads.</span>
+    __shared__ block_tile_memory&lt;<span class="hljs-number">256</span>&gt; shared;
+    thread_block thb = this_thread_block(shared);
+
+    <span class="hljs-comment">// Create tiles with 128 threads.</span>
+    <span class="hljs-keyword">auto</span> tile = <span class="hljs-built_in">tiled_partition</span>&lt;<span class="hljs-number">128</span>&gt;(thb);
+
+    <span class="hljs-comment">// ...</span>
+}
+</code></pre>
+<h4>5.7.3.1.5. <code>class coalesced_group</code></h4>
+<p>在 CUDA 的 SIMT 架构中，硬件层面的多处理器以 32 个线程为一组（称为 warp）执行指令。当应用程序代码中存在依赖数据的条件分支导致 warp 内线程发生分化（diverge）时，warp 会串行执行各个分支，并禁用不在当前执行路径上的线程。保持在该路径上处于活跃状态的线程被称为聚合线程（coalesced threads）。协作组提供了发现并创建包含全部当前聚合线程的线程组的功能。</p>
+<p>通过 <code>coalesced_threads()</code> 构造该组句柄是机会主义（opportunistic）的。它返回该时刻处于活跃状态的线程集合，但并不保证具体包含哪些线程（只要它们处于活跃状态），也不保证它们在整个后续执行过程中保持聚合（它们会在执行集合操作时被重新汇聚，但之后仍可能再次分化）。</p>
+<p><code>class coalesced_group;</code></p>
+<p>构造方式：</p>
+<pre><code class="hljs language-cpp">coalesced_group active = <span class="hljs-built_in">coalesced_threads</span>();
+</code></pre>
+<p><strong>公有成员函数（Public Member Functions）：</strong></p>
+<ul>
+<li><code>void sync() const</code>：同步该组中指定的线程。</li>
+<li><code>unsigned long long num_threads() const</code>：该组中的线程总数。</li>
+<li><code>unsigned long long thread_rank() const</code>：调用线程在 <code>[0, num_threads)</code> 范围内的编号。</li>
+<li><code>unsigned long long meta_group_size() const</code>：返回划分父组时创建的组总数。如果此组是通过查询活跃线程集合创建的（例如 <code>coalesced_threads()</code>），则 <code>meta_group_size()</code> 的值为 1。</li>
+<li><code>unsigned long long meta_group_rank() const</code>：当前组在从父组划分出的所有分块集合中的线性编号（以 <code>meta_group_size</code> 为界）。如果此组是通过查询活跃线程集合创建的（例如 <code>coalesced_threads()</code>），则 <code>meta_group_rank()</code> 的值始终为 0。</li>
+<li><code>T shfl(T var, unsigned int src_rank) const</code>：参见 Warp Shuffle 函数。</li>
+<li><code>T shfl_up(T var, int delta) const</code>：参见 Warp Shuffle 函数。</li>
+<li><code>T shfl_down(T var, int delta) const</code>：参见 Warp Shuffle 函数。</li>
+<li><code>int any(int predicate) const</code>：参见 Warp Vote 函数。</li>
+<li><code>int all(int predicate) const</code>：参见 Warp Vote 函数。</li>
+<li><code>unsigned int ballot(int predicate) const</code>：参见 Warp Vote 函数。</li>
+<li><code>unsigned int match_any(T val) const</code>：参见 Warp Match 函数。</li>
+<li><code>unsigned int match_all(T val, int &amp;pred) const</code>：参见 Warp Match 函数。</li>
+</ul>
+<p>遗留成员函数（别名）：</p>
+<ul>
+<li><code>unsigned long long size() const</code>：该组中的线程总数（<code>num_threads()</code> 的别名）。</li>
+</ul>
+<p><strong>注意：</strong></p>
+<p>使用 C++11 及以上标准编译时，<code>shfl</code>、<code>shfl_up</code> 和 <code>shfl_down</code> 函数接受任意类型的对象。这意味着只要非整型类型满足以下约束，就可以对其进行 shuffle：</p>
+<ul>
+<li>满足平凡可复制，即 <code>is_trivially_copyable&lt;T&gt;::value == true</code>。</li>
+<li><code>sizeof(T) &lt;= 32</code>。</li>
+</ul>
+<p><strong>示例：</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">/// Consider a situation whereby there is a branch in the</span>
+<span class="hljs-comment">/// code in which only the 2nd, 4th and 8th threads in each warp are</span>
+<span class="hljs-comment">/// active. The coalesced_threads() call, placed in that branch, will create (for each</span>
+<span class="hljs-comment">/// warp) a group, active, that has three threads (with</span>
+<span class="hljs-comment">/// ranks 0-2 inclusive).</span>
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">kernel</span><span class="hljs-params">(<span class="hljs-type">int</span> *globalInput)</span> </span>{
+    <span class="hljs-comment">// Lets say globalInput says that threads 2, 4, 8 should handle the data</span>
+    <span class="hljs-keyword">if</span> (threadIdx.x == *globalInput) {
+        coalesced_group active = <span class="hljs-built_in">coalesced_threads</span>();
+        <span class="hljs-comment">// active contains 0-2 inclusive</span>
+        active.<span class="hljs-built_in">sync</span>();
+    }
+}
+</code></pre>
+<h3 id="5732-cooperativegroupsasynch">5.7.3.2. <code>cooperative_groups/async.h</code></h3>
+<h4>5.7.3.2.1. <code>memcpy_async</code></h4>
+<p><code>memcpy_async</code> 是一种组级（group-wide）集合内存拷贝操作，它利用硬件加速支持从全局内存到共享内存的非阻塞内存事务。给定组内的一组线程，<code>memcpy_async</code> 通过单个流水线阶段搬运指定数量的字节或指定输入类型的元素。此外，为了在使用 <code>memcpy_async</code> API 时获得最佳性能，要求共享内存和全局内存均满足 16 字节对齐。需要注意的是，虽然它在一般情况下可以作为内存拷贝使用，但只有当源地址位于全局内存、目标地址位于共享内存且两者均可按 16、8 或 4 字节对齐寻址时，操作才是异步执行的。异步拷贝的数据必须在调用 <code>wait</code> 或 <code>wait_prior</code>（用于指示对应阶段已将数据搬运至共享内存）之后才能被读取。</p>
+<p>等待所有未完成请求会损失部分灵活性（但换来代码简洁性）。为了高效重叠数据传输与计算执行，关键在于能够在等待并处理第 <strong>N</strong> 个请求的同时发起第 <strong>N+1</strong> 个 <code>memcpy_async</code> 请求。为此，应使用 <code>memcpy_async</code> 并配合基于阶段的集合 <code>wait_prior</code> API 进行等待。详见下文 <code>wait</code> 与 <code>wait_prior</code> 小节。</p>
+<p>用法 1：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">template</span> &lt;<span class="hljs-keyword">typename</span> TyGroup, <span class="hljs-keyword">typename</span> TyElem, <span class="hljs-keyword">typename</span> TyShape&gt;
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">memcpy_async</span><span class="hljs-params">(
+  <span class="hljs-type">const</span> TyGroup &amp;group,
+  TyElem *__restrict__ _dst,
+  <span class="hljs-type">const</span> TyElem *__restrict__ _src,
+  <span class="hljs-type">const</span> TyShape &amp;shape
+)</span></span>;
+</code></pre>
+<p>执行 <strong><code>shape</code> 字节</strong>的拷贝。</p>
+<p>用法 2：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">template</span> &lt;<span class="hljs-keyword">typename</span> TyGroup, <span class="hljs-keyword">typename</span> TyElem, <span class="hljs-keyword">typename</span> TyDstLayout, <span class="hljs-keyword">typename</span> TySrcLayout&gt;
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">memcpy_async</span><span class="hljs-params">(
+  <span class="hljs-type">const</span> TyGroup &amp;group,
+  TyElem *__restrict__ dst,
+  <span class="hljs-type">const</span> TyDstLayout &amp;dstLayout,
+  <span class="hljs-type">const</span> TyElem *__restrict__ src,
+  <span class="hljs-type">const</span> TySrcLayout &amp;srcLayout
+)</span></span>;
+</code></pre>
+<p>执行 <strong><code>min(dstLayout, srcLayout)</code> 个元素</strong>的拷贝。如果布局（layout）的类型为 <code>cuda::aligned_size_t&lt;N&gt;</code>，则两者必须指定相同的对齐值。</p>
+<blockquote>
+<p><strong>勘误（Errata）</strong>：CUDA 11.1 中引入的同时带有源布局与目标布局参数的 <code>memcpy_async</code> API 期望布局以<strong>元素个数</strong>而非字节数给出。元素类型由 <code>TyElem</code> 推导得出，其大小为 <code>sizeof(TyElem)</code>。如果使用 <code>cuda::aligned_size_t&lt;N&gt;</code> 作为布局类型，则指定的元素个数乘以 <code>sizeof(TyElem)</code> 必须是 <code>N</code> 的倍数，且建议使用 <code>std::byte</code> 或 <code>char</code> 作为元素类型。</p>
+</blockquote>
+<p>如果拷贝指定的 <code>shape</code> 或布局类型为 <code>cuda::aligned_size_t&lt;N&gt;</code>，则对齐保证至少为 <code>min(16, N)</code>。在此情况下，<code>dst</code> 与 <code>src</code> 指针均须按 <code>N</code> 字节对齐，且所拷贝的总字节数必须是 <code>N</code> 的倍数。</p>
+<p><strong>代码生成要求</strong>：最低计算能力 5.0；计算能力 8.0 及以上支持真正异步执行；需要 C++11。</p>
+<p>需要包含头文件 <code>cooperative_groups/memcpy_async.h</code>。</p>
+<p><strong>示例：</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">/// This example streams elementsPerThreadBlock worth of data from global memory</span>
+<span class="hljs-comment">/// into a limited sized shared memory (elementsInShared) block to operate on.</span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups/memcpy_async.h&gt;</span></span>
+
+<span class="hljs-keyword">namespace</span> cg = cooperative_groups;
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">kernel</span><span class="hljs-params">(<span class="hljs-type">int</span>* global_data)</span> </span>{
+    cg::thread_block tb = cg::this_thread_block();
+    <span class="hljs-type">const</span> <span class="hljs-type">size_t</span> elementsPerThreadBlock = <span class="hljs-number">16</span> * <span class="hljs-number">1024</span>;
+    <span class="hljs-type">const</span> <span class="hljs-type">size_t</span> elementsInShared = <span class="hljs-number">128</span>;
+    __shared__ <span class="hljs-type">int</span> local_smem[elementsInShared];
+
+    <span class="hljs-type">size_t</span> copy_count;
+    <span class="hljs-type">size_t</span> index = <span class="hljs-number">0</span>;
+    <span class="hljs-keyword">while</span> (index &lt; elementsPerThreadBlock) {
+        cg::<span class="hljs-built_in">memcpy_async</span>(tb, local_smem, elementsInShared, global_data + index, elementsPerThreadBlock - index);
+        copy_count = <span class="hljs-built_in">min</span>(elementsInShared, elementsPerThreadBlock - index);
+        cg::<span class="hljs-built_in">wait</span>(tb);
+        <span class="hljs-comment">// Work with local_smem</span>
+        index += copy_count;
+    }
+}
+</code></pre>
+<h4>5.7.3.2.2. <code>wait</code> 与 <code>wait_prior</code></h4>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">template</span> &lt;<span class="hljs-keyword">typename</span> TyGroup&gt;
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">wait</span><span class="hljs-params">(TyGroup &amp; group)</span></span>;
+
+<span class="hljs-keyword">template</span> &lt;<span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> NumStages, <span class="hljs-keyword">typename</span> TyGroup&gt;
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">wait_prior</span><span class="hljs-params">(TyGroup &amp; group)</span></span>;
+</code></pre>
+<p><code>wait</code> 和 <code>wait_prior</code> 集合操作用于等待 <code>memcpy_async</code> 拷贝完成。<code>wait</code> 会阻塞调用线程直到此前所有拷贝均已完成。<code>wait_prior</code> 允许最近的 <code>NumStages</code> 个阶段仍处于未完成状态，并等待此前的全部请求完成。因此，若共发起了 <code>N</code> 个拷贝请求，它会一直等待直到前 <code>N - NumStages</code> 个请求完成，而最后 <code>NumStages</code> 个请求可能仍在执行中。<code>wait</code> 和 <code>wait_prior</code> 均会同步所指定的线程组。</p>
+<p><strong>代码生成要求</strong>：最低计算能力 5.0；计算能力 8.0 及以上支持异步执行；需要 C++11。</p>
+<p>需要包含头文件 <code>cooperative_groups/memcpy_async.h</code>。</p>
+<p><strong>示例：</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">/// This example streams elementsPerThreadBlock worth of data from global memory</span>
+<span class="hljs-comment">/// into a limited sized shared memory (elementsInShared) block to operate on in</span>
+<span class="hljs-comment">/// multiple (two) stages. As stage N is kicked off, we can wait on and operate on stage N-1.</span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups/memcpy_async.h&gt;</span></span>
+
+<span class="hljs-keyword">namespace</span> cg = cooperative_groups;
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">kernel</span><span class="hljs-params">(<span class="hljs-type">int</span>* global_data)</span> </span>{
+    cg::thread_block tb = cg::this_thread_block();
+    <span class="hljs-type">const</span> <span class="hljs-type">size_t</span> elementsPerThreadBlock = <span class="hljs-number">16</span> * <span class="hljs-number">1024</span> + <span class="hljs-number">64</span>;
+    <span class="hljs-type">const</span> <span class="hljs-type">size_t</span> elementsInShared = <span class="hljs-number">128</span>;
+    __align__(<span class="hljs-number">16</span>) __shared__ <span class="hljs-type">int</span> local_smem[<span class="hljs-number">2</span>][elementsInShared];
+    <span class="hljs-type">int</span> stage = <span class="hljs-number">0</span>;
+    <span class="hljs-comment">// First kick off an extra request</span>
+    <span class="hljs-type">size_t</span> copy_count = elementsInShared;
+    <span class="hljs-type">size_t</span> index = copy_count;
+    cg::<span class="hljs-built_in">memcpy_async</span>(tb, local_smem[stage], elementsInShared, global_data, elementsPerThreadBlock - index);
+    <span class="hljs-keyword">while</span> (index &lt; elementsPerThreadBlock) {
+        <span class="hljs-comment">// Now we kick off the next request...</span>
+        cg::<span class="hljs-built_in">memcpy_async</span>(tb, local_smem[stage ^ <span class="hljs-number">1</span>], elementsInShared, global_data + index, elementsPerThreadBlock - index);
+        <span class="hljs-comment">// ... but we wait on the one before it</span>
+        cg::<span class="hljs-built_in">wait_prior</span>&lt;<span class="hljs-number">1</span>&gt;(tb);
+
+        <span class="hljs-comment">// Its now available and we can work with local_smem[stage] here</span>
+        <span class="hljs-comment">// (...)</span>
+        <span class="hljs-comment">//</span>
+
+        <span class="hljs-comment">// Calculate the amount of data that was actually copied, for the next iteration.</span>
+        copy_count = <span class="hljs-built_in">min</span>(elementsInShared, elementsPerThreadBlock - index);
+        index += copy_count;
+
+        <span class="hljs-comment">// A cg::sync(tb) might be needed here depending on whether</span>
+        <span class="hljs-comment">// the work done with local_smem[stage] can release threads to race ahead or not</span>
+        <span class="hljs-comment">// Wrap to the next stage</span>
+        stage ^= <span class="hljs-number">1</span>;
+    }
+    cg::<span class="hljs-built_in">wait</span>(tb);
+    <span class="hljs-comment">// The last local_smem[stage] can be handled here</span>
+}
+</code></pre>
+<h3 id="5733-cooperativegroupspartitionh">5.7.3.3. <code>cooperative_groups/partition.h</code></h3>
+<h4>5.7.3.3.1. <code>tiled_partition</code></h4>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">template</span> &lt;<span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> Size, <span class="hljs-keyword">typename</span> ParentT&gt;
+<span class="hljs-function">thread_block_tile&lt;Size, ParentT&gt; <span class="hljs-title">tiled_partition</span><span class="hljs-params">(<span class="hljs-type">const</span> ParentT&amp; g)</span></span>;
+</code></pre>
+<pre><code class="hljs language-cpp"><span class="hljs-function">thread_group <span class="hljs-title">tiled_partition</span><span class="hljs-params">(<span class="hljs-type">const</span> thread_group&amp; parent, <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> tilesz)</span></span>;
+</code></pre>
+<p><code>tiled_partition</code> 方法是一种集合操作，可将父组按一维行主序（row-major）划分为若干分块子组。总共会创建 <code>size(parent) / tilesz</code> 个子组，因此父组大小必须能被 <code>Size</code> 整除。允许的父组类型为 <code>thread_block</code> 或 <code>thread_block_tile</code>。</p>
+<p>底层实现可能会导致调用线程等待，直到父组中所有成员均已调用该操作后才继续执行。非模板版本的功能仅限于原生硬件尺寸（1/2/4/8/16/32），且 <code>cg::size(parent)</code> 必须大于 <code>Size</code> 参数。模板化版本的 <code>tiled_partition</code> 同时支持 64/128/256/512 尺寸，但在计算能力 7.5 及以下硬件上需要额外步骤，详情参见 <code>class thread_block_tile</code> 一节。</p>
+<p><strong>代码生成要求</strong>：最低计算能力 5.0；尺寸大于 32 时需要 C++11。</p>
+<h4>5.7.3.3.2. <code>labeled_partition</code></h4>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">template</span> &lt;<span class="hljs-keyword">typename</span> Label&gt;
+<span class="hljs-function">coalesced_group <span class="hljs-title">labeled_partition</span><span class="hljs-params">(<span class="hljs-type">const</span> coalesced_group&amp; g, Label label)</span></span>;
+</code></pre>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">template</span> &lt;<span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> Size, <span class="hljs-keyword">typename</span> Label&gt;
+<span class="hljs-function">coalesced_group <span class="hljs-title">labeled_partition</span><span class="hljs-params">(<span class="hljs-type">const</span> thread_block_tile&lt;Size&gt;&amp; g, Label label)</span></span>;
+</code></pre>
+<p><code>labeled_partition</code> 方法是一种集合操作，将父组划分为若干一维子组，且每个子组内的线程彼此聚合（coalesced）。实现会评估条件标签 <code>label</code>，并将持有相同 <code>label</code> 值的线程分配到同一个子组中。</p>
+<p><code>Label</code> 可以是任意整型类型。</p>
+<p>实现可能会导致调用线程等待，直到父组的所有成员都调用了该操作后才恢复执行。</p>
+<p><strong>注意</strong>：该功能仍在评估阶段，未来可能会有轻微变动。</p>
+<p><strong>代码生成要求</strong>：最低计算能力 7.0；需要 C++11。</p>
+<h4>5.7.3.3.3. <code>binary_partition</code></h4>
+<pre><code class="hljs language-cpp"><span class="hljs-function">coalesced_group <span class="hljs-title">binary_partition</span><span class="hljs-params">(<span class="hljs-type">const</span> coalesced_group&amp; g, <span class="hljs-type">bool</span> pred)</span></span>;
+</code></pre>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">template</span> &lt;<span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> Size&gt;
+<span class="hljs-function">coalesced_group <span class="hljs-title">binary_partition</span><span class="hljs-params">(<span class="hljs-type">const</span> thread_block_tile&lt;Size&gt;&amp; g, <span class="hljs-type">bool</span> pred)</span></span>;
+</code></pre>
+<p><code>binary_partition()</code> 方法是一种集合操作，将父组划分为一维聚合子组。实现会评估布尔谓词 <code>pred</code>，并将具有相同谓词值的线程分入同一子组。这是 <code>labeled_partition()</code> 的特化形式，其标签只能取 0 或 1。</p>
+<p>实现可能会导致调用线程等待，直到父组的所有成员都调用了该操作后才恢复执行。</p>
+<p><strong>示例：</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">/// This example divides a 32-sized tile into a group with odd</span>
+<span class="hljs-comment">/// numbers and a group with even numbers</span>
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">oddEven</span><span class="hljs-params">(<span class="hljs-type">int</span> *inputArr)</span> </span>{
+    <span class="hljs-keyword">auto</span> block = cg::this_thread_block();
+    <span class="hljs-keyword">auto</span> tile32 = cg::<span class="hljs-built_in">tiled_partition</span>&lt;<span class="hljs-number">32</span>&gt;(block);
+
+    <span class="hljs-comment">// inputArr contains random integers</span>
+    <span class="hljs-type">int</span> elem = inputArr[block.<span class="hljs-built_in">thread_rank</span>()];
+    <span class="hljs-comment">// after this, tile32 is split into 2 groups,</span>
+    <span class="hljs-comment">// a subtile where elem&amp;1 is true and one where its false</span>
+    <span class="hljs-keyword">auto</span> subtile = cg::<span class="hljs-built_in">binary_partition</span>(tile32, (elem &amp; <span class="hljs-number">1</span>));
+}
+</code></pre>
+<h3 id="5734-cooperativegroupsreduceh">5.7.3.4. <code>cooperative_groups/reduce.h</code></h3>
+<h4>5.7.3.4.1. <code>Reduce</code> 算子</h4>
+<p>以下是可与 <code>reduce</code> 配合使用的若干基础算子函数对象（function objects）原型：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">namespace</span> cooperative_groups {
+  <span class="hljs-keyword">template</span> &lt;<span class="hljs-keyword">typename</span> Ty&gt;
+  <span class="hljs-keyword">struct</span> <span class="hljs-title class_">cg</span>::plus;
+
+  <span class="hljs-keyword">template</span> &lt;<span class="hljs-keyword">typename</span> Ty&gt;
+  <span class="hljs-keyword">struct</span> <span class="hljs-title class_">cg</span>::less;
+
+  <span class="hljs-keyword">template</span> &lt;<span class="hljs-keyword">typename</span> Ty&gt;
+  <span class="hljs-keyword">struct</span> <span class="hljs-title class_">cg</span>::greater;
+
+  <span class="hljs-keyword">template</span> &lt;<span class="hljs-keyword">typename</span> Ty&gt;
+  <span class="hljs-keyword">struct</span> <span class="hljs-title class_">cg</span>::bit_and;
+
+  <span class="hljs-keyword">template</span> &lt;<span class="hljs-keyword">typename</span> Ty&gt;
+  <span class="hljs-keyword">struct</span> <span class="hljs-title class_">cg</span>::bit_xor;
+
+  <span class="hljs-keyword">template</span> &lt;<span class="hljs-keyword">typename</span> Ty&gt;
+  <span class="hljs-keyword">struct</span> <span class="hljs-title class_">cg</span>::bit_or;
+}
+</code></pre>
+<p><code>reduce</code> 受限于实现在编译期所能获取的信息。因此，为了能够利用计算能力 8.0 中引入的硬件规约原语，<code>cg::</code> 命名空间暴露了若干直接映射硬件操作的函数对象。这些对象与 C++ STL 中的函数对象相似，但 <code>less</code>/<code>greater</code> 除外——之所以与 STL 存在差异，是因为这些函数对象的设计目标是精确镜像硬件原语的语义。</p>
+<p><strong>功能说明：</strong></p>
+<ul>
+<li><code>cg::plus</code>：接受两个值，使用 <code>operator+</code> 返回两者之和。</li>
+<li><code>cg::less</code>：接受两个值，使用 <code>operator&lt;</code> 返回较小者。与 STL 不同，它<strong>返回较小的数值本身</strong>而非布尔值。</li>
+<li><code>cg::greater</code>：接受两个值，使用 <code>operator&lt;</code> 返回较大者。与 STL 不同，它<strong>返回较大的数值本身</strong>而非布尔值。</li>
+<li><code>cg::bit_and</code>：接受两个值，返回 <code>operator&amp;</code> 的结果。</li>
+<li><code>cg::bit_xor</code>：接受两个值，返回 <code>operator^</code> 的结果。</li>
+<li><code>cg::bit_or</code>：接受两个值，返回 <code>operator|</code> 的结果。</li>
+</ul>
+<p><strong>示例：</strong></p>
+<pre><code class="hljs language-cpp">{
+    <span class="hljs-comment">// cg::plus&lt;int&gt; is specialized within cg::reduce and calls __reduce_add_sync(...) on CC 8.0+</span>
+    cg::<span class="hljs-built_in">reduce</span>(tile, (<span class="hljs-type">int</span>)val, cg::<span class="hljs-built_in">plus</span>&lt;<span class="hljs-type">int</span>&gt;());
+
+    <span class="hljs-comment">// cg::plus&lt;float&gt; fails to match with an accelerator and instead performs a standard shuffle based reduction</span>
+    cg::<span class="hljs-built_in">reduce</span>(tile, (<span class="hljs-type">float</span>)val, cg::<span class="hljs-built_in">plus</span>&lt;<span class="hljs-type">float</span>&gt;());
+
+    <span class="hljs-comment">// While individual components of a vector are supported, reduce will not use hardware intrinsics for the following</span>
+    <span class="hljs-comment">// It will also be necessary to define a corresponding operator for vector and any custom types that may be used</span>
+    int4 vec = {...};
+    cg::<span class="hljs-built_in">reduce</span>(tile, vec, cg::<span class="hljs-built_in">plus</span>&lt;int4&gt;())
+
+    <span class="hljs-comment">// Finally lambdas and other function objects cannot be inspected for dispatch</span>
+    <span class="hljs-comment">// and will instead perform shuffle based reductions using the provided function object.</span>
+    cg::<span class="hljs-built_in">reduce</span>(tile, (<span class="hljs-type">int</span>)val, [](<span class="hljs-type">int</span> l, <span class="hljs-type">int</span> r) -&gt; <span class="hljs-type">int</span> {<span class="hljs-keyword">return</span> l + r;});
+}
+</code></pre>
+<h4>5.7.3.4.2. <code>reduce</code></h4>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">template</span> &lt;<span class="hljs-keyword">typename</span> TyGroup, <span class="hljs-keyword">typename</span> TyArg, <span class="hljs-keyword">typename</span> TyOp&gt;
+<span class="hljs-function"><span class="hljs-keyword">auto</span> <span class="hljs-title">reduce</span><span class="hljs-params">(<span class="hljs-type">const</span> TyGroup&amp; group, TyArg&amp;&amp; val, TyOp&amp;&amp; op)</span> -&gt; <span class="hljs-title">decltype</span><span class="hljs-params">(op(val, val))</span></span>;
+</code></pre>
+<p><code>reduce</code> 对传入组内每个线程提供的数据执行规约操作。在计算能力 8.0 及以上设备上，该函数会针对算术加法、最小值、最大值以及按位与（AND）、按位或（OR）、按位异或（XOR）操作启用硬件加速，同时在旧代硬件上提供软件回退路径。仅 4 字节（4B）类型可获得硬件加速。</p>
+<ul>
+<li><code>group</code>：合法的组类型为 <code>coalesced_group</code> 和 <code>thread_block_tile</code>。</li>
+<li><code>val</code>：满足以下要求的任意类型：
+<ul>
+<li>满足平凡可复制，即 <code>is_trivially_copyable&lt;TyArg&gt;::value == true</code>。</li>
+<li>对于 <code>coalesced_group</code> 和大小小于或等于 32 的分块，需满足 <code>sizeof(T) &lt;= 32</code>；对于更大的分块，需满足 <code>sizeof(T) &lt;= 8</code>。</li>
+<li>针对给定的函数对象具备相应的算术或比较运算符。</li>
+</ul>
+</li>
+</ul>
+<p><strong>注意</strong>：组内不同线程可以为此参数传入不同的值。</p>
+<ul>
+<li><code>op</code>：对整型类型能够触发硬件加速的合法函数对象包括 <code>plus()</code>、<code>less()</code>、<code>greater()</code>、<code>bit_and()</code>、<code>bit_xor()</code>、<code>bit_or()</code>。必须显式构造这些对象，因此需要提供模板实参 <code>TyVal</code>，例如 <code>plus&lt;int&gt;()</code>。<code>reduce</code> 也支持 lambda 表达式以及其他可通过 <code>operator()</code> 调用的函数对象。</li>
+</ul>
+<p><strong>异步规约（Asynchronous reduce）：</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">template</span> &lt;<span class="hljs-keyword">typename</span> TyGroup, <span class="hljs-keyword">typename</span> TyArg, <span class="hljs-keyword">typename</span> TyAtomic, <span class="hljs-keyword">typename</span> TyOp&gt;
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">reduce_update_async</span><span class="hljs-params">(<span class="hljs-type">const</span> TyGroup&amp; group, TyAtomic&amp; atomic, TyArg&amp;&amp; val, TyOp&amp;&amp; op)</span></span>;
+
+<span class="hljs-keyword">template</span> &lt;<span class="hljs-keyword">typename</span> TyGroup, <span class="hljs-keyword">typename</span> TyArg, <span class="hljs-keyword">typename</span> TyAtomic, <span class="hljs-keyword">typename</span> TyOp&gt;
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">reduce_store_async</span><span class="hljs-params">(<span class="hljs-type">const</span> TyGroup&amp; group, TyAtomic&amp; atomic, TyArg&amp;&amp; val, TyOp&amp;&amp; op)</span></span>;
+
+<span class="hljs-keyword">template</span> &lt;<span class="hljs-keyword">typename</span> TyGroup, <span class="hljs-keyword">typename</span> TyArg, <span class="hljs-keyword">typename</span> TyOp&gt;
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">reduce_store_async</span><span class="hljs-params">(<span class="hljs-type">const</span> TyGroup&amp; group, TyArg* ptr, TyArg&amp;&amp; val, TyOp&amp;&amp; op)</span></span>;
+</code></pre>
+<p><code>*_async</code> 变体 API 会异步计算规约结果，并由参与线程之一将其存储或更新到指定目标，而不是向每个线程返回结果。要观察这些异步调用的效果，需要对调用线程组或包含它们的更大线程组执行同步。</p>
+<ul>
+<li>对于原子存储或原子更新变体，<code>atomic</code> 参数可以是 CUDA C++ 标准库提供的 <code>cuda::atomic</code> 或 <code>cuda::atomic_ref</code>。该变体仅在支持 CUDA C++ 标准库对应类型的平台与设备上可用。规约结果将按照指定的 <code>op</code> 原子更新到 <code>atomic</code> 中（例如使用 <code>cg::plus()</code> 时将结果原子加到 <code>atomic</code> 上）。<code>atomic</code> 持有的类型必须与 <code>TyArg</code> 一致。该原子对象的作用域（scope）必须包含组内所有线程；若多个组并发操作同一个原子对象，则其作用域必须涵盖所有使用该原子对象的组内全部线程。原子更新采用松弛内存序（relaxed memory ordering）。</li>
+<li>对于指针存储变体，规约结果将以弱内存序（weakly）写入目标指针 <code>dst</code>。</li>
+</ul>
+<h3 id="5735-cooperativegroupsscanh">5.7.3.5. <code>cooperative_groups/scan.h</code></h3>
+<h4>5.7.3.5.1. <code>inclusive_scan</code> 与 <code>exclusive_scan</code></h4>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">template</span> &lt;<span class="hljs-keyword">typename</span> TyGroup, <span class="hljs-keyword">typename</span> TyVal, <span class="hljs-keyword">typename</span> TyFn&gt;
+<span class="hljs-function"><span class="hljs-keyword">auto</span> <span class="hljs-title">inclusive_scan</span><span class="hljs-params">(<span class="hljs-type">const</span> TyGroup&amp; group, TyVal&amp;&amp; val, TyFn&amp;&amp; op)</span> -&gt; <span class="hljs-title">decltype</span><span class="hljs-params">(op(val, val))</span></span>;
+
+<span class="hljs-keyword">template</span> &lt;<span class="hljs-keyword">typename</span> TyGroup, <span class="hljs-keyword">typename</span> TyVal&gt;
+<span class="hljs-function">TyVal <span class="hljs-title">inclusive_scan</span><span class="hljs-params">(<span class="hljs-type">const</span> TyGroup&amp; group, TyVal&amp;&amp; val)</span></span>;
+
+<span class="hljs-keyword">template</span> &lt;<span class="hljs-keyword">typename</span> TyGroup, <span class="hljs-keyword">typename</span> TyVal, <span class="hljs-keyword">typename</span> TyFn&gt;
+<span class="hljs-function"><span class="hljs-keyword">auto</span> <span class="hljs-title">exclusive_scan</span><span class="hljs-params">(<span class="hljs-type">const</span> TyGroup&amp; group, TyVal&amp;&amp; val, TyFn&amp;&amp; op)</span> -&gt; <span class="hljs-title">decltype</span><span class="hljs-params">(op(val, val))</span></span>;
+
+<span class="hljs-keyword">template</span> &lt;<span class="hljs-keyword">typename</span> TyGroup, <span class="hljs-keyword">typename</span> TyVal&gt;
+<span class="hljs-function">TyVal <span class="hljs-title">exclusive_scan</span><span class="hljs-params">(<span class="hljs-type">const</span> TyGroup&amp; group, TyVal&amp;&amp; val)</span></span>;
+</code></pre>
+<p><code>inclusive_scan</code> 和 <code>exclusive_scan</code> 对传入组中每个线程提供的数据执行前缀扫描（scan）操作。对于 <code>exclusive_scan</code>，每个线程得到的结果是所有 <code>thread_rank</code> 严格小于该线程的其他线程数据的规约；而 <code>inclusive_scan</code> 的结果还会包含调用线程自身的数据。</p>
+<ul>
+<li><code>group</code>：合法的组类型为 <code>coalesced_group</code> 和 <code>thread_block_tile</code>。</li>
+<li><code>val</code>：满足以下要求的任意类型：
+<ul>
+<li>满足平凡可复制，即 <code>is_trivially_copyable&lt;TyArg&gt;::value == true</code>。</li>
+<li>对于 <code>coalesced_group</code> 和大小小于或等于 32 的分块，需满足 <code>sizeof(T) &lt;= 32</code>；对于更大的分块，需满足 <code>sizeof(T) &lt;= 8</code>。</li>
+<li>针对给定的函数对象具备相应的算术或比较运算符。</li>
+</ul>
+</li>
+</ul>
+<p><strong>注意</strong>：组内不同线程可以为此参数传入不同的值。</p>
+<ul>
+<li><code>op</code>：为方便使用而定义的函数对象包括 <code>cooperative_groups/reduce.h</code> 中所述的 <code>plus()</code>、<code>less()</code>、<code>greater()</code>、<code>bit_and()</code>、<code>bit_xor()</code>、<code>bit_or()</code>。这些对象必须显式构造，因此需要模板参数 <code>TyVal</code>，例如 <code>plus&lt;int&gt;()</code>。<code>inclusive_scan</code> 与 <code>exclusive_scan</code> 也支持 lambda 表达式及其他可通过 <code>operator()</code> 调用的函数对象。省略该参数的重载默认使用 <code>cg::plus&lt;TyVal&gt;()</code>。</li>
+</ul>
+<p><strong>扫描更新（Scan update）：</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">template</span> &lt;<span class="hljs-keyword">typename</span> TyGroup, <span class="hljs-keyword">typename</span> TyAtomic, <span class="hljs-keyword">typename</span> TyVal, <span class="hljs-keyword">typename</span> TyFn&gt;
+<span class="hljs-function"><span class="hljs-keyword">auto</span> <span class="hljs-title">inclusive_scan_update</span><span class="hljs-params">(<span class="hljs-type">const</span> TyGroup&amp; group, TyAtomic&amp; atomic, TyVal&amp;&amp; val, TyFn&amp;&amp; op)</span> -&gt; <span class="hljs-title">decltype</span><span class="hljs-params">(op(val, val))</span></span>;
+
+<span class="hljs-keyword">template</span> &lt;<span class="hljs-keyword">typename</span> TyGroup, <span class="hljs-keyword">typename</span> TyAtomic, <span class="hljs-keyword">typename</span> TyVal&gt;
+<span class="hljs-function">TyVal <span class="hljs-title">inclusive_scan_update</span><span class="hljs-params">(<span class="hljs-type">const</span> TyGroup&amp; group, TyAtomic&amp; atomic, TyVal&amp;&amp; val)</span></span>;
+
+<span class="hljs-keyword">template</span> &lt;<span class="hljs-keyword">typename</span> TyGroup, <span class="hljs-keyword">typename</span> TyAtomic, <span class="hljs-keyword">typename</span> TyVal, <span class="hljs-keyword">typename</span> TyFn&gt;
+<span class="hljs-function"><span class="hljs-keyword">auto</span> <span class="hljs-title">exclusive_scan_update</span><span class="hljs-params">(<span class="hljs-type">const</span> TyGroup&amp; group, TyAtomic&amp; atomic, TyVal&amp;&amp; val, TyFn&amp;&amp; op)</span> -&gt; <span class="hljs-title">decltype</span><span class="hljs-params">(op(val, val))</span></span>;
+
+<span class="hljs-keyword">template</span> &lt;<span class="hljs-keyword">typename</span> TyGroup, <span class="hljs-keyword">typename</span> TyAtomic, <span class="hljs-keyword">typename</span> TyVal&gt;
+<span class="hljs-function">TyVal <span class="hljs-title">exclusive_scan_update</span><span class="hljs-params">(<span class="hljs-type">const</span> TyGroup&amp; group, TyAtomic&amp; atomic, TyVal&amp;&amp; val)</span></span>;
+</code></pre>
+<p><code>*_scan_update</code> 集合操作额外接收一个 <code>atomic</code> 参数，其类型可以是 CUDA C++ 标准库提供的 <code>cuda::atomic</code> 或 <code>cuda::atomic_ref</code>。这些变体仅在支持 CUDA C++ 标准库对应类型的平台与设备上可用。它们会将组内所有线程输入值的总规约结果按照 <code>op</code> 更新到 <code>atomic</code> 中，并将 <code>atomic</code> 更新前的旧值与各线程的扫描结果合并后返回。<code>atomic</code> 持有的类型必须与 <code>TyVal</code> 一致。该原子对象的作用域必须包含组内所有线程；若多个组并发使用同一个原子对象，其作用域必须涵盖所有相关组内的全部线程。原子更新采用松弛内存序（relaxed memory ordering）。</p>
+<p>以下伪代码演示了扫描更新变体的工作原理：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">/*
+ inclusive_scan_update behaves as the following block,
+ except both reduce and inclusive_scan is calculated simultaneously.
+auto total = reduce(group, val, op);
+TyVal old;
+if (group.thread_rank() == selected_thread) {
+    atomically {
+        old = atomic.load();
+        atomic.store(op(old, total));
+    }
+}
+old = group.shfl(old, selected_thread);
+return op(inclusive_scan(group, val, op), old);
+*/</span>
+</code></pre>
+<p>需要包含头文件 <code>cooperative_groups/scan.h</code>。</p>
+<p><strong>使用 <code>exclusive_scan</code> 实现流压缩（stream compaction）的示例：</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups/scan.h&gt;</span></span>
+<span class="hljs-keyword">namespace</span> cg = cooperative_groups;
+
+<span class="hljs-comment">// put data from input into output only if it passes test_fn predicate</span>
+<span class="hljs-function"><span class="hljs-keyword">template</span>&lt;<span class="hljs-keyword">typename</span> Group, <span class="hljs-keyword">typename</span> Data, <span class="hljs-keyword">typename</span> TyFn&gt;
+__device__ <span class="hljs-type">int</span> <span class="hljs-title">stream_compaction</span><span class="hljs-params">(Group &amp;g, Data *input, <span class="hljs-type">int</span> count, TyFn&amp;&amp; test_fn, Data *output)</span> </span>{
+    <span class="hljs-type">int</span> per_thread = count / g.<span class="hljs-built_in">num_threads</span>();
+    <span class="hljs-type">int</span> thread_start = <span class="hljs-built_in">min</span>(g.<span class="hljs-built_in">thread_rank</span>() * per_thread, count);
+    <span class="hljs-type">int</span> my_count = <span class="hljs-built_in">min</span>(per_thread, count - thread_start);
+
+    <span class="hljs-comment">// get all passing items from my part of the input</span>
+    <span class="hljs-comment">//  into a contagious part of the array and count them.</span>
+    <span class="hljs-type">int</span> i = thread_start;
+    <span class="hljs-keyword">while</span> (i &lt; my_count + thread_start) {
+        <span class="hljs-keyword">if</span> (<span class="hljs-built_in">test_fn</span>(input[i])) {
+            i++;
+        }
+        <span class="hljs-keyword">else</span> {
+            my_count--;
+            input[i] = input[my_count + thread_start];
+        }
+    }
+
+    <span class="hljs-comment">// scan over counts from each thread to calculate my starting</span>
+    <span class="hljs-comment">//  index in the output</span>
+    <span class="hljs-type">int</span> my_idx = cg::<span class="hljs-built_in">exclusive_scan</span>(g, my_count);
+
+    <span class="hljs-keyword">for</span> (i = <span class="hljs-number">0</span>; i &lt; my_count; ++i) {
+        output[my_idx + i] = input[thread_start + i];
+    }
+    <span class="hljs-comment">// return the total number of items in the output</span>
+    <span class="hljs-keyword">return</span> g.<span class="hljs-built_in">shfl</span>(my_idx + my_count, g.<span class="hljs-built_in">num_threads</span>() - <span class="hljs-number">1</span>);
+}
+</code></pre>
+<p><strong>使用 <code>exclusive_scan_update</code> 实现动态缓冲区空间分配的示例：</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups/scan.h&gt;</span></span>
+<span class="hljs-keyword">namespace</span> cg = cooperative_groups;
+
+<span class="hljs-comment">// Buffer partitioning is static to make the example easier to follow,</span>
+<span class="hljs-comment">// but any arbitrary dynamic allocation scheme can be implemented by replacing this function.</span>
+<span class="hljs-function">__device__ <span class="hljs-type">int</span> <span class="hljs-title">calculate_buffer_space_needed</span><span class="hljs-params">(cg::thread_block_tile&lt;<span class="hljs-number">32</span>&gt;&amp; tile)</span> </span>{
+    <span class="hljs-keyword">return</span> tile.<span class="hljs-built_in">thread_rank</span>() % <span class="hljs-number">2</span> + <span class="hljs-number">1</span>;
+}
+
+<span class="hljs-function">__device__ <span class="hljs-type">int</span> <span class="hljs-title">my_thread_data</span><span class="hljs-params">(<span class="hljs-type">int</span> i)</span> </span>{
+    <span class="hljs-keyword">return</span> i;
+}
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">kernel</span><span class="hljs-params">()</span> </span>{
+    __shared__ <span class="hljs-keyword">extern</span> <span class="hljs-type">int</span> buffer[];
+    __shared__ cuda::atomic&lt;<span class="hljs-type">int</span>, cuda::thread_scope_block&gt; buffer_used;
+
+    <span class="hljs-keyword">auto</span> block = cg::this_thread_block();
+    <span class="hljs-keyword">auto</span> tile = cg::<span class="hljs-built_in">tiled_partition</span>&lt;<span class="hljs-number">32</span>&gt;(block);
+    buffer_used = <span class="hljs-number">0</span>;
+    block.<span class="hljs-built_in">sync</span>();
+
+    <span class="hljs-comment">// each thread calculates buffer size it needs</span>
+    <span class="hljs-type">int</span> buf_needed = <span class="hljs-built_in">calculate_buffer_space_needed</span>(tile);
+
+    <span class="hljs-comment">// scan over the needs of each thread, result for each thread is an offset</span>
+    <span class="hljs-comment">// of that thread’s part of the buffer. buffer_used is atomically updated with</span>
+    <span class="hljs-comment">// the sum of all thread&#x27;s inputs, to correctly offset other tile’s allocations</span>
+    <span class="hljs-type">int</span> buf_offset =
+        cg::<span class="hljs-built_in">exclusive_scan_update</span>(tile, buffer_used, buf_needed);
+
+    <span class="hljs-comment">// each thread fills its own part of the buffer with thread specific data</span>
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span> ; i &lt; buf_needed ; ++i) {
+        buffer[buf_offset + i] = <span class="hljs-built_in">my_thread_data</span>(i);
+    }
+
+    block.<span class="hljs-built_in">sync</span>();
+    <span class="hljs-comment">// buffer_used now holds total amount of memory allocated</span>
+    <span class="hljs-comment">// buffer is {0, 0, 1, 0, 0, 1 ...};</span>
+}
+</code></pre>
+<h3 id="5736-cooperativegroupssynch">5.7.3.6. <code>cooperative_groups/sync.h</code></h3>
+<h4>5.7.3.6.1. <code>barrier_arrive</code> 与 <code>barrier_wait</code></h4>
+<pre><code class="hljs language-cpp"><span class="hljs-function">T::arrival_token <span class="hljs-title">T::barrier_arrive</span><span class="hljs-params">()</span></span>;
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">T::barrier_wait</span><span class="hljs-params">(T::arrival_token&amp;&amp;)</span></span>;
+</code></pre>
+<p><code>barrier_arrive</code> 和 <code>barrier_wait</code> 成员函数提供了与 <code>cuda::barrier</code> 类似的同步 API。协作组会自动初始化组屏障，但由于这些操作具有集合性质，arrive 和 wait 操作有一项额外约束：组内所有线程在每个阶段必须各执行一次 arrive 和 wait。当某个组调用 <code>barrier_arrive</code> 后，在通过 <code>barrier_wait</code> 观测到该屏障阶段完成之前，对该组调用任何集合操作或另一次屏障到达均属于未定义行为。阻塞在 <code>barrier_wait</code> 上的线程可以在其他线程调用 <code>barrier_wait</code> 之前被释放，但前提是组内所有线程均已调用 <code>barrier_arrive</code>。组类型 <code>T</code> 可以是任意隐式组（implicit groups）。这一机制允许线程在到达屏障之后、等待同步完成之前执行独立工作，从而隐藏部分同步延迟。<code>barrier_arrive</code> 返回一个 <code>arrival_token</code> 对象，必须将其传入对应的 <code>barrier_wait</code>；该令牌在传入后即被消耗，不可再用于另一次 <code>barrier_wait</code> 调用。</p>
+<p><strong>使用 <code>barrier_arrive</code> 和 <code>barrier_wait</code> 跨集群同步共享内存初始化的示例：</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups.h&gt;</span></span>
+
+<span class="hljs-keyword">using</span> <span class="hljs-keyword">namespace</span> cooperative_groups;
+
+<span class="hljs-function"><span class="hljs-type">void</span> __device__ <span class="hljs-title">init_shared_data</span><span class="hljs-params">(<span class="hljs-type">const</span> thread_block&amp; block, <span class="hljs-type">int</span> *data)</span></span>;
+<span class="hljs-function"><span class="hljs-type">void</span> __device__ <span class="hljs-title">local_processing</span><span class="hljs-params">(<span class="hljs-type">const</span> thread_block&amp; block)</span></span>;
+<span class="hljs-function"><span class="hljs-type">void</span> __device__ <span class="hljs-title">process_shared_data</span><span class="hljs-params">(<span class="hljs-type">const</span> thread_block&amp; block, <span class="hljs-type">int</span> *data)</span></span>;
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">cluster_kernel</span><span class="hljs-params">()</span> </span>{
+    <span class="hljs-keyword">extern</span> __shared__ <span class="hljs-type">int</span> array[];
+    <span class="hljs-keyword">auto</span> cluster = this_cluster();
+    <span class="hljs-keyword">auto</span> block   = this_thread_block();
+
+    <span class="hljs-comment">// Use this thread block to initialize some shared state</span>
+    <span class="hljs-built_in">init_shared_data</span>(block, &amp;array[<span class="hljs-number">0</span>]);
+
+    <span class="hljs-keyword">auto</span> token = cluster.<span class="hljs-built_in">barrier_arrive</span>(); <span class="hljs-comment">// Let other blocks know this block is running and data was initialized</span>
+
+    <span class="hljs-comment">// Do some local processing to hide the synchronization latency</span>
+    <span class="hljs-built_in">local_processing</span>(block);
+
+    <span class="hljs-comment">// Map data in shared memory from the next block in the cluster</span>
+    <span class="hljs-type">int</span> *dsmem = cluster.<span class="hljs-built_in">map_shared_rank</span>(&amp;array[<span class="hljs-number">0</span>], (cluster.<span class="hljs-built_in">block_rank</span>() + <span class="hljs-number">1</span>) % cluster.<span class="hljs-built_in">num_blocks</span>());
+
+    <span class="hljs-comment">// Make sure all other blocks in the cluster are running and initialized shared data before accessing dsmem</span>
+    cluster.<span class="hljs-built_in">barrier_wait</span>(std::<span class="hljs-built_in">move</span>(token));
+
+    <span class="hljs-comment">// Consume data in distributed shared memory</span>
+    <span class="hljs-built_in">process_shared_data</span>(block, dsmem);
+    cluster.<span class="hljs-built_in">sync</span>();
+}
+</code></pre>
+<h4>5.7.3.6.2. <code>sync</code></h4>
+<pre><code class="hljs language-cpp"><span class="hljs-function"><span class="hljs-type">static</span> <span class="hljs-type">void</span> <span class="hljs-title">T::sync</span><span class="hljs-params">()</span></span>;
+
+<span class="hljs-keyword">template</span> &lt;<span class="hljs-keyword">typename</span> T&gt;
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">sync</span><span class="hljs-params">(T&amp; group)</span></span>;
+</code></pre>
+<p><code>sync</code> 用于同步组内指定的全部线程。组类型 <code>T</code> 可以是任意现有组类型，因为所有组类型均支持同步。它既可作为每种组类型的成员函数调用，也可作为接收组对象作为参数的自由函数调用。</p>
+<h5>5.7.3.6.2.1. 网格同步（Grid Synchronization）</h5>
+<p>在引入协作组之前，CUDA 编程模型仅允许在核函数执行结束的边界处进行线程块间同步。核函数边界会伴随状态的隐式失效，进而可能带来性能开销。</p>
+<p>例如，在某些应用场景下，程序包含大量小核函数，每个核函数代表一条处理流水线中的一个阶段。在传统 CUDA 编程模型中，这些核函数边界是必需的，以确保执行上一流水线阶段的线程块在下一阶段的线程块消费数据前已经生产出数据。在此类场景下，提供全局跨线程块同步的能力使应用能够重构为常驻线程块（persistent thread blocks），当某个阶段完成时直接在设备端完成同步。</p>
+<p>要在核函数内部跨整个网格同步，只需调用 <code>grid.sync()</code> 函数：</p>
+<pre><code class="hljs language-cpp">grid_group grid = this_grid();
+grid.<span class="hljs-built_in">sync</span>();
+</code></pre>
+<p>而在启动核函数时，不能使用 <code>&lt;&lt;&lt;...&gt;&gt;&gt;</code> 执行配置语法，必须改用 CUDA 运行时启动 API <code>cudaLaunchCooperativeKernel</code> 或其对应的 CUDA 驱动 API。</p>
+<p><strong>示例：</strong></p>
+<p>为了保证所有线程块能够同时驻留在 GPU 上（co-residency），必须谨慎计算所启动的线程块数量。例如，可以按与 SM 数量相等的线程块数来启动：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-type">int</span> dev = <span class="hljs-number">0</span>;
+cudaDeviceProp deviceProp;
+<span class="hljs-built_in">cudaGetDeviceProperties</span>(&amp;deviceProp, dev);
+<span class="hljs-comment">// initialize, then launch</span>
+<span class="hljs-built_in">cudaLaunchCooperativeKernel</span>((<span class="hljs-type">void</span>*)my_kernel, deviceProp.multiProcessorCount, numThreads, args);
+</code></pre>
+<p>或者，也可以使用占用率计算器（occupancy calculator）计算单个 SM 上最多可同时容纳的线程块数量，从而最大化暴露的并行度：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">/// This will launch a grid that can maximally fill the GPU, on the default stream with kernel arguments</span>
+<span class="hljs-type">int</span> numBlocksPerSm = <span class="hljs-number">0</span>;
+ <span class="hljs-comment">// Number of threads my_kernel will be launched with</span>
+<span class="hljs-type">int</span> numThreads = <span class="hljs-number">128</span>;
+cudaDeviceProp deviceProp;
+<span class="hljs-built_in">cudaGetDeviceProperties</span>(&amp;deviceProp, dev);
+<span class="hljs-built_in">cudaOccupancyMaxActiveBlocksPerMultiprocessor</span>(&amp;numBlocksPerSm, my_kernel, numThreads, <span class="hljs-number">0</span>);
+<span class="hljs-comment">// launch</span>
+<span class="hljs-type">void</span> *kernelArgs[] = { <span class="hljs-comment">/* add kernel args */</span> };
+<span class="hljs-function">dim3 <span class="hljs-title">dimBlock</span><span class="hljs-params">(numThreads, <span class="hljs-number">1</span>, <span class="hljs-number">1</span>)</span></span>;
+<span class="hljs-function">dim3 <span class="hljs-title">dimGrid</span><span class="hljs-params">(deviceProp.multiProcessorCount*numBlocksPerSm, <span class="hljs-number">1</span>, <span class="hljs-number">1</span>)</span></span>;
+<span class="hljs-built_in">cudaLaunchCooperativeKernel</span>((<span class="hljs-type">void</span>*)my_kernel, dimGrid, dimBlock, kernelArgs);
+</code></pre>
+<p>良好的工程实践是在启动前先通过查询设备属性 <code>cudaDevAttrCooperativeLaunch</code> 来确认设备是否支持协作启动：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-type">int</span> dev = <span class="hljs-number">0</span>;
+<span class="hljs-type">int</span> supportsCoopLaunch = <span class="hljs-number">0</span>;
+<span class="hljs-built_in">cudaDeviceGetAttribute</span>(&amp;supportsCoopLaunch, cudaDevAttrCooperativeLaunch, dev);
+</code></pre>
+<p>如果设备 0 支持该属性，<code>supportsCoopLaunch</code> 将被设为 1。该特性仅支持计算能力 6.0 及以上的设备。此外，运行环境还需满足以下条件之一：</p>
+<ul>
+<li>未启用 MPS 的 Linux 平台</li>
+<li>启用了 MPS 且设备计算能力为 7.0 及以上的 Linux 平台</li>
+<li>最新版 Windows 平台</li>
+</ul>
+<h2 id="574-cuda-设备端运行时cuda-device-runtime">5.7.4. CUDA 设备端运行时（CUDA Device Runtime）</h2>
+<p>CUDA 设备端运行时（CUDA Device Runtime）是一套可在核函数代码内部调用的 API，提供了许多与主机端 CUDA Runtime API 相同的功能。这些 API 最常用于 CUDA 动态并行（Dynamic Parallelism）或设备端图启动（Device Graph Launch）场景。</p>
+<h3 id="5741-在-cuda-代码中包含设备端运行时-api">5.7.4.1. 在 CUDA 代码中包含设备端运行时 API</h3>
+<p>与主机端运行时 API 类似，CUDA 设备端运行时 API 的函数原型会在程序编译期间自动包含，无需显式包含 <code>cuda_device_runtime_api.h</code>。</p>
+<h3 id="5742-cuda-设备端运行时中的内存">5.7.4.2. CUDA 设备端运行时中的内存</h3>
+<h4>5.7.4.2.1. 配置选项</h4>
+<p>设备端运行时系统软件的资源分配通过主机程序中的 <code>cudaDeviceSetLimit()</code> API 进行控制。必须在启动任何核函数之前设置这些限额，且在 GPU 活跃运行程序期间不得更改。</p>
+<p>可设置的命名限额如下：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>限额（Limit）</th>
+<th>行为说明（Behavior）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cudaLimitDevRuntimePendingLaunchCount</code></td>
+<td>控制为尚未开始执行的核函数启动与事件（因依赖尚未解除或执行资源不足而挂起）预留的缓冲内存大小。当缓冲区已满时，在设备端核函数启动期间尝试分配启动槽位会失败并返回 <code>cudaErrorLaunchOutOfResources</code>，而尝试分配事件槽位会失败并返回 <code>cudaErrorMemoryAllocation</code>。默认启动槽位数量为 2048。应用程序可通过设置 <code>cudaLimitDevRuntimePendingLaunchCount</code> 来增加启动槽位和/或事件槽位的数量。分配的事件槽位数量为该限额值的两倍。</td>
+</tr>
+<tr>
+<td><code>cudaLimitStackSize</code></td>
+<td>控制每个 GPU 线程的栈大小（单位为字节）。CUDA 驱动会在每次核函数启动时按需自动增大每线程栈大小，且该大小在核函数结束后不会重置回初始值。如需将每线程栈大小设为其他值，可调用 <code>cudaDeviceSetLimit()</code> 进行设置。栈将立即调整大小；如有必要，设备将阻塞直至此前所有请求的任务完成。可调用 <code>cudaDeviceGetLimit()</code> 查询当前的每线程栈大小。</td>
+</tr>
+</tbody>
+</table></div>
+<h4>5.7.4.2.2. 分配与生命周期</h4>
+<p><code>cudaMalloc()</code> 和 <code>cudaFree()</code> 在主机端与设备端环境中具有截然不同的语义。在主机端调用时，<code>cudaMalloc()</code> 从未使用的设备内存中分配一块新区域；而在设备端运行时中调用时，这些函数会映射到设备端的 <code>malloc()</code> 和 <code>free()</code>。这意味着在设备端环境中，可分配内存总量受限于设备端 <code>malloc()</code> 堆大小（可能小于可用的未使用设备内存）。此外，在主机程序中对由设备端 <code>cudaMalloc()</code> 分配的指针调用 <code>cudaFree()</code> 是错误的，反之亦然。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>主机端调用 <code>cudaMalloc()</code></th>
+<th>设备端调用 <code>cudaMalloc()</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>主机端调用 <code>cudaFree()</code></td>
+<td>支持</td>
+<td>不支持</td>
+</tr>
+<tr>
+<td>设备端调用 <code>cudaFree()</code></td>
+<td>不支持</td>
+<td>支持</td>
+</tr>
+<tr>
+<td>分配上限</td>
+<td>可用设备内存</td>
+<td><code>cudaLimitMallocHeapSize</code></td>
+</tr>
+</tbody>
+</table></div>
+<h5>5.7.4.2.2.1. 内存声明</h5>
+<h6>5.7.4.2.2.1.1. 设备内存与常量内存</h6>
+<p>在文件作用域中使用 <code>__device__</code> 或 <code>__constant__</code> 内存空间修饰符声明的内存，在使用设备端运行时时表现完全一致。无论核函数最初是由主机端还是设备端运行时启动，所有核函数都可以读写设备变量。同样，所有核函数对模块作用域中声明的 <code>__constant__</code> 变量都具有一致的视图。</p>
+<h6>5.7.4.2.2.1.2. 纹理与表面（Textures and Surfaces）</h6>
+<p>设备端运行时不允许在设备代码内部创建或销毁纹理对象（texture objects）或表面对象（surface objects）。由主机端创建的纹理与表面对象可以在设备端自由使用和传递。无论在何处创建，动态创建的纹理对象始终有效，并且可以从父核函数传递给子核函数。</p>
+<blockquote>
+<p><strong>注意</strong>：设备端运行时不支持在设备端启动的核函数中使用遗留的模块作用域（即计算能力 2.0 或 Fermi 风格）纹理与表面。模块作用域（遗留）纹理可以由主机端创建并像普通核函数那样在设备代码中使用，但仅能由顶层核函数（即由主机端启动的核函数）使用。</p>
+</blockquote>
+<h6>5.7.4.2.2.1.3. 共享内存变量声明</h6>
+<p>在 CUDA C++ 中，共享内存既可以声明为静态大小的文件作用域或函数作用域变量，也可以声明为 <code>extern</code> 变量并在运行时由核函数调用者通过启动配置参数指定其大小。这两种声明方式在设备端运行时下均合法。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">permute</span><span class="hljs-params">(<span class="hljs-type">int</span> n, <span class="hljs-type">int</span> *data)</span> </span>{
+   <span class="hljs-keyword">extern</span> __shared__ <span class="hljs-type">int</span> smem[];
+   <span class="hljs-keyword">if</span> (n &lt;= <span class="hljs-number">1</span>)
+       <span class="hljs-keyword">return</span>;
+
+   smem[threadIdx.x] = data[threadIdx.x];
+   __syncthreads();
+
+   <span class="hljs-built_in">permute_data</span>(smem, n);
+   __syncthreads();
+
+   <span class="hljs-comment">// Write back to GMEM since we can&#x27;t pass SMEM to children.</span>
+   data[threadIdx.x] = smem[threadIdx.x];
+   __syncthreads();
+
+   <span class="hljs-keyword">if</span> (threadIdx.x == <span class="hljs-number">0</span>) {
+       permute&lt;&lt;&lt; <span class="hljs-number">1</span>, <span class="hljs-number">256</span>, n/<span class="hljs-number">2</span>*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">int</span>) &gt;&gt;&gt;(n/<span class="hljs-number">2</span>, data);
+       permute&lt;&lt;&lt; <span class="hljs-number">1</span>, <span class="hljs-number">256</span>, n/<span class="hljs-number">2</span>*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">int</span>) &gt;&gt;&gt;(n/<span class="hljs-number">2</span>, data+n/<span class="hljs-number">2</span>);
+   }
+}
+
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">host_launch</span><span class="hljs-params">(<span class="hljs-type">int</span> *data)</span> </span>{
+    permute&lt;&lt;&lt; <span class="hljs-number">1</span>, <span class="hljs-number">256</span>, <span class="hljs-number">256</span>*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">int</span>) &gt;&gt;&gt;(<span class="hljs-number">256</span>, data);
+}
+</code></pre>
+<h6>5.7.4.2.2.1.4. 常量内存</h6>
+<p>常量内存不得从设备端修改。它们只能由主机端修改；但如果存在并发运行的网格在其生命周期的任何时刻访问该常量，则主机端修改该常量的行为是未定义的。</p>
+<h6>5.7.4.2.2.1.5. 符号地址</h6>
+<p>由于所有全局作用域的设备变量都位于核函数的可见地址空间中，因此在核函数内部可以直接通过取地址运算符 <code>&amp;</code> 引用设备端符号（即标有 <code>__device__</code> 的变量）。这同样适用于 <code>__constant__</code> 符号，但此时得到的指针指向只读数据。</p>
+<p>既然设备端符号可以直接引用，那些按符号名操作的 CUDA 运行时 API（例如 <code>cudaMemcpyToSymbol()</code> 或 <code>cudaGetSymbolAddress()</code>）便没有必要，因此设备端运行时不提供这些 API。这也意味着无法在运行中的核函数内修改常量数据（即便在子核函数启动之前也不行），因为对 <code>__constant__</code> 空间的引用是只读的。</p>
+<h3 id="5743-sm-id-与-warp-id">5.7.4.3. SM ID 与 Warp ID</h3>
+<p>请注意，在 PTX 中 <code>%smid</code> 和 <code>%warpid</code> 被定义为易变值（volatile values）。为了更高效地管理资源，设备端运行时可能会将线程块重新调度到不同的 SM 上。因此，在一个线程或线程块的整个生命周期内依赖 <code>%smid</code> 或 <code>%warpid</code> 保持不变是不安全的。</p>
+<h3 id="5744-启动设置-apilaunch-setup-apis">5.7.4.4. 启动设置 API（Launch Setup APIs）</h3>
+<p>设备端核函数启动（Device-Side Kernel Launch）机制描述了在设备代码中使用与主机 CUDA Runtime API 相同的三尖括号（<code>&lt;&lt;&lt;...&gt;&gt;&gt;</code>）记法来启动核函数的语法。</p>
+<p>核函数启动是一项通过设备端运行时库暴露的系统级机制，也可以通过 <code>cudaGetParameterBuffer()</code> 和 <code>cudaLaunchDevice()</code> API 直接在 PTX 层面调用。CUDA 应用程序被允许自行直接调用这些 API，其使用要求与在 PTX 中调用相同。在这两种情况下，用户都必须负责按照规范格式正确填充所有必需的数据结构；这些数据结构保证向后兼容。</p>
+<p>与主机端启动一样，设备端的 <code>&lt;&lt;&lt;&gt;&gt;&gt;</code> 运算符会映射到底层的核函数启动 API，从而允许直接面向 PTX 编程的用户执行核函数启动。NVCC 编译器前端会将 <code>&lt;&lt;&lt;&gt;&gt;&gt;</code> 翻译为这些调用。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>运行时 API 启动函数</th>
+<th>与主机运行时行为的差异说明（若无说明则行为一致）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cudaGetParameterBuffer</code></td>
+<td>由 <code>&lt;&lt;&lt;&gt;&gt;&gt;</code> 自动生成。注意其 API 与主机端对应函数不同。</td>
+</tr>
+<tr>
+<td><code>cudaLaunchDevice</code></td>
+<td>由 <code>&lt;&lt;&lt;&gt;&gt;&gt;</code> 自动生成。注意其 API 与主机端对应函数不同。</td>
+</tr>
+</tbody>
+</table></div>
+<p>这些启动函数的 API 不同于主机端 CUDA Runtime API，其定义如下：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function"><span class="hljs-keyword">extern</span> __device__ cudaError_t <span class="hljs-title">cudaGetParameterBuffer</span><span class="hljs-params">(<span class="hljs-type">void</span> **params)</span></span>;
+<span class="hljs-function"><span class="hljs-keyword">extern</span> __device__ cudaError_t <span class="hljs-title">cudaLaunchDevice</span><span class="hljs-params">(<span class="hljs-type">void</span> *kernel,
+                                        <span class="hljs-type">void</span> *params, dim3 gridDim,
+                                        dim3 blockDim,
+                                        <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> sharedMemSize = <span class="hljs-number">0</span>,
+                                        cudaStream_t stream = <span class="hljs-number">0</span>)</span></span>;
+</code></pre>
+<h3 id="5745-设备管理">5.7.4.5. 设备管理</h3>
+<p>设备端运行时不支持多 GPU 操作；它只能操作当前正在执行代码所在的设备。不过，它允许查询系统中任意支持 CUDA 的设备的属性。</p>
+<h3 id="5746-api-参考">5.7.4.6. API 参考</h3>
+<p>本节详述设备端运行时所支持的 CUDA Runtime API 子集。主机端与设备端运行时 API 语法完全一致；除非特别指明，语义也保持一致。下表给出了设备端 API 相对于主机端版本的总览：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>运行时 API 函数</th>
+<th>详细说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cudaDeviceGetCacheConfig</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>cudaDeviceGetLimit</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>cudaGetLastError</code></td>
+<td>最近错误为每线程（per-thread）状态，而非每线程块（per-block）状态</td>
+</tr>
+<tr>
+<td><code>cudaPeekAtLastError</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>cudaGetErrorString</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>cudaGetDeviceCount</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>cudaDeviceGetAttribute</code></td>
+<td>可返回系统中任意设备的属性</td>
+</tr>
+<tr>
+<td><code>cudaGetDevice</code></td>
+<td>始终返回与主机端视角一致的当前设备 ID</td>
+</tr>
+<tr>
+<td><code>cudaStreamCreateWithFlags</code></td>
+<td>必须传入 <code>cudaStreamNonBlocking</code> 标志</td>
+</tr>
+<tr>
+<td><code>cudaStreamDestroy</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>cudaStreamWaitEvent</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>cudaEventCreateWithFlags</code></td>
+<td>必须传入 <code>cudaEventDisableTiming</code> 标志</td>
+</tr>
+<tr>
+<td><code>cudaEventRecord</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>cudaEventDestroy</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>cudaFuncGetAttributes</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>cudaMemcpyAsync</code></td>
+<td>关于所有 <code>memcpy</code>/<code>memset</code> 函数的说明：仅支持异步 <code>memcpy</code>/<code>memset</code> 函数；仅允许设备到设备（device-to-device）的 <code>memcpy</code>；不得传入局部内存（local memory）或共享内存（shared memory）指针</td>
+</tr>
+<tr>
+<td><code>cudaMemcpy2DAsync</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>cudaMemcpy3DAsync</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>cudaMemsetAsync</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>cudaMemset2DAsync</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>cudaMemset3DAsync</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>cudaRuntimeGetVersion</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>cudaMalloc</code></td>
+<td>不得在设备端对主机端创建的指针调用 <code>cudaFree</code>，反之亦然</td>
+</tr>
+<tr>
+<td><code>cudaFree</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>cudaOccupancyMaxActiveBlocksPerMultiprocessor</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>cudaOccupancyMaxPotentialBlockSize</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>cudaOccupancyMaxPotentialBlockSizeVariableSMem</code></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="5747-api-错误与启动失败">5.7.4.7. API 错误与启动失败</h3>
+<p>与主机端 CUDA 运行时一样，任何函数都可能返回错误码。最近返回的错误码会被记录下来，并可通过 <code>cudaGetLastError()</code> 获取。错误是按线程独立记录的（per-thread），以便每个线程都能识别自身最近产生的错误。错误码类型为 <code>cudaError_t</code>。</p>
+<p>与主机端启动类似，设备端启动可能因多种原因（如非法参数等）而失败。用户必须调用 <code>cudaGetLastError()</code> 以判断启动是否产生了错误；但是，启动后未报错并不意味着子核函数已经成功执行完毕。</p>
+<p>对于设备端异常（例如访问非法地址），子网格中产生的错误会被返回到主机端。</p>
+<h3 id="5748-设备端运行时流device-runtime-streams">5.7.4.8. 设备端运行时流（Device Runtime Streams）</h3>
+<p>CUDA 设备端运行时暴露了一些特殊的命名流（named streams），可为从设备端启动的核函数和图（graphs）提供特定行为。与设备端图启动相关的命名流已在设备端启动（Device Launch）章节中介绍。另外两个可用于 CUDA 设备端运行时中核函数与内存拷贝操作的命名流是 <code>cudaStreamFireAndForget</code> 与 <code>cudaStreamTailLaunch</code>（注：原文此处笔误重复写了两遍 <code>cudaStreamTailLaunch</code>，下文两节分别详述这两个命名流）。本节将详细说明这些命名流的具体行为。</p>
+<p>设备端运行时同时支持命名流和未命名（NULL）流。流句柄不得传递给父网格或子网格——换言之，流应当被视为创建它的那个网格所私有。</p>
+<p>主机端 NULL 流的跨流屏障语义在设备端不受支持（详见下文）。为了与主机运行时保持语义兼容，所有设备端流都必须使用 <code>cudaStreamCreateWithFlags()</code> API 并传入 <code>cudaStreamNonBlocking</code> 标志来创建。CUDA 设备端运行时中不提供 <code>cudaStreamCreate()</code> API。</p>
+<p>由于设备端运行时不支持 <code>cudaStreamSynchronize()</code> 和 <code>cudaStreamQuery()</code>，当应用程序需要获知在流中启动的子核函数何时完成时，应当改为向 <code>cudaStreamTailLaunch</code> 流启动一个核函数。</p>
+<h4>5.7.4.8.1. 隐式（NULL）流</h4>
+<p>在主机程序中，未命名（NULL）流与其他流之间具有额外的屏障同步语义（详见阻塞流、非阻塞流与默认流章节）。设备端运行时提供了一个在单个线程块内所有线程之间共享的隐式未命名流；但由于所有命名流都必须使用 <code>cudaStreamNonBlocking</code> 标志创建，提交到 NULL 流的工作不会对任何其他流（包括其他线程块的 NULL 流）中挂起的工作插入隐式依赖。</p>
+<h4>5.7.4.8.2. 即发即忘流（The Fire-and-Forget Stream）</h4>
+<p>即发即忘命名流（<code>cudaStreamFireAndForget</code>）允许用户以更少的样板代码且无流追踪开销的方式启动即发即忘（fire-and-forget）任务。它在功能上等同于为每次启动创建一个新流并在该流中启动任务，但速度更快。</p>
+<p>即发即忘启动会立即被调度执行，不依赖任何此前启动网格的完成状态。除父网格结束时的隐式同步外，其他任何网格启动都不能依赖即发即忘启动的完成。因此，尾部启动（tail launch）或父网格所在流中的下一个网格在父网格的即发即忘任务全部完成之前不会启动。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// In this example, C2&#x27;s launch will not wait for C1&#x27;s completion</span>
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">P</span><span class="hljs-params">( ... )</span> </span>{
+   C1&lt;&lt;&lt; ... , cudaStreamFireAndForget &gt;&gt;&gt;( ... );
+   C2&lt;&lt;&lt; ... , cudaStreamFireAndForget &gt;&gt;&gt;( ... );
+}
+</code></pre>
+<p>即发即忘流不能用于记录（record）或等待（wait）事件；尝试这样做将返回 <code>cudaErrorInvalidValue</code>。在定义了 <code>CUDA_FORCE_CDP1_IF_SUPPORTED</code> 进行编译时，不支持即发即忘流。使用即发即忘流要求以 64 位模式编译。</p>
+<h4>5.7.4.8.3. 尾部启动流（The Tail Launch Stream）</h4>
+<p>尾部启动命名流（<code>cudaStreamTailLaunch</code>）允许一个网格调度新的网格在其自身完成之后启动。在绝大多数情况下，都可以利用尾部启动来实现与旧版 <code>cudaDeviceSynchronize()</code> 相同的功能。</p>
+<p>每个网格都拥有各自独立的尾部启动流。在尾部流开始执行之前，由该网格启动的所有非尾部启动工作都会被隐式同步。也就是说，父网格的尾部启动直到父网格本身，以及父网格向普通流、每线程流（per-thread stream）或即发即忘流中启动的所有工作全部完成后才会开始执行。如果向同一个网格的尾部启动流先后启动了两个网格，则后一个网格在前一个网格及其所有后代工作完成之前不会启动。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// In this example, C2 will only launch after C1 completes.</span>
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">P</span><span class="hljs-params">( ... )</span> </span>{
+   C1&lt;&lt;&lt; ... , cudaStreamTailLaunch &gt;&gt;&gt;( ... );
+   C2&lt;&lt;&lt; ... , cudaStreamTailLaunch &gt;&gt;&gt;( ... );
+}
+</code></pre>
+<p>启动到尾部启动流中的网格必须等到父网格的全部工作完成（包括父网格在所有非尾部流中启动的全部其他网格及其后代，哪怕这些工作是在尾部启动之后执行或启动的）之后才会开始执行。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// In this example, C will only launch after all X, F and P complete.</span>
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">P</span><span class="hljs-params">( ... )</span> </span>{
+   C&lt;&lt;&lt; ... , cudaStreamTailLaunch &gt;&gt;&gt;( ... );
+   X&lt;&lt;&lt; ... , cudaStreamPerThread &gt;&gt;&gt;( ... );
+   F&lt;&lt;&lt; ... , cudaStreamFireAndForget &gt;&gt;&gt;( ... )
+}
+</code></pre>
+<p>父网格所在流中的下一个网格，在父网格的尾部启动工作完成之前不会被启动。换言之，尾部启动流的行为就如同被插入在父网格与其所在流中的下一个网格之间一样。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// In this example, P2 will only launch after C completes.</span>
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">P1</span><span class="hljs-params">( ... )</span> </span>{
+   C&lt;&lt;&lt; ... , cudaStreamTailLaunch &gt;&gt;&gt;( ... );
+}
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">P2</span><span class="hljs-params">( ... )</span> </span>{
+}
+
+<span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">main</span> <span class="hljs-params">( ... )</span> </span>{
+   ...
+   P1&lt;&lt;&lt; ... &gt;&gt;&gt;( ... );
+   P2&lt;&lt;&lt; ... &gt;&gt;&gt;( ... );
+   ...
+}
+</code></pre>
+<p>每个网格仅拥有一个尾部启动流。若需要通过尾部启动并发执行多个网格，可以采用如下示例的方式实现：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// In this example,  C1 and C2 will launch concurrently after P&#x27;s completion</span>
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">T</span><span class="hljs-params">( ... )</span> </span>{
+   C1&lt;&lt;&lt; ... , cudaStreamFireAndForget &gt;&gt;&gt;( ... );
+   C2&lt;&lt;&lt; ... , cudaStreamFireAndForget &gt;&gt;&gt;( ... );
+}
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">P</span><span class="hljs-params">( ... )</span> </span>{
+   ...
+   T&lt;&lt;&lt; ... , cudaStreamTailLaunch &gt;&gt;&gt;( ... );
+}
+</code></pre>
+<p>尾部启动流不能用于记录或等待事件；尝试这样做将返回 <code>cudaErrorInvalidValue</code>。在定义了 <code>CUDA_FORCE_CDP1_IF_SUPPORTED</code> 进行编译时，不支持尾部启动流。使用尾部启动流要求以 64 位模式编译。</p>
+<h3 id="5749-ecc-错误">5.7.4.9. ECC 错误</h3>
+<p>CUDA 核函数内部的代码无法接收到 ECC 错误通知。ECC 错误会在整个启动树（launch tree）全部执行完毕后向主机端报告。在嵌套程序执行期间发生的任何 ECC 错误将根据具体错误类型与系统配置触发异常或继续执行。</p>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../05-06-mathematical-functions/"><span class="pager-dir">← 上一节 (5.6)</span><span class="pager-title">5.6 浮点计算与数学精度</span></a>
+        <a class="pager-card next" href="../05-08-cuda-cpp-memory-model/"><span class="pager-dir">下一节 (5.8) →</span><span class="pager-title">5.8 CUDA C++ 内存模型</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#571-内存屏障原语接口memory-barrier-primitives-interface">5.7.1. 内存屏障原语接口（Memory Barrier Primitives Interface）</a></li><li class="toc-h3"><a href="#5711-数据类型">5.7.1.1. 数据类型</a></li><li class="toc-h3"><a href="#5712-内存屏障原语-api">5.7.1.2. 内存屏障原语 API</a></li><li class="toc-h2"><a href="#572-流水线原语接口pipeline-primitives-interface">5.7.2. 流水线原语接口（Pipeline Primitives Interface）</a></li><li class="toc-h3"><a href="#5721-memcpyasync-原语">5.7.2.1. memcpy_async 原语</a></li><li class="toc-h3"><a href="#5722-commit-原语">5.7.2.2. Commit 原语</a></li><li class="toc-h3"><a href="#5723-wait-原语">5.7.2.3. Wait 原语</a></li><li class="toc-h3"><a href="#5724-arrive-on-barrier-原语">5.7.2.4. Arrive On Barrier 原语</a></li><li class="toc-h2"><a href="#573-协作组-apicooperative-groups-api">5.7.3. 协作组 API（Cooperative Groups API）</a></li><li class="toc-h3"><a href="#5731-cooperativegroupsh">5.7.3.1. cooperative_groups.h</a></li><li class="toc-h3"><a href="#5732-cooperativegroupsasynch">5.7.3.2. cooperative_groups/async.h</a></li><li class="toc-h3"><a href="#5733-cooperativegroupspartitionh">5.7.3.3. cooperative_groups/partition.h</a></li><li class="toc-h3"><a href="#5734-cooperativegroupsreduceh">5.7.3.4. cooperative_groups/reduce.h</a></li><li class="toc-h3"><a href="#5735-cooperativegroupsscanh">5.7.3.5. cooperative_groups/scan.h</a></li><li class="toc-h3"><a href="#5736-cooperativegroupssynch">5.7.3.6. cooperative_groups/sync.h</a></li><li class="toc-h2"><a href="#574-cuda-设备端运行时cuda-device-runtime">5.7.4. CUDA 设备端运行时（CUDA Device Runtime）</a></li><li class="toc-h3"><a href="#5741-在-cuda-代码中包含设备端运行时-api">5.7.4.1. 在 CUDA 代码中包含设备端运行时 API</a></li><li class="toc-h3"><a href="#5742-cuda-设备端运行时中的内存">5.7.4.2. CUDA 设备端运行时中的内存</a></li><li class="toc-h3"><a href="#5743-sm-id-与-warp-id">5.7.4.3. SM ID 与 Warp ID</a></li><li class="toc-h3"><a href="#5744-启动设置-apilaunch-setup-apis">5.7.4.4. 启动设置 API（Launch Setup APIs）</a></li><li class="toc-h3"><a href="#5745-设备管理">5.7.4.5. 设备管理</a></li><li class="toc-h3"><a href="#5746-api-参考">5.7.4.6. API 参考</a></li><li class="toc-h3"><a href="#5747-api-错误与启动失败">5.7.4.7. API 错误与启动失败</a></li><li class="toc-h3"><a href="#5748-设备端运行时流device-runtime-streams">5.7.4.8. 设备端运行时流（Device Runtime Streams）</a></li><li class="toc-h3"><a href="#5749-ecc-错误">5.7.4.9. ECC 错误</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

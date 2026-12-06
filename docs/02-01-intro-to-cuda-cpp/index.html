@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2.1 CUDA C++ 编程入门（Intro to CUDA C++） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="核函数定义与 &lt;&lt;&lt;grid, block&gt;&gt;&gt; 启动、内存分配、错误检查与事件计时" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/02-01-intro-to-cuda-cpp/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link active" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">2.1 · 完整译文版</div>
+        <h1 class="chapter-title">2.1 CUDA C++ 编程入门（Intro to CUDA C++）</h1>
+        <p class="chapter-subtitle">核函数定义与 &lt;&lt;&lt;grid, block&gt;&gt;&gt; 启动、内存分配、错误检查与事件计时</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/02-01-intro-to-cuda-cpp/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>本章通过展示 CUDA 编程模型在 C++ 中的语言暴露方式，介绍其核心基础概念。</p>
+<p>本编程指南以 <strong>CUDA 运行时 API（CUDA Runtime API）</strong> 为核心展开。CUDA Runtime API 是在 C++ 中使用 CUDA 最常用的编程接口，构建于更底层的 <strong>CUDA 驱动 API（CUDA Driver API）</strong> 之上。关于两套接口的差异，请参阅后续「CUDA Runtime API 与 CUDA Driver API」一节；关于混合调用两套 API 的编码规范，请参阅「3.3 CUDA Driver API 底层接口」一章。</p>
+<p>本指南假设系统已正确安装 CUDA Toolkit 与 NVIDIA 驱动程序，并配备受支持的 NVIDIA GPU。有关安装所需 CUDA 组件的详细步骤，请参阅 <em>The CUDA Quickstart Guide</em>。</p>
+<h2 id="211-使用-nvcc-编译compilation-with-nvcc">2.1.1. 使用 NVCC 编译（Compilation with NVCC）</h2>
+<p>使用 C++ 编写的 GPU 代码通过 NVIDIA CUDA 编译器 <strong><code>nvcc</code></strong> 进行编译。<code>nvcc</code> 是一个编译器驱动（compiler driver），它通过提供简洁且与传统 C++ 编译器一致的命令行选项，在内部按序调度负责不同编译阶段的工具链，从而简化 C++ 与 PTX 代码的编译流程。</p>
+<p>本指南给出的 <code>nvcc</code> 命令行示例适用于任何安装了 CUDA Toolkit 的 Linux 系统、Windows 命令行（Command Prompt）或 PowerShell，以及安装了 CUDA Toolkit 的 Windows Subsystem for Linux（WSL）。本指南的「2.7 NVCC：NVIDIA CUDA 编译器」一章涵盖 <code>nvcc</code> 的常见用法，完整文档请参阅 <em>nvcc User Manual</em>。</p>
+<h2 id="212-核函数kernels">2.1.2. 核函数（Kernels）</h2>
+<p>如「1.2 CUDA 编程模型」所述，<strong>核函数（kernel）</strong>是指在 GPU 上执行、且可从主机端（host）发起调用的函数。核函数面向大量并行线程同时执行而编写。</p>
+<h3 id="2121-指定核函数specifying-kernels">2.1.2.1. 指定核函数（Specifying Kernels）</h3>
+<p>核函数代码通过 <strong><code>__global__</code></strong> 声明修饰符（declaration specifier）指定。它告知编译器该函数需针对 GPU 进行编译，并生成支持从核函数启动（kernel launch）入口调用的代码。核函数启动是指触发核函数开始执行的操作，通常由 CPU 发起。核函数的返回类型必须为 <code>void</code>。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Kernel definition</span>
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">vecAdd</span><span class="hljs-params">(<span class="hljs-type">float</span>* A, <span class="hljs-type">float</span>* B, <span class="hljs-type">float</span>* C)</span>
+</span>{
+
+}
+</code></pre>
+<h3 id="2122-启动核函数launching-kernels">2.1.2.2. 启动核函数（Launching Kernels）</h3>
+<p>并行执行某个核函数的线程总数在核函数启动时指定，称为<strong>执行配置（execution configuration）</strong>。对同一个核函数的不同次调用，可以使用不同的执行配置（例如指定不同的线程块数量或每块线程数）。</p>
+<p>从 CPU 代码启动核函数有两种方式：<strong>三重尖括号语法（triple chevron notation）</strong>与 <strong><code>cudaLaunchKernelEx</code></strong>。本节先介绍最常用的三重尖括号语法；使用 <code>cudaLaunchKernelEx</code> 启动核函数的示例与深入解析见「3.1.1 节」。</p>
+<h4>2.1.2.2.1. 三重尖括号语法（Triple Chevron Notation）</h4>
+<p>三重尖括号语法是一种用于启动核函数的 CUDA C++ 语言扩展。因其使用三个尖括号字符（即 <code>&lt;&lt;&lt; &gt;&gt;&gt;</code>）将核函数启动的执行配置包裹起来而得名。执行配置参数在尖括号内以逗号分隔列表的形式给出，风格与函数参数列表类似。以下示例展示了 <code>vecAdd</code> 核函数的启动语法：</p>
+<pre><code class="hljs language-cpp"> <span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">vecAdd</span><span class="hljs-params">(<span class="hljs-type">float</span>* A, <span class="hljs-type">float</span>* B, <span class="hljs-type">float</span>* C)</span>
+ </span>{
+
+ }
+
+<span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">main</span><span class="hljs-params">()</span>
+</span>{
+    ...
+    <span class="hljs-comment">// Kernel invocation</span>
+    vecAdd&lt;&lt;&lt;<span class="hljs-number">1</span>, <span class="hljs-number">256</span>&gt;&gt;&gt;(A, B, C);
+    ...
+}
+</code></pre>
+<p>三重尖括号语法的前两个参数依次为<strong>网格维度（grid dimensions）</strong>和<strong>线程块维度（thread block dimensions）</strong>。当使用一维线程块或一维网格时，可直接传入整数指定维度。</p>
+<div class="callout"><p><strong>【工程补充：完整的四参数执行配置签名】</strong><br>
+三重尖括号语法的完整形式为 <code>kernel&lt;&lt;&lt;gridDim, blockDim, dynamicSharedMemBytes, stream&gt;&gt;&gt;(args...)</code>：</p>
+<ol>
+<li><code>gridDim</code>（<code>dim3</code> 或整型）：网格中线程块的维度与数量；</li>
+<li><code>blockDim</code>（<code>dim3</code> 或整型）：每个线程块中线程的维度与数量；</li>
+<li><code>dynamicSharedMemBytes</code>（<code>size_t</code>，可选，默认 <code>0</code>）：除静态分配外，每个线程块额外动态申请的共享内存（Shared Memory）字节数（内核中通过 <code>extern __shared__</code> 访问）；</li>
+<li><code>stream</code>（<code>cudaStream_t</code>，可选，默认 <code>0</code> 即默认流）：该核函数提交执行的 CUDA 流（CUDA Stream）。</li>
+</ol>
+</div>
+<p>上述代码启动了 1 个包含 256 个线程的线程块。块内每个线程都将执行完全相同的核函数代码。在下一小节「线程与网格索引内建变量」中，我们将展示每个线程如何利用其在线程块和网格中的索引来区分各自处理的数据元素。</p>
+<p>单个线程块可包含的线程数存在硬件上限，因为同一线程块内的所有线程都驻留在同一个<strong>流多处理器（Streaming Multiprocessor, SM）</strong>上，并且必须共享该 SM 的硬件资源。在当前架构的 GPU 上，<strong>每个线程块最多可包含 1024 个线程</strong>。若硬件资源充裕，同一个 SM 上可以同时调度并驻留多个线程块。</p>
+<p>核函数启动相对于主机线程是<strong>异步（asynchronous）</strong>的。也就是说，核函数会被提交并配置到 GPU 执行队列中，但主机代码不会等待核函数在 GPU 上执行完毕（甚至不等待它开始执行），而是立即继续向下运行。要确认核函数已完成执行，必须在 GPU 与 CPU 之间采用某种同步机制。最基础的全 GPU 同步方式将在「2.1.4 CPU 与 GPU 同步」中展示；更精细的同步方法将在「2.5 异步执行模型」中讨论。</p>
+<p>当使用二维或三维网格或线程块时，应使用 CUDA 提供的 <code>dim3</code> 类型作为网格与线程块维度参数。下面的代码片段展示了启动 <code>MatAdd</code> 核函数的示例：网格为 $16 \times 16$ 个线程块，每个线程块为 $8 \times 8$ 个线程。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">main</span><span class="hljs-params">()</span>
+</span>{
+    ...
+    <span class="hljs-function">dim3 <span class="hljs-title">grid</span><span class="hljs-params">(<span class="hljs-number">16</span>,<span class="hljs-number">16</span>)</span></span>;
+    <span class="hljs-function">dim3 <span class="hljs-title">block</span><span class="hljs-params">(<span class="hljs-number">8</span>,<span class="hljs-number">8</span>)</span></span>;
+    MatAdd&lt;&lt;&lt;grid, block&gt;&gt;&gt;(A, B, C);
+    ...
+}
+</code></pre>
+<h3 id="2123-线程与网格索引内建变量thread-and-grid-index-intrinsics">2.1.2.3. 线程与网格索引内建变量（Thread and Grid Index Intrinsics）</h3>
+<p>在核函数代码中，CUDA 提供了一组内建变量（intrinsics），用于读取当前启动的执行配置参数以及线程或线程块的索引：</p>
+<ul>
+<li><code>threadIdx</code>：给出当前线程在其所属线程块内的索引。同一线程块内的每个线程具有互不相同的 <code>threadIdx</code>。</li>
+<li><code>blockDim</code>：给出线程块的维度大小，即核函数启动执行配置中指定的块维度。</li>
+<li><code>blockIdx</code>：给出当前线程块在网格内的索引。同一网格内的每个线程块具有互不相同的 <code>blockIdx</code>。</li>
+<li><code>gridDim</code>：给出网格的维度大小，即核函数启动执行配置中指定的网格维度。</li>
+</ul>
+<p>上述每个内建变量都是一个包含 <code>.x</code>、<code>.y</code> 和 <code>.z</code> 三个成员的三维向量。启动配置中未显式指定的维度默认取值为 <code>1</code>。<code>threadIdx</code> 与 <code>blockIdx</code> 均从 <code>0</code> 开始编号：即 <code>threadIdx.x</code> 的取值范围为 <code>[0, blockDim.x - 1]</code>，<code>.y</code> 和 <code>.z</code> 分量在各自维度上遵循相同规则。</p>
+<p>同理，<code>blockIdx.x</code> 的取值范围为 <code>[0, gridDim.x - 1]</code>，<code>.y</code> 和 <code>.z</code> 分量亦然。</p>
+<p>借助这些内建变量，每个线程都能准确确定自己应当执行的工作项。回到 <code>vecAdd</code> 核函数：该函数接收三个浮点向量指针参数，对 <code>A</code> 和 <code>B</code> 执行逐元素相加并将结果写入 <code>C</code>。我们按“每个线程负责一次标量加法”的方式将其并行化，具体处理哪个元素由该线程的块内索引与网格索引共同决定：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">vecAdd</span><span class="hljs-params">(<span class="hljs-type">float</span>* A, <span class="hljs-type">float</span>* B, <span class="hljs-type">float</span>* C)</span>
+</span>{
+   <span class="hljs-comment">// calculate which element this thread is responsible for computing</span>
+   <span class="hljs-type">int</span> workIndex = threadIdx.x + blockDim.x * blockIdx.x;
+
+   <span class="hljs-comment">// Perform computation</span>
+   C[workIndex] = A[workIndex] + B[workIndex];
+}
+
+<span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">main</span><span class="hljs-params">()</span>
+</span>{
+    ...
+    <span class="hljs-comment">// A, B, and C are vectors of 1024 elements</span>
+    vecAdd&lt;&lt;&lt;<span class="hljs-number">4</span>, <span class="hljs-number">256</span>&gt;&gt;&gt;(A, B, C);
+    ...
+}
+</code></pre>
+<p>在此例中，我们使用 4 个各含 256 个线程的线程块来计算长度为 1024 的向量加法。在第 0 个线程块中，<code>blockIdx.x</code> 为 <code>0</code>，因此每个线程的 <code>workIndex</code> 即为其 <code>threadIdx.x</code>；在第 1 个线程块中，<code>blockIdx.x</code> 为 <code>1</code>，<code>blockDim.x * blockIdx.x</code> 等于 <code>256</code>，因此每个线程的 <code>workIndex</code> 为 <code>threadIdx.x + 256</code>；在第 2 个线程块中，<code>workIndex</code> 则为 <code>threadIdx.x + 512</code>。</p>
+<p>这种 <code>workIndex</code> 的线性映射在一维并行计算中极为常见。扩展至二维或三维并行时，通常只需在每个维度上沿用完全相同的索引公式即可。</p>
+<h4>2.1.2.3.1. 边界检查（Bounds Checking）</h4>
+<p>上面的示例隐含了一个前提：向量长度恰好是线程块大小（此处为 256）的整数倍。为了让核函数能够安全处理任意长度的向量，我们需要在核函数内增加访存越界检查，并在启动时多启动一个包含部分非活跃线程（inactive threads）的尾块：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">vecAdd</span><span class="hljs-params">(<span class="hljs-type">float</span>* A, <span class="hljs-type">float</span>* B, <span class="hljs-type">float</span>* C, <span class="hljs-type">int</span> vectorLength)</span>
+</span>{
+     <span class="hljs-comment">// calculate which element this thread is responsible for computing</span>
+     <span class="hljs-type">int</span> workIndex = threadIdx.x + blockDim.x * blockIdx.x;
+
+     <span class="hljs-keyword">if</span>(workIndex &lt; vectorLength)
+     {
+         <span class="hljs-comment">// Perform computation</span>
+         C[workIndex] = A[workIndex] + B[workIndex];
+     }
+}
+</code></pre>
+<p>加入上述边界检查后，即使启动的线程总数略大于向量长度，也不会引发数组越界访存。当 <code>workIndex &gt;= vectorLength</code> 时，多余的线程直接退出而不执行任何计算。在尾块中启动少量不做实际工作的线程开销极低，但应避免启动整个块内所有线程都无事可做的空线程块。至此，该核函数即可正确处理任意非块大小整数倍的向量长度。</p>
+<p>所需启动的线程块数量应为“所需总线程数（此处即 <code>vectorLength</code>）除以每块线程数”的<strong>向上取整（ceiling）</strong>结果。常见做法是用单次整数除法表达式实现向上取整：在除法前先加上 <code>threads - 1</code>，这样仅当 <code>vectorLength</code> 不能被 <code>threads</code> 整除时才会多进一位、增加一个线程块：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// vectorLength is an integer storing number of elements in the vector</span>
+<span class="hljs-type">int</span> threads = <span class="hljs-number">256</span>;
+<span class="hljs-type">int</span> blocks = (vectorLength + threads<span class="hljs-number">-1</span>)/threads;
+vecAdd&lt;&lt;&lt;blocks, threads&gt;&gt;&gt;(devA, devB, devC, vectorLength);
+</code></pre>
+<p>CUDA 核心计算库（CUDA Core Compute Library, CCCL）提供了便捷的工具函数 <strong><code>cuda::ceil_div</code></strong>，用于执行向上取整除法以计算核函数启动所需的线程块数量。该函数可通过包含头文件 <code>&lt;cuda/cmath&gt;</code> 使用：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// vectorLength is an integer storing number of elements in the vector</span>
+<span class="hljs-type">int</span> threads = <span class="hljs-number">256</span>;
+<span class="hljs-type">int</span> blocks = cuda::<span class="hljs-built_in">ceil_div</span>(vectorLength, threads);
+vecAdd&lt;&lt;&lt;blocks, threads&gt;&gt;&gt;(devA, devB, devC, vectorLength);
+</code></pre>
+<p>此处选择每块 256 个线程只是经验取值，但在大多数实际场景中，256 往往是一个非常稳健的初始起点。</p>
+<h2 id="213-gpu-计算中的内存管理memory-in-gpu-computing">2.1.3. GPU 计算中的内存管理（Memory in GPU Computing）</h2>
+<p>要运行上述 <code>vecAdd</code> 核函数，数组 <code>A</code>、<code>B</code> 和 <code>C</code> 必须位于 GPU 可访问的内存中。实现方式有多种，本节先演示其中两种核心方式，其余高级机制将在后续统一内存相关章节展开。GPU 代码可访问的各类内存空间在「1.2 CUDA 编程模型」中已做初步介绍，并将在后续设备内存空间章节深入剖析。</p>
+<h3 id="2131-统一内存unified-memory">2.1.3.1. 统一内存（Unified Memory）</h3>
+<p><strong>统一内存（Unified Memory）</strong>是 CUDA 运行时提供的一项特性，由 NVIDIA 驱动程序自动管理主机与设备之间的数据迁移。开发者可通过调用 <code>cudaMallocManaged</code> API 或使用 <code>__managed__</code> 变量修饰符来分配统一内存。无论 CPU 还是 GPU 访问该内存区域，NVIDIA 驱动程序都会确保数据对当前访问方处于可访问状态。</p>
+<p>下方代码展示了一个完整的 <code>unifiedMemExample</code> 函数：它使用统一内存分配 <code>vecAdd</code> 核函数所需的输入与输出缓冲区。<code>cudaMallocManaged</code> 分配的内存既可被 CPU 访问也可被 GPU 访问，最后通过 <code>cudaFree</code> 释放。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">unifiedMemExample</span><span class="hljs-params">(<span class="hljs-type">int</span> vectorLength)</span>
+</span>{
+    <span class="hljs-comment">// Pointers to memory vectors</span>
+    <span class="hljs-type">float</span>* A = <span class="hljs-literal">nullptr</span>;
+    <span class="hljs-type">float</span>* B = <span class="hljs-literal">nullptr</span>;
+    <span class="hljs-type">float</span>* C = <span class="hljs-literal">nullptr</span>;
+    <span class="hljs-type">float</span>* comparisonResult = (<span class="hljs-type">float</span>*)<span class="hljs-built_in">malloc</span>(vectorLength*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>));
+
+    <span class="hljs-comment">// Use unified memory to allocate buffers</span>
+    <span class="hljs-built_in">cudaMallocManaged</span>(&amp;A, vectorLength*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>));
+    <span class="hljs-built_in">cudaMallocManaged</span>(&amp;B, vectorLength*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>));
+    <span class="hljs-built_in">cudaMallocManaged</span>(&amp;C, vectorLength*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>));
+
+    <span class="hljs-comment">// Initialize vectors on the host</span>
+    <span class="hljs-built_in">initArray</span>(A, vectorLength);
+    <span class="hljs-built_in">initArray</span>(B, vectorLength);
+
+    <span class="hljs-comment">// Launch the kernel. Unified memory will make sure A, B, and C are</span>
+    <span class="hljs-comment">// accessible to the GPU</span>
+    <span class="hljs-type">int</span> threads = <span class="hljs-number">256</span>;
+    <span class="hljs-type">int</span> blocks = cuda::<span class="hljs-built_in">ceil_div</span>(vectorLength, threads);
+    vecAdd&lt;&lt;&lt;blocks, threads&gt;&gt;&gt;(A, B, C, vectorLength);
+    <span class="hljs-comment">// Wait for the kernel to complete execution</span>
+    <span class="hljs-built_in">cudaDeviceSynchronize</span>();
+
+    <span class="hljs-comment">// Perform computation serially on CPU for comparison</span>
+    <span class="hljs-built_in">serialVecAdd</span>(A, B, comparisonResult, vectorLength);
+
+    <span class="hljs-comment">// Confirm that CPU and GPU got the same answer</span>
+    <span class="hljs-keyword">if</span>(<span class="hljs-built_in">vectorApproximatelyEqual</span>(C, comparisonResult, vectorLength))
+    {
+        <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Unified Memory: CPU and GPU answers match\n&quot;</span>);
+    }
+    <span class="hljs-keyword">else</span>
+    {
+        <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Unified Memory: Error - CPU and GPU answers do not match\n&quot;</span>);
+    }
+
+    <span class="hljs-comment">// Clean Up</span>
+    <span class="hljs-built_in">cudaFree</span>(A);
+    <span class="hljs-built_in">cudaFree</span>(B);
+    <span class="hljs-built_in">cudaFree</span>(C);
+    <span class="hljs-built_in">free</span>(comparisonResult);
+
+}
+</code></pre>
+<p>CUDA 支持的所有操作系统与 GPU 均支持统一内存，但其底层实现机制与性能特征会因系统硬件架构而异（详见「4.1 Unified Memory 深度解析」）。在部分 Linux 系统上（例如具备地址转换服务 <strong>ATS</strong> 或异构内存管理 <strong>HMM</strong> 支持的系统），所有系统内存会自动成为统一内存，甚至无需显式使用 <code>cudaMallocManaged</code> 或 <code>__managed__</code> 修饰符。</p>
+<h3 id="2132-显式内存管理explicit-memory-management">2.1.3.2. 显式内存管理（Explicit Memory Management）</h3>
+<p>显式管理不同内存空间中的内存分配与数据迁移，通常能带来更高的应用性能，但代价是代码更加冗长。下面的代码使用 <strong><code>cudaMalloc</code></strong> 显式在 GPU 显存中分配空间；与上一节的统一内存一样，GPU 显存同样使用 <strong><code>cudaFree</code></strong> 释放。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">explicitMemExample</span><span class="hljs-params">(<span class="hljs-type">int</span> vectorLength)</span>
+</span>{
+    <span class="hljs-comment">// Pointers for host memory</span>
+    <span class="hljs-type">float</span>* A = <span class="hljs-literal">nullptr</span>;
+    <span class="hljs-type">float</span>* B = <span class="hljs-literal">nullptr</span>;
+    <span class="hljs-type">float</span>* C = <span class="hljs-literal">nullptr</span>;
+    <span class="hljs-type">float</span>* comparisonResult = (<span class="hljs-type">float</span>*)<span class="hljs-built_in">malloc</span>(vectorLength*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>));
+    
+    <span class="hljs-comment">// Pointers for device memory</span>
+    <span class="hljs-type">float</span>* devA = <span class="hljs-literal">nullptr</span>;
+    <span class="hljs-type">float</span>* devB = <span class="hljs-literal">nullptr</span>;
+    <span class="hljs-type">float</span>* devC = <span class="hljs-literal">nullptr</span>;
+
+    <span class="hljs-comment">//Allocate Host Memory using cudaMallocHost API. This is best practice</span>
+    <span class="hljs-comment">// when buffers will be used for copies between CPU and GPU memory</span>
+    <span class="hljs-built_in">cudaMallocHost</span>(&amp;A, vectorLength*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>));
+    <span class="hljs-built_in">cudaMallocHost</span>(&amp;B, vectorLength*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>));
+    <span class="hljs-built_in">cudaMallocHost</span>(&amp;C, vectorLength*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>));
+
+    <span class="hljs-comment">// Initialize vectors on the host</span>
+    <span class="hljs-built_in">initArray</span>(A, vectorLength);
+    <span class="hljs-built_in">initArray</span>(B, vectorLength);
+
+    <span class="hljs-comment">// start-allocate-and-copy</span>
+    <span class="hljs-comment">// Allocate memory on the GPU</span>
+    <span class="hljs-built_in">cudaMalloc</span>(&amp;devA, vectorLength*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>));
+    <span class="hljs-built_in">cudaMalloc</span>(&amp;devB, vectorLength*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>));
+    <span class="hljs-built_in">cudaMalloc</span>(&amp;devC, vectorLength*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>));
+
+    <span class="hljs-comment">// Copy data to the GPU</span>
+    <span class="hljs-built_in">cudaMemcpy</span>(devA, A, vectorLength*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>), cudaMemcpyDefault);
+    <span class="hljs-built_in">cudaMemcpy</span>(devB, B, vectorLength*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>), cudaMemcpyDefault);
+    <span class="hljs-built_in">cudaMemset</span>(devC, <span class="hljs-number">0</span>, vectorLength*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>));
+    <span class="hljs-comment">// end-allocate-and-copy</span>
+
+    <span class="hljs-comment">// Launch the kernel</span>
+    <span class="hljs-type">int</span> threads = <span class="hljs-number">256</span>;
+    <span class="hljs-type">int</span> blocks = cuda::<span class="hljs-built_in">ceil_div</span>(vectorLength, threads);
+    vecAdd&lt;&lt;&lt;blocks, threads&gt;&gt;&gt;(devA, devB, devC, vectorLength);
+    <span class="hljs-comment">// wait for kernel execution to complete</span>
+    <span class="hljs-built_in">cudaDeviceSynchronize</span>();
+
+    <span class="hljs-comment">// Copy results back to host</span>
+    <span class="hljs-built_in">cudaMemcpy</span>(C, devC, vectorLength*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>), cudaMemcpyDefault);
+
+    <span class="hljs-comment">// Perform computation serially on CPU for comparison</span>
+    <span class="hljs-built_in">serialVecAdd</span>(A, B, comparisonResult, vectorLength);
+
+    <span class="hljs-comment">// Confirm that CPU and GPU got the same answer</span>
+    <span class="hljs-keyword">if</span>(<span class="hljs-built_in">vectorApproximatelyEqual</span>(C, comparisonResult, vectorLength))
+    {
+        <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Explicit Memory: CPU and GPU answers match\n&quot;</span>);
+    }
+    <span class="hljs-keyword">else</span>
+    {
+        <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Explicit Memory: Error - CPU and GPU answers to not match\n&quot;</span>);
+    }
+
+    <span class="hljs-comment">// clean up</span>
+    <span class="hljs-built_in">cudaFree</span>(devA);
+    <span class="hljs-built_in">cudaFree</span>(devB);
+    <span class="hljs-built_in">cudaFree</span>(devC);
+    <span class="hljs-built_in">cudaFreeHost</span>(A);
+    <span class="hljs-built_in">cudaFreeHost</span>(B);
+    <span class="hljs-built_in">cudaFreeHost</span>(C);
+    <span class="hljs-built_in">free</span>(comparisonResult);
+}
+</code></pre>
+<p><strong><code>cudaMemcpy</code></strong> API 用于在 CPU 缓冲区与 GPU 缓冲区之间拷贝数据。除目标指针、源指针及拷贝字节数外，<code>cudaMemcpy</code> 的最后一个参数为 <code>cudaMemcpyKind_t</code> 枚举类型，常见取值包括：</p>
+<ul>
+<li><code>cudaMemcpyHostToDevice</code>：从 CPU 拷贝到 GPU；</li>
+<li><code>cudaMemcpyDeviceToHost</code>：从 GPU 拷贝到 CPU；</li>
+<li><code>cudaMemcpyDeviceToDevice</code>：在同一 GPU 内部或不同 GPU 之间拷贝。</li>
+</ul>
+<p>本例中最后一个参数传入了 <strong><code>cudaMemcpyDefault</code></strong>。该选项指示 CUDA 根据源指针与目标指针所在的虚拟地址空间自动推断本次拷贝的方向类型。</p>
+<p><code>cudaMemcpy</code> 是<strong>同步</strong>接口——在数据传输完全结束之前，该函数不会返回。异步内存拷贝接口将在「2.5 异步执行模型（在 CUDA 流中启动内存传输）」中介绍。</p>
+<p>此外，上述代码使用 <strong><code>cudaMallocHost</code></strong> 在 CPU 端分配主机内存（对应使用 <strong><code>cudaFreeHost</code></strong> 释放）。该接口分配的是<strong>页锁定内存（page-locked / pinned memory）</strong>，能够显著提升主机与设备间的拷贝带宽，同时也是执行异步内存传输的必要前提。通常而言，对于需要与 GPU 往返传输数据的 CPU 缓冲区，采用页锁定内存是推荐的工程实践。不过需要注意的是，在部分系统上锁定过多主机物理内存可能导致操作系统整体性能下降，因此最佳实践是<strong>仅对确实参与 GPU 数据收发的缓冲区进行页锁定</strong>。</p>
+<h3 id="2133-内存管理与应用程序性能memory-management-and-application-performance">2.1.3.3. 内存管理与应用程序性能（Memory Management and Application Performance）</h3>
+<p>如前例所示，显式内存管理的代码更加繁琐，需要程序员手动编排主机与设备之间的每一次拷贝。这既是显式内存管理的劣势，也是其核心优势：程序员对“数据何时在主机与设备间传输、驻留在哪块物理内存中、以及在何处精确分配何种内存”拥有完全控制权，从而能够精细调度数据传输并使其与其他计算任务重叠执行。</p>
+<p>而在使用统一内存时，CUDA 也提供了一系列优化提示 API（将在后续「Memory Advise 与 Prefetch」章节详细介绍），允许开发者向负责管理内存的 NVIDIA 驱动提供访问模式提示，从而在使用统一内存的同时获得接近显式内存管理的部分性能收益。</p>
+<h2 id="214-同步-cpu-与-gpusynchronizing-cpu-and-gpu">2.1.4. 同步 CPU 与 GPU（Synchronizing CPU and GPU）</h2>
+<p>如「2.1.2.2 启动核函数」所述，核函数启动相对于发起调用的 CPU 线程是异步的。这意味着在核函数尚未完成执行、甚至尚未在 GPU 上启动之前，CPU 线程的控制流就已经继续向下推进了。为了确保主机代码在继续执行之前核函数已经运行完毕，必须引入同步机制。</p>
+<p>同步 GPU 与主机线程最简单的方法是调用 <strong><code>cudaDeviceSynchronize()</code></strong>，它会阻塞当前主机线程，直到此前向该 GPU 提交的所有工作全部执行完毕。在本章的简单示例中，由于 GPU 上只执行单一操作，这种方式完全够用；但在大型应用中，GPU 上可能存在多个并发执行任务的流（Streams），而 <code>cudaDeviceSynchronize()</code> 会强制等待<strong>所有流</strong>中的任务全部完成。在这些场景下，推荐使用流同步 API（Stream Synchronization APIs）或 CUDA 事件（CUDA Events），仅针对特定流或特定同步点进行细粒度同步。这些机制将在「2.5 异步执行模型」中深入展开。</p>
+<h2 id="215-完整示例整合putting-it-all-together">2.1.5. 完整示例整合（Putting it All Together）</h2>
+<p>下面两份完整代码清单展示了本章引入的向量加法核函数，以及完整的主机端代码与结果校验辅助函数。这两个程序默认向量长度为 <code>1024</code>，并支持通过命令行参数指定自定义向量长度。</p>
+<h3 id="完整清单-1统一内存版本unified-memory">完整清单 1：统一内存版本（Unified Memory）</h3>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda_runtime_api.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;memory.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cstdlib&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;ctime&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;stdio.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/cmath&gt;</span></span>
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">vecAdd</span><span class="hljs-params">(<span class="hljs-type">float</span>* A, <span class="hljs-type">float</span>* B, <span class="hljs-type">float</span>* C, <span class="hljs-type">int</span> vectorLength)</span>
+</span>{
+    <span class="hljs-type">int</span> workIndex = threadIdx.x + blockIdx.x*blockDim.x;
+    <span class="hljs-keyword">if</span>(workIndex &lt; vectorLength)
+    {
+        C[workIndex] = A[workIndex] + B[workIndex];
+    }
+}
+
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">initArray</span><span class="hljs-params">(<span class="hljs-type">float</span>* A, <span class="hljs-type">int</span> length)</span>
+</span>{
+     std::<span class="hljs-built_in">srand</span>(std::<span class="hljs-built_in">time</span>({}));
+    <span class="hljs-keyword">for</span>(<span class="hljs-type">int</span> i=<span class="hljs-number">0</span>; i&lt;length; i++)
+    {
+        A[i] = <span class="hljs-built_in">rand</span>() / (<span class="hljs-type">float</span>)RAND_MAX;
+    }
+}
+
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">serialVecAdd</span><span class="hljs-params">(<span class="hljs-type">float</span>* A, <span class="hljs-type">float</span>* B, <span class="hljs-type">float</span>* C,  <span class="hljs-type">int</span> length)</span>
+</span>{
+    <span class="hljs-keyword">for</span>(<span class="hljs-type">int</span> i=<span class="hljs-number">0</span>; i&lt;length; i++)
+    {
+        C[i] = A[i] + B[i];
+    }
+}
+
+<span class="hljs-function"><span class="hljs-type">bool</span> <span class="hljs-title">vectorApproximatelyEqual</span><span class="hljs-params">(<span class="hljs-type">float</span>* A, <span class="hljs-type">float</span>* B, <span class="hljs-type">int</span> length, <span class="hljs-type">float</span> epsilon=<span class="hljs-number">0.00001</span>)</span>
+</span>{
+    <span class="hljs-keyword">for</span>(<span class="hljs-type">int</span> i=<span class="hljs-number">0</span>; i&lt;length; i++)
+    {
+        <span class="hljs-keyword">if</span>(<span class="hljs-built_in">fabs</span>(A[i] -B[i]) &gt; epsilon)
+        {
+            <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Index %d mismatch: %f != %f&quot;</span>, i, A[i], B[i]);
+            <span class="hljs-keyword">return</span> <span class="hljs-literal">false</span>;
+        }
+    }
+    <span class="hljs-keyword">return</span> <span class="hljs-literal">true</span>;
+}
+
+<span class="hljs-comment">//unified-memory-begin</span>
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">unifiedMemExample</span><span class="hljs-params">(<span class="hljs-type">int</span> vectorLength)</span>
+</span>{
+    <span class="hljs-comment">// Pointers to memory vectors</span>
+    <span class="hljs-type">float</span>* A = <span class="hljs-literal">nullptr</span>;
+    <span class="hljs-type">float</span>* B = <span class="hljs-literal">nullptr</span>;
+    <span class="hljs-type">float</span>* C = <span class="hljs-literal">nullptr</span>;
+    <span class="hljs-type">float</span>* comparisonResult = (<span class="hljs-type">float</span>*)<span class="hljs-built_in">malloc</span>(vectorLength*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>));
+
+    <span class="hljs-comment">// Use unified memory to allocate buffers</span>
+    <span class="hljs-built_in">cudaMallocManaged</span>(&amp;A, vectorLength*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>));
+    <span class="hljs-built_in">cudaMallocManaged</span>(&amp;B, vectorLength*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>));
+    <span class="hljs-built_in">cudaMallocManaged</span>(&amp;C, vectorLength*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>));
+
+    <span class="hljs-comment">// Initialize vectors on the host</span>
+    <span class="hljs-built_in">initArray</span>(A, vectorLength);
+    <span class="hljs-built_in">initArray</span>(B, vectorLength);
+
+    <span class="hljs-comment">// Launch the kernel. Unified memory will make sure A, B, and C are</span>
+    <span class="hljs-comment">// accessible to the GPU</span>
+    <span class="hljs-type">int</span> threads = <span class="hljs-number">256</span>;
+    <span class="hljs-type">int</span> blocks = cuda::<span class="hljs-built_in">ceil_div</span>(vectorLength, threads);
+    vecAdd&lt;&lt;&lt;blocks, threads&gt;&gt;&gt;(A, B, C, vectorLength);
+    <span class="hljs-comment">// Wait for the kernel to complete execution</span>
+    <span class="hljs-built_in">cudaDeviceSynchronize</span>();
+
+    <span class="hljs-comment">// Perform computation serially on CPU for comparison</span>
+    <span class="hljs-built_in">serialVecAdd</span>(A, B, comparisonResult, vectorLength);
+
+    <span class="hljs-comment">// Confirm that CPU and GPU got the same answer</span>
+    <span class="hljs-keyword">if</span>(<span class="hljs-built_in">vectorApproximatelyEqual</span>(C, comparisonResult, vectorLength))
+    {
+        <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Unified Memory: CPU and GPU answers match\n&quot;</span>);
+    }
+    <span class="hljs-keyword">else</span>
+    {
+        <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Unified Memory: Error - CPU and GPU answers do not match\n&quot;</span>);
+    }
+
+    <span class="hljs-comment">// Clean Up</span>
+    <span class="hljs-built_in">cudaFree</span>(A);
+    <span class="hljs-built_in">cudaFree</span>(B);
+    <span class="hljs-built_in">cudaFree</span>(C);
+    <span class="hljs-built_in">free</span>(comparisonResult);
+
+}
+<span class="hljs-comment">//unified-memory-end</span>
+
+<span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">main</span><span class="hljs-params">(<span class="hljs-type">int</span> argc, <span class="hljs-type">char</span>** argv)</span>
+</span>{
+    <span class="hljs-type">int</span> vectorLength = <span class="hljs-number">1024</span>;
+    <span class="hljs-keyword">if</span>(argc &gt;=<span class="hljs-number">2</span>)
+    {
+        vectorLength = std::<span class="hljs-built_in">atoi</span>(argv[<span class="hljs-number">1</span>]);
+    }
+    <span class="hljs-built_in">unifiedMemExample</span>(vectorLength);		
+    <span class="hljs-keyword">return</span> <span class="hljs-number">0</span>;
+}
+</code></pre>
+<h3 id="完整清单-2显式内存管理版本explicit-memory-management">完整清单 2：显式内存管理版本（Explicit Memory Management）</h3>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda_runtime_api.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;memory.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cstdlib&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;ctime&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;stdio.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/cmath&gt;</span></span>
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">vecAdd</span><span class="hljs-params">(<span class="hljs-type">float</span>* A, <span class="hljs-type">float</span>* B, <span class="hljs-type">float</span>* C, <span class="hljs-type">int</span> vectorLength)</span>
+</span>{
+    <span class="hljs-type">int</span> workIndex = threadIdx.x + blockIdx.x*blockDim.x;
+    <span class="hljs-keyword">if</span>(workIndex &lt; vectorLength)
+    {
+        C[workIndex] = A[workIndex] + B[workIndex];
+    }
+}
+
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">initArray</span><span class="hljs-params">(<span class="hljs-type">float</span>* A, <span class="hljs-type">int</span> length)</span>
+</span>{
+     std::<span class="hljs-built_in">srand</span>(std::<span class="hljs-built_in">time</span>({}));
+    <span class="hljs-keyword">for</span>(<span class="hljs-type">int</span> i=<span class="hljs-number">0</span>; i&lt;length; i++)
+    {
+        A[i] = <span class="hljs-built_in">rand</span>() / (<span class="hljs-type">float</span>)RAND_MAX;
+    }
+}
+
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">serialVecAdd</span><span class="hljs-params">(<span class="hljs-type">float</span>* A, <span class="hljs-type">float</span>* B, <span class="hljs-type">float</span>* C,  <span class="hljs-type">int</span> length)</span>
+</span>{
+    <span class="hljs-keyword">for</span>(<span class="hljs-type">int</span> i=<span class="hljs-number">0</span>; i&lt;length; i++)
+    {
+        C[i] = A[i] + B[i];
+    }
+}
+
+<span class="hljs-function"><span class="hljs-type">bool</span> <span class="hljs-title">vectorApproximatelyEqual</span><span class="hljs-params">(<span class="hljs-type">float</span>* A, <span class="hljs-type">float</span>* B, <span class="hljs-type">int</span> length, <span class="hljs-type">float</span> epsilon=<span class="hljs-number">0.00001</span>)</span>
+</span>{
+    <span class="hljs-keyword">for</span>(<span class="hljs-type">int</span> i=<span class="hljs-number">0</span>; i&lt;length; i++)
+    {
+        <span class="hljs-keyword">if</span>(<span class="hljs-built_in">fabs</span>(A[i] -B[i]) &gt; epsilon)
+        {
+            <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Index %d mismatch: %f != %f&quot;</span>, i, A[i], B[i]);
+            <span class="hljs-keyword">return</span> <span class="hljs-literal">false</span>;
+        }
+    }
+    <span class="hljs-keyword">return</span> <span class="hljs-literal">true</span>;
+}
+
+<span class="hljs-comment">//explicit-memory-begin</span>
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">explicitMemExample</span><span class="hljs-params">(<span class="hljs-type">int</span> vectorLength)</span>
+</span>{
+    <span class="hljs-comment">// Pointers for host memory</span>
+    <span class="hljs-type">float</span>* A = <span class="hljs-literal">nullptr</span>;
+    <span class="hljs-type">float</span>* B = <span class="hljs-literal">nullptr</span>;
+    <span class="hljs-type">float</span>* C = <span class="hljs-literal">nullptr</span>;
+    <span class="hljs-type">float</span>* comparisonResult = (<span class="hljs-type">float</span>*)<span class="hljs-built_in">malloc</span>(vectorLength*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>));
+    
+    <span class="hljs-comment">// Pointers for device memory</span>
+    <span class="hljs-type">float</span>* devA = <span class="hljs-literal">nullptr</span>;
+    <span class="hljs-type">float</span>* devB = <span class="hljs-literal">nullptr</span>;
+    <span class="hljs-type">float</span>* devC = <span class="hljs-literal">nullptr</span>;
+
+    <span class="hljs-comment">//Allocate Host Memory using cudaMallocHost API. This is best practice</span>
+    <span class="hljs-comment">// when buffers will be used for copies between CPU and GPU memory</span>
+    <span class="hljs-built_in">cudaMallocHost</span>(&amp;A, vectorLength*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>));
+    <span class="hljs-built_in">cudaMallocHost</span>(&amp;B, vectorLength*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>));
+    <span class="hljs-built_in">cudaMallocHost</span>(&amp;C, vectorLength*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>));
+
+    <span class="hljs-comment">// Initialize vectors on the host</span>
+    <span class="hljs-built_in">initArray</span>(A, vectorLength);
+    <span class="hljs-built_in">initArray</span>(B, vectorLength);
+
+    <span class="hljs-comment">// start-allocate-and-copy</span>
+    <span class="hljs-comment">// Allocate memory on the GPU</span>
+    <span class="hljs-built_in">cudaMalloc</span>(&amp;devA, vectorLength*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>));
+    <span class="hljs-built_in">cudaMalloc</span>(&amp;devB, vectorLength*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>));
+    <span class="hljs-built_in">cudaMalloc</span>(&amp;devC, vectorLength*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>));
+
+    <span class="hljs-comment">// Copy data to the GPU</span>
+    <span class="hljs-built_in">cudaMemcpy</span>(devA, A, vectorLength*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>), cudaMemcpyDefault);
+    <span class="hljs-built_in">cudaMemcpy</span>(devB, B, vectorLength*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>), cudaMemcpyDefault);
+    <span class="hljs-built_in">cudaMemset</span>(devC, <span class="hljs-number">0</span>, vectorLength*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>));
+    <span class="hljs-comment">// end-allocate-and-copy</span>
+
+    <span class="hljs-comment">// Launch the kernel</span>
+    <span class="hljs-type">int</span> threads = <span class="hljs-number">256</span>;
+    <span class="hljs-type">int</span> blocks = cuda::<span class="hljs-built_in">ceil_div</span>(vectorLength, threads);
+    vecAdd&lt;&lt;&lt;blocks, threads&gt;&gt;&gt;(devA, devB, devC, vectorLength);
+    <span class="hljs-comment">// wait for kernel execution to complete</span>
+    <span class="hljs-built_in">cudaDeviceSynchronize</span>();
+
+    <span class="hljs-comment">// Copy results back to host</span>
+    <span class="hljs-built_in">cudaMemcpy</span>(C, devC, vectorLength*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>), cudaMemcpyDefault);
+
+    <span class="hljs-comment">// Perform computation serially on CPU for comparison</span>
+    <span class="hljs-built_in">serialVecAdd</span>(A, B, comparisonResult, vectorLength);
+
+    <span class="hljs-comment">// Confirm that CPU and GPU got the same answer</span>
+    <span class="hljs-keyword">if</span>(<span class="hljs-built_in">vectorApproximatelyEqual</span>(C, comparisonResult, vectorLength))
+    {
+        <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Explicit Memory: CPU and GPU answers match\n&quot;</span>);
+    }
+    <span class="hljs-keyword">else</span>
+    {
+        <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Explicit Memory: Error - CPU and GPU answers to not match\n&quot;</span>);
+    }
+
+    <span class="hljs-comment">// clean up</span>
+    <span class="hljs-built_in">cudaFree</span>(devA);
+    <span class="hljs-built_in">cudaFree</span>(devB);
+    <span class="hljs-built_in">cudaFree</span>(devC);
+    <span class="hljs-built_in">cudaFreeHost</span>(A);
+    <span class="hljs-built_in">cudaFreeHost</span>(B);
+    <span class="hljs-built_in">cudaFreeHost</span>(C);
+    <span class="hljs-built_in">free</span>(comparisonResult);
+}
+<span class="hljs-comment">//explicit-memory-end</span>
+
+<span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">main</span><span class="hljs-params">(<span class="hljs-type">int</span> argc, <span class="hljs-type">char</span>** argv)</span>
+</span>{
+    <span class="hljs-type">int</span> vectorLength = <span class="hljs-number">1024</span>;
+    <span class="hljs-keyword">if</span>(argc &gt;=<span class="hljs-number">2</span>)
+    {
+        vectorLength = std::<span class="hljs-built_in">atoi</span>(argv[<span class="hljs-number">1</span>]);
+    }
+    explicitMemExample(vectorLength);		
+    <span class="hljs-keyword">return</span> <span class="hljs-number">0</span>;
+}
+</code></pre>
+<p>使用 <code>nvcc</code> 编译并运行上述两个示例的命令如下：</p>
+<pre><code class="hljs language-bash">$ nvcc vecAdd_unifiedMemory.cu -o vecAdd_unifiedMemory
+$ ./vecAdd_unifiedMemory
+Unified Memory: CPU and GPU answers match
+$ ./vecAdd_unifiedMemory 4096
+Unified Memory: CPU and GPU answers match
+</code></pre>
+<pre><code class="hljs language-bash">$ nvcc vecAdd_explicitMemory.cu -o vecAdd_explicitMemory
+$ ./vecAdd_explicitMemory
+Explicit Memory: CPU and GPU answers match
+$ ./vecAdd_explicitMemory 4096
+Explicit Memory: CPU and GPU answers match
+</code></pre>
+<p>在上述示例中，所有线程执行的都是相互独立的工作，彼此之间无需协调或同步。然而在实际并行算法中，线程经常需要相互协作与通信才能完成计算任务。同一线程块内的线程可以通过<strong>共享内存（shared memory）</strong>交换数据，并通过同步原语协调内存访问次序。</p>
+<p>线程块级最基础的同步机制是 <strong><code>__syncthreads()</code></strong> 内建函数：它充当一道屏障（barrier），线程块内的所有线程都必须到达此处并相互等待，之后才允许任意线程继续执行后续指令。关于共享内存的具体用法示例，请参阅后续「Shared Memory」章节。</p>
+<p>为了实现高效协作，共享内存被设计为紧邻各个处理器核心的低延迟片上存储（类似 L1 缓存），且 <code>__syncthreads()</code> 具有极低的硬件同步开销。需要注意的是，<strong><code>__syncthreads()</code> 仅同步单个线程块内的线程</strong>。</p>
+<p>跨线程块同步仅在特定机制下受支持：例如，<strong>线程块簇（Thread Block Clusters）</strong>允许同一簇内的线程块进行硬件同步，而 <strong>Cooperative Groups API</strong> 也提供了构建跨块同步域的机制。</p>
+<p>通常来说，将同步局限在单个线程块内部能够获得最佳性能。若多个线程块仍需共同更新共享结果，可借助后续章节将介绍的<strong>原子内存函数（atomic memory functions）</strong>实现。此外，「3.2.4 节」将系统介绍 CUDA 的细粒度同步原语，帮助开发者在性能与资源利用率之间取得最优平衡。</p>
+<h2 id="216-运行时初始化runtime-initialization">2.1.6. 运行时初始化（Runtime Initialization）</h2>
+<p>CUDA 运行时会为系统中的每一台设备创建一个 <strong>CUDA 上下文（CUDA context）</strong>。该上下文即此设备的<strong>主上下文（primary context）</strong>，会在首次调用需要该设备活跃上下文的运行时函数时完成初始化，并由该应用程序中的所有主机线程共享。作为上下文创建过程的一部分，设备代码会在必要时进行即时编译（JIT compilation）并加载到设备显存中；这一切对开发者完全透明。CUDA 运行时创建的主上下文也可从 Driver API 访问，实现两套接口的互操作（详见「3.3 CUDA Driver API 底层接口」）。</p>
+<p>自 <strong>CUDA 12.0</strong> 起，调用 <strong><code>cudaInitDevice</code></strong> 和 <strong><code>cudaSetDevice</code></strong> 会直接初始化运行时及指定设备关联的主上下文。若在调用这两个函数之前就发起了其他运行时 API 请求，运行时将隐式选择 <code>device 0</code> 并按需完成自初始化。这一行为在对运行时函数进行计时分析、以及解读首次调用运行时 API 返回的错误码时尤为关键。在 CUDA 12.0 之前的版本中，<code>cudaSetDevice</code> 并不会触发运行时初始化。</p>
+<p>调用 <strong><code>cudaDeviceReset</code></strong> 会销毁当前设备的主上下文。若在主上下文被销毁后再次调用 CUDA 运行时 API，运行时将为该设备重新创建一个新的主上下文。</p>
+<div class="callout"><p><strong>注意（Note）</strong><br>
+CUDA 接口依赖全局状态，这些全局状态在主机程序启动阶段初始化，并在主机程序终止阶段销毁。在 <code>main()</code> 执行之前（全局静态对象构造期）或 <code>main()</code> 返回之后（全局静态对象析构期），以显式或隐式方式调用任何 CUDA 接口都将导致<strong>未定义行为（undefined behavior）</strong>。</p>
+</div>
+<p>自 CUDA 12.0 起，<code>cudaSetDevice</code> 在为当前主机线程切换目标设备后，如果该设备的运行时尚未初始化，就会<strong>立即显式执行初始化</strong>；而旧版 CUDA 会将新设备的运行时初始化延迟到 <code>cudaSetDevice</code> 之后的第一次运行时 API 调用。因此，<strong>务必检查 <code>cudaSetDevice</code> 的返回值</strong>以捕获潜在的初始化错误。</p>
+<p>此外，参考手册中属于<strong>错误处理（error handling）</strong>与<strong>版本管理（version management）</strong>分类的运行时函数<strong>不会</strong>触发 CUDA 运行时初始化。</p>
+<div class="callout"><p><strong>【工程补充：查询设备属性（Device Properties）】</strong><br>
+在运行时初始化后，生产代码通常通过 <code>cudaGetDeviceCount</code>、<code>cudaGetDeviceProperties</code> 或更轻量的 <code>cudaDeviceGetAttribute</code> 查询硬件规格（如 <code>maxThreadsPerBlock</code>、<code>maxThreadsDim[3]</code>、<code>maxGridSize[3]</code>、<code>multiProcessorCount</code>、<code>sharedMemPerBlock</code>、计算能力 <code>major</code>/<code>minor</code>），从而动态决定合法的执行配置而无需硬编码硬件上限。完整属性表与查询实践见「3.1 高级主机端 CUDA 编程」及本节精学版。</p>
+</div>
+<h2 id="217-cuda-中的错误检查error-checking-in-cuda">2.1.7. CUDA 中的错误检查（Error Checking in CUDA）</h2>
+<p>每个 CUDA API 函数都会返回一个枚举类型 <strong><code>cudaError_t</code></strong> 的状态码。在教学示例代码中，为了篇幅简洁往往省略了错误检查；但在生产级应用中，<strong>始终检查并处理每一个 CUDA API 调用的返回值</strong>是必不可少的工程实践。当调用成功且无错误时，返回值为 <strong><code>cudaSuccess</code></strong>。许多应用程序会定义如下所示的辅助宏来统一封装检查逻辑：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">define</span> CUDA_CHECK(expr_to_check) do {            \
+    cudaError_t result  = expr_to_check;          \
+    <span class="hljs-keyword">if</span>(result != cudaSuccess)                     \
+    {                                             \
+        fprintf(stderr,                           \
+                <span class="hljs-string">&quot;CUDA Runtime Error: %s:%i:%d = %s\n&quot;</span>, \
+                __FILE__,                         \
+                __LINE__,                         \
+                result,\
+                cudaGetErrorString(result));      \
+    }                                             \
+} while(0)</span>
+</code></pre>
+<p>该宏调用了 <strong><code>cudaGetErrorString</code></strong> API，可将指定的 <code>cudaError_t</code> 枚举值转换为人类可读的错误描述字符串。借助此宏，应用程序可将每个 CUDA 运行时 API 调用包裹在 <code>CUDA_CHECK(expression)</code> 中，如下所示：</p>
+<pre><code class="hljs language-cpp">    <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaMalloc</span>(&amp;devA, vectorLength*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>)));
+    <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaMalloc</span>(&amp;devB, vectorLength*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>)));
+    <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaMalloc</span>(&amp;devC, vectorLength*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>)));
+</code></pre>
+<p>若其中任意一次调用检测到错误，该宏便会将错误所在的文件名、行号、错误码及可读信息打印到 <code>stderr</code>。这种写法在小型项目中十分常见；在大型工程中，可将其改造为接入统一日志系统或异常/恢复处理机制。</p>
+<div class="callout"><p><strong>注意（Note）</strong><br>
+务必牢记：任意一个 CUDA API 调用返回的错误状态，都有可能来源于<strong>此前某次已提交的异步操作</strong>所产生的错误。详见「异步错误处理」小节。</p>
+</div>
+<h3 id="2171-错误状态error-state">2.1.7.1. 错误状态（Error State）</h3>
+<p>CUDA 运行时会为<strong>每一个主机线程</strong>独立维护一个 <code>cudaError_t</code> 类型的错误状态变量。其默认值为 <code>cudaSuccess</code>，每当发生错误时便会被覆写为最新的错误码：</p>
+<ul>
+<li><strong><code>cudaGetLastError()</code></strong>：返回当前错误状态，并<strong>将其重置为 <code>cudaSuccess</code></strong>；</li>
+<li><strong><code>cudaPeekAtLastError()</code></strong>：返回当前错误状态，但<strong>不重置</strong>该状态。</li>
+</ul>
+<p>使用三重尖括号语法启动核函数时，语法本身不返回 <code>cudaError_t</code>。因此良好的工程习惯是在核函数启动语句之后<strong>立即检查错误状态</strong>，以捕获本次启动立刻产生的错误，或捕获此前遗留的异步错误。需要特别指出的是：<strong>在核函数启动后立即检查得到 <code>cudaSuccess</code>，并不代表该核函数已经执行成功，甚至不代表它已经开始执行</strong>——它仅验证了传递给运行时的启动参数与执行配置本身未触发错误，且在本次启动前错误状态中不存在未处理的先前异步错误。</p>
+<h3 id="2172-异步错误asynchronous-errors">2.1.7.2. 异步错误（Asynchronous Errors）</h3>
+<p>CUDA 核函数启动及许多运行时 API 都是异步执行的（详见「2.5 异步执行模型」）。由于 CUDA 的错误状态仅在错误发生时被写入或覆写，因此在异步操作执行期间发生的错误，只会在下一次检查错误状态时才被报告出来——无论是通过 <code>cudaGetLastError</code>、<code>cudaPeekAtLastError</code>，还是通过任何其他返回 <code>cudaError_t</code> 的 CUDA API。</p>
+<p>当普通 CUDA 运行时 API 返回错误时，<strong>运行时内部的错误状态不会被自动清除</strong>。这意味着某个异步错误（例如核函数执行期间发生非法内存访问）产生的错误码，将会被后续的<strong>每一个</strong> CUDA 运行时 API 持续返回，直到程序显式调用 <code>cudaGetLastError</code> 将其清除（注：对于破坏上下文的粘性错误如非法访存，详见精学版剖析）。</p>
+<pre><code class="hljs language-cpp">    vecAdd&lt;&lt;&lt;blocks, threads&gt;&gt;&gt;(devA, devB, devC);
+    <span class="hljs-comment">// check error state after kernel launch</span>
+    <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaGetLastError</span>());
+    <span class="hljs-comment">// wait for kernel execution to complete</span>
+    <span class="hljs-comment">// The CUDA_CHECK will report errors that occurred during execution of the kernel</span>
+    <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaDeviceSynchronize</span>());
+    
+</code></pre>
+<div class="callout"><p><strong>注意（Note）</strong><br>
+由 <code>cudaStreamQuery</code> 和 <code>cudaEventQuery</code> 可能返回的 <code>cudaError_t</code> 值 <strong><code>cudaErrorNotReady</code></strong> 并不被视为错误，也不会被 <code>cudaPeekAtLastError</code> 或 <code>cudaGetLastError</code> 报告。</p>
+</div>
+<h3 id="2173-cudalogfile-环境变量">2.1.7.3. <code>CUDA_LOG_FILE</code> 环境变量</h3>
+<p>定位 CUDA 错误的另一项利器是 <strong><code>CUDA_LOG_FILE</code></strong> 环境变量。设置该环境变量后，CUDA 驱动会将运行过程中捕获的错误详情写入该环境变量所指定的文件路径。例如，考虑下面这段存在错误的 CUDA 代码，它试图启动一个超过任何架构硬件上限的线程块（4096 线程）：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">k</span><span class="hljs-params">()</span>
+</span>{ }
+
+<span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">main</span><span class="hljs-params">()</span>
+</span>{
+        k&lt;&lt;&lt;<span class="hljs-number">8192</span>, <span class="hljs-number">4096</span>&gt;&gt;&gt;(); <span class="hljs-comment">// Invalid block size</span>
+        <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaGetLastError</span>());
+        <span class="hljs-keyword">return</span> <span class="hljs-number">0</span>;
+}
+</code></pre>
+<p>编译并直接运行该程序，启动后的错误检查宏会按「2.1.7 节」的方式捕获并打印通用错误码：</p>
+<pre><code class="hljs language-bash">$ nvcc errorLogIllustration.cu -o errlog
+$ ./errlog
+CUDA Runtime Error: /home/cuda/intro-cpp/errorLogIllustration.cu:24:1 = invalid argument
+</code></pre>
+<p>而当设置 <code>CUDA_LOG_FILE</code> 指向一个文本文件再运行时，该日志文件会记录详尽得多的底层诊断信息：</p>
+<pre><code class="hljs language-bash">$ <span class="hljs-built_in">env</span> CUDA_LOG_FILE=cudaLog.txt ./errlog
+CUDA Runtime Error: /home/cuda/intro-cpp/errorLogIllustration.cu:24:1 = invalid argument
+$ <span class="hljs-built_in">cat</span> cudaLog.txt
+[12:46:23.854][137216133754880][CUDA][E] One or more of block dimensions of (4096,1,1) exceeds corresponding maximum value of (1024,1024,64)
+[12:46:23.854][137216133754880][CUDA][E] Returning 1 (CUDA_ERROR_INVALID_VALUE) from cuLaunchKernel
+</code></pre>
+<p>若将 <code>CUDA_LOG_FILE</code> 设置为 <code>stdout</code> 或 <code>stderr</code>，日志将分别直接输出到标准输出或标准错误流。借助 <code>CUDA_LOG_FILE</code>，即便应用程序代码中没有对 CUDA API 返回值进行妥善检查，开发者也能捕获并定位 CUDA 底层错误。这在调试阶段极其强大，但仅靠环境变量无法让程序在运行时自主处理与恢复错误。为此，CUDA 的<strong>错误日志管理（Error Log Management）</strong>特性还允许向驱动注册回调函数（callback），每当检测到错误时即触发回调，从而实现运行时错误捕获处理，并将 CUDA 错误日志无缝集成到应用现有的日志系统中。</p>
+<p>「4.10 错误日志管理」展示了该特性的更多示例。错误日志管理功能与 <code>CUDA_LOG_FILE</code> 需要 <strong>NVIDIA Driver r570 及以上版本</strong>支持。</p>
+<h2 id="218-设备函数与主机函数device-and-host-functions">2.1.8. 设备函数与主机函数（Device and Host Functions）</h2>
+<ul>
+<li><strong><code>__global__</code></strong> 修饰符用于标识核函数的入口点，即将在 GPU 上并行执行的函数。核函数通常由主机端启动，但也可以通过<strong>动态并行（dynamic parallelism）</strong>在另一个核函数内部启动。</li>
+<li><strong><code>__device__</code></strong> 修饰符指示编译器为 GPU 编译该函数，且该函数仅能从其他 <code>__device__</code> 或 <code>__global__</code> 函数中调用。</li>
+<li>一个函数——包括类成员函数、仿函数（functors）以及 Lambda 表达式——可以同时使用 <strong><code>__host__</code></strong> 和 <strong><code>__device__</code></strong> 修饰，表示编译器会同时为其生成主机端与设备端两份目标代码（仅带 <code>__host__</code> 或不带任何执行空间修饰符的函数默认仅在主机端编译与调用）。</li>
+</ul>
+<div class="callout"><p><strong>【译者补充示例：<code>__host__ __device__</code> 双端函数】</strong><br>
+（注：官方原文此处提及“as in the example below”但遗漏了代码块，以下补全对应的标准语法示例。）</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// 同时为 CPU 与 GPU 编译，既可在主机函数调用，也可在 __global__/__device__ 函数调用</span>
+<span class="hljs-function">__host__ __device__ <span class="hljs-type">float</span> <span class="hljs-title">clampUnit</span><span class="hljs-params">(<span class="hljs-type">float</span> x)</span>
+</span>{
+    <span class="hljs-keyword">return</span> x &lt; <span class="hljs-number">0.0f</span> ? <span class="hljs-number">0.0f</span> : (x &gt; <span class="hljs-number">1.0f</span> ? <span class="hljs-number">1.0f</span> : x);
+}
+
+<span class="hljs-comment">// 仅在 GPU 上编译与调用的辅助函数</span>
+<span class="hljs-function">__device__ <span class="hljs-type">float</span> <span class="hljs-title">fmaScaled</span><span class="hljs-params">(<span class="hljs-type">float</span> a, <span class="hljs-type">float</span> b, <span class="hljs-type">float</span> c)</span>
+</span>{
+    <span class="hljs-keyword">return</span> <span class="hljs-built_in">clampUnit</span>(a * b + c);
+}
+</code></pre>
+</div>
+<h2 id="219-变量修饰符variable-specifiers">2.1.9. 变量修饰符（Variable Specifiers）</h2>
+<p>CUDA 内存空间修饰符可用于静态变量声明，以控制变量驻留的物理内存空间：</p>
+<ul>
+<li><strong><code>__device__</code></strong>：指定变量存储在<strong>全局内存（Global Memory）</strong>中；</li>
+<li><strong><code>__constant__</code></strong>：指定变量存储在<strong>常量内存（Constant Memory）</strong>中；</li>
+<li><strong><code>__managed__</code></strong>：指定变量作为<strong>统一内存（Unified Memory）</strong>分配；</li>
+<li><strong><code>__shared__</code></strong>：指定变量存储在<strong>共享内存（Shared Memory）</strong>中。</li>
+</ul>
+<p>在 <code>__device__</code> 或 <code>__global__</code> 函数内部，未添加任何修饰符声明的局部变量将优先分配到<strong>寄存器（registers）</strong>中；当寄存器不足或发生动态索引等无法入寄存器的情形时，会溢出至<strong>局部内存（local memory）</strong>。在 <code>__device__</code> 或 <code>__global__</code> 函数外部未添加修饰符声明的任何变量，都将分配在主机<strong>系统内存（system memory）</strong>中。</p>
+<h3 id="2191-检测设备端编译detecting-device-compilation">2.1.9.1. 检测设备端编译（Detecting Device Compilation）</h3>
+<p>当函数同时被 <code>__host__ __device__</code> 修饰时，编译器会分别为该函数生成一份 GPU 代码和一份 CPU 代码。在这类双端函数中，有时需要借助预处理器指令区分仅在 GPU 侧生效或仅在 CPU 侧生效的代码路径。最常见的做法是检查 <strong><code>__CUDA_ARCH__</code></strong> 宏是否已被定义（注：官方原文此处拼写漏掉末尾一个下划线写作 <code>__CUDA_ARCH_</code>，实际规范宏名为双下划线 <strong><code>__CUDA_ARCH__</code></strong>，其值为三位数架构版本号，如 <code>sm_90</code> 对应 <code>900</code>）。</p>
+<div class="callout"><p><strong>【译者补充示例：基于 <code>__CUDA_ARCH__</code> 的条件编译】</strong><br>
+（注：官方原文此处同样提及“as illustrated in the example below”但未嵌入代码块，以下补全标准用法。）</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__host__ __device__ <span class="hljs-type">float</span> <span class="hljs-title">fastInvSqrt</span><span class="hljs-params">(<span class="hljs-type">float</span> x)</span>
+</span>{
+<span class="hljs-meta">#<span class="hljs-keyword">ifdef</span> __CUDA_ARCH__</span>
+    <span class="hljs-comment">// 仅在设备端编译阶段生效：调用 GPU 硬件快速倒数平方根内建指令</span>
+    <span class="hljs-keyword">return</span> <span class="hljs-built_in">rsqrtf</span>(x);
+<span class="hljs-meta">#<span class="hljs-keyword">else</span></span>
+    <span class="hljs-comment">// 仅在主机端编译阶段生效：调用标准 C++ 数学库</span>
+    <span class="hljs-keyword">return</span> <span class="hljs-number">1.0f</span> / std::<span class="hljs-built_in">sqrt</span>(x);
+<span class="hljs-meta">#<span class="hljs-keyword">endif</span></span>
+}
+</code></pre>
+</div>
+<h2 id="2110-线程块簇thread-block-clusters">2.1.10. 线程块簇（Thread Block Clusters）</h2>
+<p>自<strong>计算能力 9.0（Compute Capability 9.0，Hopper 架构）</strong>起，CUDA 编程模型引入了一个可选的新层级——<strong>线程块簇（Thread Block Clusters）</strong>，它由多个线程块组成。正如同一线程块中的所有线程保证被协同调度（co-scheduled）到同一个流多处理器（SM）上一样，同一线程块簇中的所有线程块也保证被协同调度到 GPU 上的同一个 <strong>GPU 处理簇（GPU Processing Cluster, GPC）</strong>中。</p>
+<p>与线程块类似，线程块簇同样按一维、二维或三维网格的形式组织，即形成“线程块簇构成的网格”（如下方结构示意图所示）：</p>
+<figure class="book-figure"><img src="../assets/images/grid-of-clusters.png" alt="图 5：线程块簇网格结构（Grid of Thread Block Clusters），展示网格、线程块簇（Cluster，驻留于同一 GPC）与线程块（Thread Block，驻留于 SM）的层次关系" loading="lazy" /><figcaption>图 5：线程块簇网格结构（Grid of Thread Block Clusters），展示网格、线程块簇（Cluster，驻留于同一 GPC）与线程块（Thread Block，驻留于 SM）的层次关系</figcaption></figure>
+<p>单个簇包含的线程块数量可由用户自定义；在 CUDA 中，<strong>最多 8 个线程块</strong>构成的簇尺寸被作为可移植的簇大小上限（portable cluster size）提供支持。请注意，若底层 GPU 硬件或 MIG（Multi-Instance GPU）分区实例过小而不足以容纳 8 个 SM，最大可用簇大小会相应缩减。检测这类更小配置以及支持超过 8 个线程块簇的特定架构配置均与硬件架构相关，可通过 <strong><code>cudaOccupancyMaxPotentialClusterSize</code></strong> API 在运行时查询。</p>
+<p>同一簇内的所有线程块保证在单个 GPC 上<strong>同时驻留并并发执行</strong>，这使得簇内线程块能够借助 Cooperative Groups API 中的 <strong><code>cluster.sync()</code></strong> 执行硬件支持的跨块同步。簇线程组对象（<code>cluster_group</code>）还提供成员函数用于查询簇规模与成员编号：</p>
+<ul>
+<li><code>num_threads()</code> / <code>num_blocks()</code>：分别查询簇内的总线程数与总线程块数；</li>
+<li><code>dim_threads()</code> / <code>dim_blocks()</code>：分别查询线程或线程块在簇维度上的形状（注：原文提及 rank 查询，实际在 Cooperative Groups 中通过 <code>block_rank()</code> / <code>thread_rank()</code> 获取线性秩，通过 <code>dim_blocks()</code> / <code>dim_threads()</code> 获取三维尺寸）。</li>
+</ul>
+<p>属于同一簇的线程块还可以访问<strong>分布式共享内存（Distributed Shared Memory）</strong>——即该簇内所有线程块的共享内存共同组成的统一地址空间。簇内任意线程块均可对分布式共享内存中的任意地址执行读、写和原子操作。关于利用分布式共享内存实现直方图统计的完整示例，请参阅后续「Distributed Shared Memory」章节。</p>
+<div class="callout"><p><strong>注意（Note）</strong><br>
+为保持向后兼容性，在启用线程块簇启动的核函数中，内建变量 <code>gridDim</code> 仍然表示<strong>以线程块为单位的网格维度大小</strong>（而非簇的数量）。线程块在其所属簇内的秩（rank）应通过 Cooperative Groups API 查询。</p>
+</div>
+<h3 id="21101-在三重尖括号语法中启动线程块簇launching-with-clusters-in-triple-chevron-notation">2.1.10.1. 在三重尖括号语法中启动线程块簇（Launching with Clusters in Triple Chevron Notation）</h3>
+<p>在核函数中启用线程块簇有两种途径：一是使用编译期核函数属性 <strong><code>__cluster_dims__(X, Y, Z)</code></strong>，二是使用运行时启动接口 <strong><code>cudaLaunchKernelEx</code></strong>。下方示例演示了如何通过编译期核函数属性启动线程块簇：簇维度在编译期固定后，核函数仍可使用经典的三重尖括号 <code>&lt;&lt;&lt; , &gt;&gt;&gt;</code> 语法启动。需要留意的是，一旦核函数使用了编译期簇维度属性，在启动时便不能动态修改簇大小。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Kernel definition</span>
+<span class="hljs-comment">// Compile time cluster size 2 in X-dimension and 1 in Y and Z dimension</span>
+__global__ <span class="hljs-type">void</span> __cluster_dims__(<span class="hljs-number">2</span>, <span class="hljs-number">1</span>, <span class="hljs-number">1</span>) <span class="hljs-built_in">cluster_kernel</span>(<span class="hljs-type">float</span> *input, <span class="hljs-type">float</span>* output)
+{
+
+}
+
+<span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">main</span><span class="hljs-params">()</span>
+</span>{
+    <span class="hljs-type">float</span> *input, *output;
+    <span class="hljs-comment">// Kernel invocation with compile time cluster size</span>
+    <span class="hljs-function">dim3 <span class="hljs-title">threadsPerBlock</span><span class="hljs-params">(<span class="hljs-number">16</span>, <span class="hljs-number">16</span>)</span></span>;
+    <span class="hljs-function">dim3 <span class="hljs-title">numBlocks</span><span class="hljs-params">(N / threadsPerBlock.x, N / threadsPerBlock.y)</span></span>;
+
+    <span class="hljs-comment">// The grid dimension is not affected by cluster launch, and is still enumerated</span>
+    <span class="hljs-comment">// using number of blocks.</span>
+    <span class="hljs-comment">// The grid dimension must be a multiple of cluster size.</span>
+    cluster_kernel&lt;&lt;&lt;numBlocks, threadsPerBlock&gt;&gt;&gt;(input, output);
+}
+</code></pre>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../01-03-cuda-platform/"><span class="pager-dir">← 上一节 (1.3)</span><span class="pager-title">1.3 CUDA 平台生态</span></a>
+        <a class="pager-card next" href="../02-02-intro-to-cuda-python/"><span class="pager-dir">下一节 (2.2) →</span><span class="pager-title">2.2 CUDA Python 入门</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#211-使用-nvcc-编译compilation-with-nvcc">2.1.1. 使用 NVCC 编译（Compilation with NVCC）</a></li><li class="toc-h2"><a href="#212-核函数kernels">2.1.2. 核函数（Kernels）</a></li><li class="toc-h3"><a href="#2121-指定核函数specifying-kernels">2.1.2.1. 指定核函数（Specifying Kernels）</a></li><li class="toc-h3"><a href="#2122-启动核函数launching-kernels">2.1.2.2. 启动核函数（Launching Kernels）</a></li><li class="toc-h3"><a href="#2123-线程与网格索引内建变量thread-and-grid-index-intrinsics">2.1.2.3. 线程与网格索引内建变量（Thread and Grid Index Intrinsics）</a></li><li class="toc-h2"><a href="#213-gpu-计算中的内存管理memory-in-gpu-computing">2.1.3. GPU 计算中的内存管理（Memory in GPU Computing）</a></li><li class="toc-h3"><a href="#2131-统一内存unified-memory">2.1.3.1. 统一内存（Unified Memory）</a></li><li class="toc-h3"><a href="#2132-显式内存管理explicit-memory-management">2.1.3.2. 显式内存管理（Explicit Memory Management）</a></li><li class="toc-h3"><a href="#2133-内存管理与应用程序性能memory-management-and-application-performance">2.1.3.3. 内存管理与应用程序性能（Memory Management and Application Performance）</a></li><li class="toc-h2"><a href="#214-同步-cpu-与-gpusynchronizing-cpu-and-gpu">2.1.4. 同步 CPU 与 GPU（Synchronizing CPU and GPU）</a></li><li class="toc-h2"><a href="#215-完整示例整合putting-it-all-together">2.1.5. 完整示例整合（Putting it All Together）</a></li><li class="toc-h3"><a href="#完整清单-1统一内存版本unified-memory">完整清单 1：统一内存版本（Unified Memory）</a></li><li class="toc-h3"><a href="#完整清单-2显式内存管理版本explicit-memory-management">完整清单 2：显式内存管理版本（Explicit Memory Management）</a></li><li class="toc-h2"><a href="#216-运行时初始化runtime-initialization">2.1.6. 运行时初始化（Runtime Initialization）</a></li><li class="toc-h2"><a href="#217-cuda-中的错误检查error-checking-in-cuda">2.1.7. CUDA 中的错误检查（Error Checking in CUDA）</a></li><li class="toc-h3"><a href="#2171-错误状态error-state">2.1.7.1. 错误状态（Error State）</a></li><li class="toc-h3"><a href="#2172-异步错误asynchronous-errors">2.1.7.2. 异步错误（Asynchronous Errors）</a></li><li class="toc-h3"><a href="#2173-cudalogfile-环境变量">2.1.7.3. CUDA_LOG_FILE 环境变量</a></li><li class="toc-h2"><a href="#218-设备函数与主机函数device-and-host-functions">2.1.8. 设备函数与主机函数（Device and Host Functions）</a></li><li class="toc-h2"><a href="#219-变量修饰符variable-specifiers">2.1.9. 变量修饰符（Variable Specifiers）</a></li><li class="toc-h3"><a href="#2191-检测设备端编译detecting-device-compilation">2.1.9.1. 检测设备端编译（Detecting Device Compilation）</a></li><li class="toc-h2"><a href="#2110-线程块簇thread-block-clusters">2.1.10. 线程块簇（Thread Block Clusters）</a></li><li class="toc-h3"><a href="#21101-在三重尖括号语法中启动线程块簇launching-with-clusters-in-triple-chevron-notation">2.1.10.1. 在三重尖括号语法中启动线程块簇（Launching with Clusters in Triple Chevron Notation）</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

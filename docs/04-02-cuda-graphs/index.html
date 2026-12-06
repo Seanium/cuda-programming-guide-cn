@@ -1,0 +1,1556 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4.2 CUDA Graphs：任务图捕获、实例化与设备端启动 · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="消除 CPU 发射开销、Stream Capture、参数更新、条件节点与 Device-Side Launch" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/04-02-cuda-graphs/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link active" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">4.2 · 完整译文版</div>
+        <h1 class="chapter-title">4.2 CUDA Graphs：任务图捕获、实例化与设备端启动</h1>
+        <p class="chapter-subtitle">消除 CPU 发射开销、Stream Capture、参数更新、条件节点与 Device-Side Launch</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/04-02-cuda-graphs/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>CUDA 图（CUDA Graphs）为 CUDA 提供了一种不同于流（Streams）的工作提交模型。一张图是由一系列操作（例如核函数启动、数据搬运等）及其相互之间的依赖关系连接而成的有向无环图。图的定义与其执行是完全分离的，这使得开发者可以定义一次图并反复启动执行。将图的定义与执行解耦能够带来两方面的重要优化：首先，与流相比，CPU 端的启动开销显著降低，因为大量准备工作已提前完成；其次，将整个工作流完整地呈现给 CUDA 运行时与驱动，使得系统能够执行在流这种逐段（piecewise）提交机制下无法实现的全局优化。</p>
+<p>为了直观理解图所带来的优化，不妨观察流中发生的过程：每当你向一个流中提交一个核函数时，主机端驱动（host driver）都必须执行一系列操作来为该核函数在 GPU 上的执行做好准备。这些用于配置与启动核函数的准备工作构成了一笔固定开销，且每派发一个核函数都必须支付一次。对于执行时间很短的 GPU 核函数而言，这笔启动开销可能占到端到端总执行时间的相当大一部分。通过创建一张包含整个重复性工作流的 CUDA 图，这些配置与启动开销只需在图的实例化阶段一次性支付，此后图本身便可以极低的开销被反复启动。</p>
+<h2 id="421-图结构graph-structure">4.2.1. 图结构（Graph Structure）</h2>
+<p>每个操作构成图中的一个<strong>节点（node）</strong>，操作之间的依赖关系构成图中的<strong>边（edge）</strong>。这些依赖关系约束了各操作的执行顺序。</p>
+<p>一旦某个操作所依赖的全部前置节点都已完成，该操作即可在任意时刻被调度执行。具体调度决策完全交由 CUDA 系统负责。</p>
+<h3 id="4211-节点类型node-types">4.2.1.1. 节点类型（Node Types）</h3>
+<p>图节点可以是以下任意一种类型：</p>
+<ul>
+<li>核函数（kernel）</li>
+<li>CPU 函数调用（CPU function call）</li>
+<li>内存拷贝（memory copy）</li>
+<li>内存填充（memset）</li>
+<li>空节点（empty node）</li>
+<li>等待 CUDA 事件（waiting on a CUDA Event）</li>
+<li>记录 CUDA 事件（recording a CUDA Event）</li>
+<li>触发外部信号量（signalling an external semaphore）</li>
+<li>等待外部信号量（waiting on an external semaphore）</li>
+<li>条件节点（conditional node）</li>
+<li>内存节点（memory node）</li>
+<li>子图（child graph）：用于执行一张独立的嵌套图，如下图所示。</li>
+</ul>
+<figure class="book-figure"><img src="../assets/images/child-graph.png" alt="图 24：子图节点示例（Child Graph Example），展示主图中嵌套一个独立子图的层级结构" loading="lazy" /><figcaption>图 24：子图节点示例（Child Graph Example），展示主图中嵌套一个独立子图的层级结构</figcaption></figure>
+<p><em>图 24：子图示例（Child Graph Example）。</em></p>
+<h3 id="4212-边数据edge-data">4.2.1.2. 边数据（Edge Data）</h3>
+<p>CUDA 12.3 在 CUDA 图中引入了<strong>边数据（edge data）</strong>。目前，非默认边数据的唯一用途是启用<strong>编程式依赖启动（Programmatic Dependent Launch，PDL）</strong>。</p>
+<p>一般而言，边数据用于修饰某条边所表示的依赖关系，它由三个部分组成：<strong>出端口（outgoing port）</strong>、<strong>入端口（incoming port）</strong>以及<strong>类型（type）</strong>。出端口指定关联边在何时被触发；入端口指定目标节点的哪一部分依赖于该关联边；类型则用于修饰边两端节点之间的依赖关系语义。</p>
+<p>端口取值与具体的节点类型和方向相关，边类型也可能仅限于特定节点类型。在所有情况下，零初始化（zero-initialized）的边数据都代表默认行为：出端口 <code>0</code> 表示等待整个上游任务完成，入端口 <code>0</code> 表示阻塞整个下游任务，边类型 <code>0</code> 表示具备内存同步语义的完整依赖关系。</p>
+<p>在各类图 API 中，边数据通过与关联节点数组并行的数组作为可选参数传入。如果作为输入参数被省略，系统将使用零初始化的默认边数据；如果作为输出（查询）参数被省略，当被忽略的边数据全为零初始化值时 API 将正常接受，否则若调用会丢失非默认边数据信息，API 将返回 <code>cudaErrorLossyQuery</code>。</p>
+<p>部分流捕获 API 也支持边数据，包括 <code>cudaStreamBeginCaptureToGraph()</code>、<code>cudaStreamGetCaptureInfo()</code> 和 <code>cudaStreamUpdateCaptureDependencies()</code>。在这些场景下，下游节点尚未存在，边数据关联在一条<strong>悬空边（dangling edge / half edge）</strong>上，该边要么在后续连接到新捕获的节点，要么在流捕获结束时被丢弃。需要注意的是，某些边类型并不等待上游节点的完全结束；在判断流捕获是否已完全汇合回源流（origin stream）时，这类边会被忽略，且不能在捕获结束时被直接丢弃（参见“流捕获”一节）。</p>
+<p>目前没有任何节点类型定义了额外的入端口，仅核函数节点定义了额外的出端口。目前存在一种非默认依赖类型 <code>cudaGraphDependencyTypeProgrammatic</code>，用于在两个核函数节点之间启用编程式依赖启动。</p>
+<h2 id="422-构建与运行图building-and-running-graphs">4.2.2. 构建与运行图（Building and Running Graphs）</h2>
+<p>使用图提交工作分为三个截然不同的阶段：<strong>定义（definition）</strong>、<strong>实例化（instantiation）</strong>和<strong>执行（execution）</strong>。</p>
+<ul>
+<li>在<strong>定义（definition）</strong>或<strong>创建（creation）</strong>阶段，程序创建对图中各项操作及其相互依赖关系的描述。</li>
+<li><strong>实例化（instantiation）</strong>阶段对图模板拍摄一份快照，执行合法性校验，并提前完成大量工作配置与初始化，旨在最大限度减少启动时的开销。实例化后得到的对象称为<strong>可执行图（executable graph）</strong>。</li>
+<li><strong>可执行图（executable graph）</strong>可以像其他任何 CUDA 工作一样被启动到某个流中，且无需重复实例化即可被反复启动任意多次。</li>
+</ul>
+<h3 id="4221-图的创建graph-creation">4.2.2.1. 图的创建（Graph Creation）</h3>
+<p>图可以通过两种机制创建：使用显式图 API（Graph API）以及通过流捕获（stream capture）。</p>
+<h4>4.2.2.1.1. 显式图 API（Graph APIs）</h4>
+<p>以下示例（省略了声明与其他样板代码）展示了如何创建下图所示的图结构。请注意其中使用 <code>cudaGraphCreate()</code> 创建空图，并使用 <code>cudaGraphAddNode()</code> 添加核函数节点及其依赖关系。CUDA Runtime API 文档列出了所有可用于添加节点和依赖的函数。</p>
+<figure class="book-figure"><img src="../assets/images/create-a-graph.png" alt="图 25：使用显式图 API 创建包含四个核函数节点的菱形依赖图示例" loading="lazy" /><figcaption>图 25：使用显式图 API 创建包含四个核函数节点的菱形依赖图示例</figcaption></figure>
+<p><em>图 25：使用图 API 创建图示例（Creating a Graph Using Graph APIs Example）。</em></p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Create the graph - it starts out empty</span>
+<span class="hljs-built_in">cudaGraphCreate</span>(&amp;graph, <span class="hljs-number">0</span>);
+
+<span class="hljs-comment">// Create the nodes and their dependencies</span>
+cudaGraphNode_t nodes[<span class="hljs-number">4</span>];
+cudaGraphNodeParams kParams = { cudaGraphNodeTypeKernel };
+kParams.kernel.func         = (<span class="hljs-type">void</span> *)kernelName;
+kParams.kernel.gridDim.x    = kParams.kernel.gridDim.y  = kParams.kernel.gridDim.z  = <span class="hljs-number">1</span>;
+kParams.kernel.blockDim.x   = kParams.kernel.blockDim.y = kParams.kernel.blockDim.z = <span class="hljs-number">1</span>;
+
+<span class="hljs-built_in">cudaGraphAddNode</span>(&amp;nodes[<span class="hljs-number">0</span>], graph, <span class="hljs-literal">NULL</span>, <span class="hljs-literal">NULL</span>, <span class="hljs-number">0</span>, &amp;kParams);
+<span class="hljs-built_in">cudaGraphAddNode</span>(&amp;nodes[<span class="hljs-number">1</span>], graph, &amp;nodes[<span class="hljs-number">0</span>], <span class="hljs-literal">NULL</span>, <span class="hljs-number">1</span>, &amp;kParams);
+<span class="hljs-built_in">cudaGraphAddNode</span>(&amp;nodes[<span class="hljs-number">2</span>], graph, &amp;nodes[<span class="hljs-number">0</span>], <span class="hljs-literal">NULL</span>, <span class="hljs-number">1</span>, &amp;kParams);
+<span class="hljs-built_in">cudaGraphAddNode</span>(&amp;nodes[<span class="hljs-number">3</span>], graph, &amp;nodes[<span class="hljs-number">1</span>], <span class="hljs-literal">NULL</span>, <span class="hljs-number">2</span>, &amp;kParams);
+</code></pre>
+<p>上述示例通过四个带有依赖关系的核函数节点演示了一张极简图的创建过程。在实际应用中，通常还会添加内存拷贝（memcpy）和内存填充（memset）等内存操作节点。关于所有用于添加节点的图 API 完整参考，请参阅《CUDA Runtime API 文档》。</p>
+<blockquote>
+<p><strong>注意</strong>：CUDA 图 API 最初为每种节点类型都提供了独立的添加函数，例如 <code>cudaGraphAddKernelNode()</code> 或 <code>cudaGraphAddMemcpyNode()</code>。这些接口现已被单一的多态函数 <code>cudaGraphAddNode()</code> 所取代——该函数通过节点参数结构体的 <code>.type</code> 字段来判断正在添加的节点类型。非多态 API 将在未来被弃用，使用图 API 添加节点时推荐使用 <code>cudaGraphAddNode()</code>。</p>
+</blockquote>
+<h4>4.2.2.1.2. 流捕获（Stream Capture）</h4>
+<p>流捕获提供了一种从现有基于流的 API 直接创建图的机制。只需用 <code>cudaStreamBeginCapture()</code> 和 <code>cudaStreamEndCapture()</code> 将一段向流提交工作的代码（包括既有代码）包裹起来即可，如下所示：</p>
+<pre><code class="hljs language-cpp">cudaGraph_t graph;
+
+<span class="hljs-built_in">cudaStreamBeginCapture</span>(stream);
+
+kernel_A&lt;&lt;&lt; ..., stream &gt;&gt;&gt;(...);
+kernel_B&lt;&lt;&lt; ..., stream &gt;&gt;&gt;(...);
+<span class="hljs-built_in">libraryCall</span>(stream);
+kernel_C&lt;&lt;&lt; ..., stream &gt;&gt;&gt;(...);
+
+<span class="hljs-built_in">cudaStreamEndCapture</span>(stream, &amp;graph);
+</code></pre>
+<p>调用 <code>cudaStreamBeginCapture()</code> 会将目标流置于<strong>捕获模式（capture mode）</strong>。当一个流处于捕获模式时，提交到该流的工作并不会真正入队执行，而是会被逐步追加到一张正在构建的内部图中。随后调用 <code>cudaStreamEndCapture()</code> 即可返回这张图，同时结束该流的捕获模式。这种正由流捕获动态构建中的图称为<strong>捕获图（capture graph）</strong>。</p>
+<p>流捕获可以用于除 <code>cudaStreamLegacy</code>（即“NULL 流”）之外的任何 CUDA 流。注意，流捕获<strong>可以</strong>用于 <code>cudaStreamPerThread</code>。如果程序原本使用的是传统默认流（legacy stream），通常可以在不改变程序功能的前提下将流 0 重新定义为每线程默认流（per-thread stream），详见“阻塞流、非阻塞流与默认流”一节。</p>
+<p>可以调用 <code>cudaStreamIsCapturing()</code> 查询某个流当前是否正处于捕获模式。</p>
+<p>此外，还可以调用 <code>cudaStreamBeginCaptureToGraph()</code> 将工作捕获到一张已存在的图中——此时工作不再捕获到内部新建的图，而是直接捕获到用户提供的目标图中。</p>
+<h5>4.2.2.1.2.1. 跨流依赖与事件（Cross-stream Dependencies and Events）</h5>
+<p>流捕获能够处理通过 <code>cudaEventRecord()</code> 和 <code>cudaStreamWaitEvent()</code> 表达的跨流依赖，前提是被等待的事件是在同一张捕获图中记录的。</p>
+<p>当事件在处于捕获模式的流中被记录时，会产生一个<strong>捕获事件（captured event）</strong>。捕获事件在语义上代表捕获图中的一组节点。</p>
+<p>当另一个流等待某个捕获事件时，如果该流尚未处于捕获模式，它会被自动拉入捕获模式，并且该流中提交的下一个操作将额外依赖于该捕获事件所代表的节点集合。至此，这两条流都向同一张捕获图进行捕获。</p>
+<p>当流捕获中存在跨流依赖时，<code>cudaStreamEndCapture()</code> 仍然必须在最初调用 <code>cudaStreamBeginCapture()</code> 的那条流上调用；这条流称为<strong>源流（origin stream）</strong>。所有因事件依赖而被拉入同一张捕获图的其他流，最终都必须通过事件重新汇合（join）回源流，如下图所示代码。调用 <code>cudaStreamEndCapture()</code> 后，所有正在向该捕获图进行捕获的流都会退出捕获模式。如果有任何分支流未能汇合回源流，整个捕获操作将会失败。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// stream1 is the origin stream</span>
+<span class="hljs-built_in">cudaStreamBeginCapture</span>(stream1);
+
+kernel_A&lt;&lt;&lt; ..., stream1 &gt;&gt;&gt;(...);
+
+<span class="hljs-comment">// Fork into stream2</span>
+<span class="hljs-built_in">cudaEventRecord</span>(event1, stream1);
+<span class="hljs-built_in">cudaStreamWaitEvent</span>(stream2, event1);
+
+kernel_B&lt;&lt;&lt; ..., stream1 &gt;&gt;&gt;(...);
+kernel_C&lt;&lt;&lt; ..., stream2 &gt;&gt;&gt;(...);
+
+<span class="hljs-comment">// Join stream2 back to origin stream (stream1)</span>
+<span class="hljs-built_in">cudaEventRecord</span>(event2, stream2);
+<span class="hljs-built_in">cudaStreamWaitEvent</span>(stream1, event2);
+
+kernel_D&lt;&lt;&lt; ..., stream1 &gt;&gt;&gt;(...);
+
+<span class="hljs-comment">// End capture in the origin stream</span>
+<span class="hljs-built_in">cudaStreamEndCapture</span>(stream1, &amp;graph);
+
+<span class="hljs-comment">// stream1 and stream2 no longer in capture mode</span>
+</code></pre>
+<p>上述代码最终返回的图结构与图 25 所示完全一致。</p>
+<blockquote>
+<p><strong>注意</strong>：当一条流退出捕获模式后，尽管中间被捕获的操作并未真正入队到该流执行，但后续提交到该流的下一个非捕获操作（如果有）依然会对进入捕获模式之前最近一次的非捕获操作保持依赖关系。</p>
+</blockquote>
+<h5>4.2.2.1.2.2. 禁止与未支持的操作（Prohibited and Unhandled Operations）</h5>
+<p>对正在被捕获的流或捕获事件进行同步或查询其执行状态都是非法的，因为它们并不代表已调度执行的工作。同样，当某个设备或上下文中存在任意一条处于捕获模式的流时，对涵盖该流的更宽泛句柄（例如设备句柄或上下文句柄）进行执行状态查询或同步也是非法的。</p>
+<p>当同一上下文中存在任意一条正在被捕获、且创建时未指定 <code>cudaStreamNonBlocking</code> 标志的流时，任何尝试使用传统默认流（legacy stream）的操作都是非法的。原因在于传统默认流在语义上始终涵盖这些阻塞流：向传统默认流提交工作会在其与被捕获流之间建立依赖关系，而查询或同步传统默认流则等价于查询或同步正在被捕获的流。</p>
+<p>因此，在这种情况下调用同步 API 同样是非法的。例如 <code>cudaMemcpy()</code> 会将工作提交到传统默认流并在返回前对其进行同步，因而在捕获期间调用会导致错误。</p>
+<blockquote>
+<p><strong>注意</strong>：作为一项通用规则，当某个依赖关系会把“被捕获的操作”与“未被捕获而是直接入队执行的操作”连接在一起时，CUDA 宁可返回错误，也不会静默忽略该依赖。唯一的例外是流进入或退出捕获模式的时刻：这一模式切换会切断紧邻切换前后的流中操作之间的依赖关系。</p>
+</blockquote>
+<p>在正处于捕获模式的流中等待属于另一张捕获图的捕获事件（即试图合并两张独立的捕获图）是非法的。在正处于捕获模式的流中等待一个非捕获事件且未指定 <code>cudaEventWaitExternal</code> 标志同样是非法的。</p>
+<p>还有少数向流中提交异步操作的 API 目前尚未被图支持，若对正在捕获的流调用这些 API（例如 <code>cudaStreamAttachMemAsync()</code>），将直接返回错误。</p>
+<h5>4.2.2.1.2.3. 失效机制（Invalidation）</h5>
+<p>在流捕获期间一旦尝试执行非法操作，所有与之关联的捕获图都会被标记为<strong>已失效（invalidated）</strong>。当捕获图失效后，继续使用任何正在向该图捕获的流或与之关联的捕获事件都是非法的且会返回错误，直到调用 <code>cudaStreamEndCapture()</code> 结束捕获。该调用会将所有相关流退出捕获模式，同时返回一个错误码和一个 <code>NULL</code> 图句柄。</p>
+<h5>4.2.2.1.2.4. 捕获内省（Capture Introspection）</h5>
+<p>可以使用 <code>cudaStreamGetCaptureInfo()</code> 对正在进行的流捕获操作进行内省检查。该函数允许用户获取当前捕获状态、该次捕获的进程内唯一 ID、底层的图对象，以及该流中下一个将被捕获节点的依赖列表与边数据。借助这些依赖信息，开发者可以获取该流中最近一次被捕获节点的句柄。</p>
+<h4>4.2.2.1.3. 综合示例（Putting It All Together）</h4>
+<p>图 25 的示例经过简化，仅用于从概念上展示一张小型图。在实际使用 CUDA 图的应用程序中，无论是采用显式图 API 还是流捕获，实现都会更加完整和复杂。下面的代码并排对比了使用显式图 API 与流捕获两种方式来构建执行两阶段归约（two stage reduction）算法的 CUDA 图。</p>
+<p>图 26 展示了该 CUDA 图的结构，它通过对下方代码调用 <code>cudaGraphDebugDotPrint</code> 导出并在做少量可读性微调后使用 Graphviz 渲染而成。</p>
+<figure class="book-figure"><img src="../assets/images/cuda_graph_reduction.png" alt="图 26：两阶段归约核函数的 CUDA 图示例，包含 H2D 拷贝、一级归约、最终归约、D2H 拷贝与主机回调五个串行节点" loading="lazy" /><figcaption>图 26：两阶段归约核函数的 CUDA 图示例，包含 H2D 拷贝、一级归约、最终归约、D2H 拷贝与主机回调五个串行节点</figcaption></figure>
+<p><em>图 26：使用两阶段归约核函数的 CUDA 图示例（CUDA graph example using two stage reduction kernel）。</em></p>
+<p><strong>显式图 API（Graph API）版本</strong>：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">cudaGraphsManual</span><span class="hljs-params">(<span class="hljs-type">float</span>  *inputVec_h,
+                      <span class="hljs-type">float</span>  *inputVec_d,
+                      <span class="hljs-type">double</span> *outputVec_d,
+                      <span class="hljs-type">double</span> *result_d,
+                      <span class="hljs-type">size_t</span>  inputSize,
+                      <span class="hljs-type">size_t</span>  numOfBlocks)</span>
+</span>{
+    cudaStream_t                 streamForGraph;
+    cudaGraph_t                  graph;
+    std::vector&lt;cudaGraphNode_t&gt; nodeDependencies;
+    cudaGraphNode_t              memcpyNode, kernelNode;
+    <span class="hljs-type">double</span>                       result_h = <span class="hljs-number">0.0</span>;
+
+    <span class="hljs-built_in">cudaStreamCreate</span>(&amp;streamForGraph);
+
+    <span class="hljs-comment">// cudaGraphAddNode is the unified node-creation API: one call for every node type,</span>
+    <span class="hljs-comment">// driven by a cudaGraphNodeParams struct (a .type tag + a union of per-type params).</span>
+    <span class="hljs-comment">// It replaces the previously used cudaGraphAddMemcpyNode/cudaGraphAddKernelNode calls. The struct</span>
+    <span class="hljs-comment">// has reserved fields that must be zero, so it is re-zeroed with &quot;= {}&quot; before each node below.</span>
+    cudaGraphNodeParams nodeParams   = {};
+    cudaMemcpy3DParms   memcpyParams = {<span class="hljs-number">0</span>};
+
+    memcpyParams.srcArray = <span class="hljs-literal">NULL</span>;
+    memcpyParams.srcPos   = <span class="hljs-built_in">make_cudaPos</span>(<span class="hljs-number">0</span>, <span class="hljs-number">0</span>, <span class="hljs-number">0</span>);
+    memcpyParams.srcPtr   = <span class="hljs-built_in">make_cudaPitchedPtr</span>(inputVec_h, <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>) * inputSize, inputSize, <span class="hljs-number">1</span>);
+    memcpyParams.dstArray = <span class="hljs-literal">NULL</span>;
+    memcpyParams.dstPos   = <span class="hljs-built_in">make_cudaPos</span>(<span class="hljs-number">0</span>, <span class="hljs-number">0</span>, <span class="hljs-number">0</span>);
+    memcpyParams.dstPtr   = <span class="hljs-built_in">make_cudaPitchedPtr</span>(inputVec_d, <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>) * inputSize, inputSize, <span class="hljs-number">1</span>);
+    memcpyParams.extent   = <span class="hljs-built_in">make_cudaExtent</span>(<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>) * inputSize, <span class="hljs-number">1</span>, <span class="hljs-number">1</span>);
+    memcpyParams.kind     = cudaMemcpyHostToDevice;
+
+    <span class="hljs-comment">// Create an empty graph; nodes and edges will be added below.</span>
+    <span class="hljs-built_in">cudaGraphCreate</span>(&amp;graph, <span class="hljs-number">0</span>);
+
+    <span class="hljs-comment">// Node 1: H2D memcpy — no dependencies (NULL, 0), so it can start immediately.</span>
+    <span class="hljs-comment">// For a memcpy node the cudaMemcpy3DParms goes into nodeParams.memcpy.copyParams</span>
+    <span class="hljs-comment">// (the .memcpy union member is a wrapper struct, so the copy descriptor nests one level deeper).</span>
+    nodeParams                   = {};
+    nodeParams.type              = cudaGraphNodeTypeMemcpy;
+    nodeParams.memcpy.copyParams = memcpyParams;
+    <span class="hljs-built_in">cudaGraphAddNode</span>(&amp;memcpyNode, graph, <span class="hljs-literal">NULL</span>, <span class="hljs-comment">/*dependencyData=*/</span><span class="hljs-literal">NULL</span>, <span class="hljs-number">0</span>, &amp;nodeParams);
+
+    <span class="hljs-comment">// Make the next node wait for this memcpy to finish before starting.</span>
+    nodeDependencies.<span class="hljs-built_in">push_back</span>(memcpyNode);
+
+    <span class="hljs-type">void</span> *kernelArgs[<span class="hljs-number">4</span>] = {(<span class="hljs-type">void</span> *)&amp;inputVec_d, (<span class="hljs-type">void</span> *)&amp;outputVec_d, &amp;inputSize, &amp;numOfBlocks};
+
+    <span class="hljs-comment">// Node 2: first reduction kernel — depends on the H2D memcpy completing.</span>
+    <span class="hljs-comment">// Kernel params are set directly on the .kernel union member.</span>
+    nodeParams                       = {};
+    nodeParams.type                  = cudaGraphNodeTypeKernel;
+    nodeParams.kernel.func           = (<span class="hljs-type">void</span> *)reduce;
+    nodeParams.kernel.gridDim        = <span class="hljs-built_in">dim3</span>(numOfBlocks, <span class="hljs-number">1</span>, <span class="hljs-number">1</span>);
+    nodeParams.kernel.blockDim       = <span class="hljs-built_in">dim3</span>(THREADS_PER_BLOCK, <span class="hljs-number">1</span>, <span class="hljs-number">1</span>);
+    nodeParams.kernel.sharedMemBytes = <span class="hljs-number">0</span>;
+    nodeParams.kernel.kernelParams   = (<span class="hljs-type">void</span> **)kernelArgs;
+    nodeParams.kernel.extra          = <span class="hljs-literal">NULL</span>;
+    <span class="hljs-built_in">cudaGraphAddNode</span>(
+        &amp;kernelNode, graph, nodeDependencies.<span class="hljs-built_in">data</span>(), <span class="hljs-comment">/*dependencyData=*/</span><span class="hljs-literal">NULL</span>, nodeDependencies.<span class="hljs-built_in">size</span>(), &amp;nodeParams);
+
+    <span class="hljs-comment">// Move dependency forward: the next node waits for this kernel.</span>
+    nodeDependencies.<span class="hljs-built_in">clear</span>();
+    nodeDependencies.<span class="hljs-built_in">push_back</span>(kernelNode);
+
+    <span class="hljs-type">void</span> *kernelArgs2[<span class="hljs-number">3</span>] = {(<span class="hljs-type">void</span> *)&amp;outputVec_d, (<span class="hljs-type">void</span> *)&amp;result_d, &amp;numOfBlocks};
+
+    <span class="hljs-comment">// Node 3: final reduction kernel — depends on Node 2.</span>
+    nodeParams                       = {};
+    nodeParams.type                  = cudaGraphNodeTypeKernel;
+    nodeParams.kernel.func           = (<span class="hljs-type">void</span> *)reduceFinal;
+    nodeParams.kernel.gridDim        = <span class="hljs-built_in">dim3</span>(<span class="hljs-number">1</span>, <span class="hljs-number">1</span>, <span class="hljs-number">1</span>);
+    nodeParams.kernel.blockDim       = <span class="hljs-built_in">dim3</span>(THREADS_PER_BLOCK, <span class="hljs-number">1</span>, <span class="hljs-number">1</span>);
+    nodeParams.kernel.sharedMemBytes = <span class="hljs-number">0</span>;
+    nodeParams.kernel.kernelParams   = kernelArgs2;
+    nodeParams.kernel.extra          = <span class="hljs-literal">NULL</span>;
+    <span class="hljs-built_in">cudaGraphAddNode</span>(
+        &amp;kernelNode, graph, nodeDependencies.<span class="hljs-built_in">data</span>(), <span class="hljs-comment">/*dependencyData=*/</span><span class="hljs-literal">NULL</span>, nodeDependencies.<span class="hljs-built_in">size</span>(), &amp;nodeParams);
+    nodeDependencies.<span class="hljs-built_in">clear</span>();
+    nodeDependencies.<span class="hljs-built_in">push_back</span>(kernelNode);
+
+    <span class="hljs-built_in">memset</span>(&amp;memcpyParams, <span class="hljs-number">0</span>, <span class="hljs-keyword">sizeof</span>(memcpyParams));
+
+    memcpyParams.srcArray = <span class="hljs-literal">NULL</span>;
+    memcpyParams.srcPos   = <span class="hljs-built_in">make_cudaPos</span>(<span class="hljs-number">0</span>, <span class="hljs-number">0</span>, <span class="hljs-number">0</span>);
+    memcpyParams.srcPtr   = <span class="hljs-built_in">make_cudaPitchedPtr</span>(result_d, <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">double</span>), <span class="hljs-number">1</span>, <span class="hljs-number">1</span>);
+    memcpyParams.dstArray = <span class="hljs-literal">NULL</span>;
+    memcpyParams.dstPos   = <span class="hljs-built_in">make_cudaPos</span>(<span class="hljs-number">0</span>, <span class="hljs-number">0</span>, <span class="hljs-number">0</span>);
+    memcpyParams.dstPtr   = <span class="hljs-built_in">make_cudaPitchedPtr</span>(&amp;result_h, <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">double</span>), <span class="hljs-number">1</span>, <span class="hljs-number">1</span>);
+    memcpyParams.extent   = <span class="hljs-built_in">make_cudaExtent</span>(<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">double</span>), <span class="hljs-number">1</span>, <span class="hljs-number">1</span>);
+    memcpyParams.kind     = cudaMemcpyDeviceToHost;
+
+    <span class="hljs-comment">// Node 4: D2H memcpy — copies the scalar result back to the host.</span>
+    <span class="hljs-comment">// Again the copy descriptor nests in nodeParams.memcpy.copyParams.</span>
+    nodeParams                   = {};
+    nodeParams.type              = cudaGraphNodeTypeMemcpy;
+    nodeParams.memcpy.copyParams = memcpyParams;
+    <span class="hljs-built_in">cudaGraphAddNode</span>(&amp;memcpyNode, graph, nodeDependencies.<span class="hljs-built_in">data</span>(), <span class="hljs-comment">/*dependencyData=*/</span><span class="hljs-literal">NULL</span>, nodeDependencies.<span class="hljs-built_in">size</span>(), &amp;nodeParams);
+    nodeDependencies.<span class="hljs-built_in">clear</span>();
+    nodeDependencies.<span class="hljs-built_in">push_back</span>(memcpyNode);
+
+    cudaGraphNode_t hostNode;
+    callBackData_t  hostFnData;
+    hostFnData.data    = &amp;result_h;
+    hostFnData.fn_name = <span class="hljs-string">&quot;cudaGraphsManual&quot;</span>;
+
+    <span class="hljs-comment">// Node 5: host callback — runs on the CPU after the D2H copy completes.</span>
+    <span class="hljs-comment">// The .host member is cudaHostNodeParamsV2 (fn + userData, plus a syncMode field</span>
+    <span class="hljs-comment">// left at 0 by the zero-init above).</span>
+    nodeParams               = {};
+    nodeParams.type          = cudaGraphNodeTypeHost;
+    nodeParams.host.fn       = myHostNodeCallback;
+    nodeParams.host.userData = &amp;hostFnData;
+    <span class="hljs-built_in">cudaGraphAddNode</span>(&amp;hostNode, graph, nodeDependencies.<span class="hljs-built_in">data</span>(), <span class="hljs-comment">/*dependencyData=*/</span><span class="hljs-literal">NULL</span>, nodeDependencies.<span class="hljs-built_in">size</span>(), &amp;nodeParams);
+
+    <span class="hljs-type">size_t</span> numNodes = <span class="hljs-number">0</span>;
+    <span class="hljs-built_in">cudaGraphGetNodes</span>(graph, <span class="hljs-literal">NULL</span>, &amp;numNodes);
+    <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Graph node count: %zu\n&quot;</span>, numNodes);
+
+    <span class="hljs-comment">// Instantiate: compile the graph into an executable form (one-time cost).</span>
+    <span class="hljs-comment">// This is where CUDA optimizes the schedule; repeated launches reuse this.</span>
+    cudaGraphExec_t graphExec;
+    <span class="hljs-built_in">cudaGraphInstantiate</span>(&amp;graphExec, graph, <span class="hljs-literal">NULL</span>, <span class="hljs-literal">NULL</span>, <span class="hljs-number">0</span>);
+
+    <span class="hljs-comment">// Demonstrates cudaGraphClone — in practice, cloning is useful when multiple CPU</span>
+    <span class="hljs-comment">// threads need to launch the same graph concurrently, each with its own independent graphExec.</span>
+    cudaGraph_t     clonedGraph;
+    cudaGraphExec_t clonedGraphExec;
+    <span class="hljs-built_in">cudaGraphClone</span>(&amp;clonedGraph, graph);
+    <span class="hljs-built_in">cudaGraphInstantiate</span>(&amp;clonedGraphExec, clonedGraph, <span class="hljs-literal">NULL</span>, <span class="hljs-literal">NULL</span>, <span class="hljs-number">0</span>);
+
+    <span class="hljs-comment">// Refill the host input before each launch so the graph&#x27;s H2D copy processes</span>
+    <span class="hljs-comment">// new data every time — one instantiated graph reused for different data.</span>
+    <span class="hljs-comment">// The per-iteration sync ensures that copy finishes before we overwrite the buffer.</span>
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; GRAPH_LAUNCH_ITERATIONS; i++) {
+        <span class="hljs-built_in">init_input</span>(inputVec_h, inputSize);
+        <span class="hljs-built_in">cudaGraphLaunch</span>(graphExec, streamForGraph);
+        <span class="hljs-built_in">cudaStreamSynchronize</span>(streamForGraph);
+    }
+
+    <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;\nCloned graph:\n&quot;</span>);
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; GRAPH_LAUNCH_ITERATIONS; i++) {
+        <span class="hljs-built_in">init_input</span>(inputVec_h, inputSize);
+        <span class="hljs-built_in">cudaGraphLaunch</span>(clonedGraphExec, streamForGraph);
+        <span class="hljs-built_in">cudaStreamSynchronize</span>(streamForGraph);
+    }
+
+    <span class="hljs-built_in">cudaGraphExecDestroy</span>(graphExec);
+    <span class="hljs-built_in">cudaGraphExecDestroy</span>(clonedGraphExec);
+    <span class="hljs-built_in">cudaGraphDestroy</span>(graph);
+    <span class="hljs-built_in">cudaGraphDestroy</span>(clonedGraph);
+    <span class="hljs-built_in">cudaStreamDestroy</span>(streamForGraph);
+}
+</code></pre>
+<p><strong>流捕获（Stream Capture）版本</strong>：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">cudaGraphsUsingStreamCapture</span><span class="hljs-params">(<span class="hljs-type">float</span>  *inputVec_h,
+                                  <span class="hljs-type">float</span>  *inputVec_d,
+                                  <span class="hljs-type">double</span> *outputVec_d,
+                                  <span class="hljs-type">double</span> *result_d,
+                                  <span class="hljs-type">size_t</span>  inputSize,
+                                  <span class="hljs-type">size_t</span>  numOfBlocks)</span>
+</span>{
+    cudaStream_t stream1, streamForGraph;
+    cudaGraph_t  graph;
+    <span class="hljs-type">double</span>       result_h = <span class="hljs-number">0.0</span>;
+
+    <span class="hljs-built_in">cudaStreamCreate</span>(&amp;stream1);
+    <span class="hljs-built_in">cudaStreamCreate</span>(&amp;streamForGraph);
+
+    <span class="hljs-comment">// Begin capture: operations issued to stream1 are recorded, not executed.</span>
+    <span class="hljs-built_in">cudaStreamBeginCapture</span>(stream1, cudaStreamCaptureModeGlobal);
+
+    <span class="hljs-built_in">cudaMemcpyAsync</span>(inputVec_d, inputVec_h, <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>) * inputSize, cudaMemcpyDefault, stream1);
+
+    reduce&lt;&lt;&lt;numOfBlocks, THREADS_PER_BLOCK, <span class="hljs-number">0</span>, stream1&gt;&gt;&gt;(inputVec_d, outputVec_d, inputSize, numOfBlocks);
+
+    reduceFinal&lt;&lt;&lt;<span class="hljs-number">1</span>, THREADS_PER_BLOCK, <span class="hljs-number">0</span>, stream1&gt;&gt;&gt;(outputVec_d, result_d, numOfBlocks);
+    <span class="hljs-built_in">cudaMemcpyAsync</span>(&amp;result_h, result_d, <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">double</span>), cudaMemcpyDefault, stream1);
+
+    callBackData_t hostFnData = {<span class="hljs-number">0</span>};
+    hostFnData.data           = &amp;result_h;
+    hostFnData.fn_name        = <span class="hljs-string">&quot;cudaGraphsUsingStreamCapture&quot;</span>;
+    <span class="hljs-built_in">cudaLaunchHostFunc</span>(stream1, myHostNodeCallback, &amp;hostFnData);
+
+    <span class="hljs-comment">// End capture: the runtime builds a graph from everything recorded above.</span>
+    <span class="hljs-comment">// The resulting graph is structurally identical to the one built manually.</span>
+    <span class="hljs-built_in">cudaStreamEndCapture</span>(stream1, &amp;graph);
+
+    <span class="hljs-type">size_t</span> numNodes = <span class="hljs-number">0</span>;
+    <span class="hljs-built_in">cudaGraphGetNodes</span>(graph, <span class="hljs-literal">NULL</span>, &amp;numNodes);
+    <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Graph node count: %zu\n&quot;</span>, numNodes);
+
+    <span class="hljs-comment">// Instantiate the captured graph into an executable form.</span>
+    cudaGraphExec_t graphExec;
+    <span class="hljs-built_in">cudaGraphInstantiate</span>(&amp;graphExec, graph, <span class="hljs-literal">NULL</span>, <span class="hljs-literal">NULL</span>, <span class="hljs-number">0</span>);
+
+    <span class="hljs-comment">// Demonstrates cudaGraphClone — in practice, cloning is useful when multiple CPU</span>
+    <span class="hljs-comment">// threads need to launch the same graph concurrently, each with its own independent graphExec.</span>
+    cudaGraph_t     clonedGraph;
+    cudaGraphExec_t clonedGraphExec;
+    <span class="hljs-built_in">cudaGraphClone</span>(&amp;clonedGraph, graph);
+    <span class="hljs-built_in">cudaGraphInstantiate</span>(&amp;clonedGraphExec, clonedGraph, <span class="hljs-literal">NULL</span>, <span class="hljs-literal">NULL</span>, <span class="hljs-number">0</span>);
+
+    <span class="hljs-comment">// Refill the host input before each launch so the graph&#x27;s H2D copy processes</span>
+    <span class="hljs-comment">// new data every time — one instantiated graph reused for different data.</span>
+    <span class="hljs-comment">// The per-iteration sync ensures that copy finishes before we overwrite the buffer.</span>
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; GRAPH_LAUNCH_ITERATIONS; i++) {
+        <span class="hljs-built_in">init_input</span>(inputVec_h, inputSize);
+        <span class="hljs-built_in">cudaGraphLaunch</span>(graphExec, streamForGraph);
+        <span class="hljs-built_in">cudaStreamSynchronize</span>(streamForGraph);
+    }
+
+    <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;\nCloned graph:\n&quot;</span>);
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; GRAPH_LAUNCH_ITERATIONS; i++) {
+        <span class="hljs-built_in">init_input</span>(inputVec_h, inputSize);
+        <span class="hljs-built_in">cudaGraphLaunch</span>(clonedGraphExec, streamForGraph);
+        <span class="hljs-built_in">cudaStreamSynchronize</span>(streamForGraph);
+    }
+
+    <span class="hljs-built_in">cudaGraphExecDestroy</span>(graphExec);
+    <span class="hljs-built_in">cudaGraphExecDestroy</span>(clonedGraphExec);
+    <span class="hljs-built_in">cudaGraphDestroy</span>(graph);
+    <span class="hljs-built_in">cudaGraphDestroy</span>(clonedGraph);
+    <span class="hljs-built_in">cudaStreamDestroy</span>(stream1);
+    <span class="hljs-built_in">cudaStreamDestroy</span>(streamForGraph);
+}
+</code></pre>
+<h3 id="4222-图的实例化graph-instantiation">4.2.2.2. 图的实例化（Graph Instantiation）</h3>
+<p>无论图是通过显式图 API 还是流捕获创建的，在启动之前都必须先进行实例化以生成可执行图。假设 <code>cudaGraph_t graph</code> 已经成功创建，以下代码会将其图模板实例化为可执行图 <code>cudaGraphExec_t graphExec</code>：</p>
+<pre><code class="hljs language-cpp">cudaGraphExec_t graphExec;
+<span class="hljs-built_in">cudaGraphInstantiate</span>(&amp;graphExec, graph, <span class="hljs-number">0</span>);
+</code></pre>
+<h3 id="4223-图的执行graph-execution">4.2.2.3. 图的执行（Graph Execution）</h3>
+<p>图在创建并实例化为可执行图后即可被启动执行。假设 <code>cudaGraphExec_t graphExec</code> 已成功创建，以下代码片段会将其启动到指定流中：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-built_in">cudaGraphLaunch</span>(graphExec, stream);
+</code></pre>
+<p>将上述流程串联起来，沿用 4.2.2.1.2 节的流捕获示例，完整地创建、实例化并启动一张图的代码如下：</p>
+<pre><code class="hljs language-cpp">cudaGraph_t graph;
+
+<span class="hljs-built_in">cudaStreamBeginCapture</span>(stream);
+
+kernel_A&lt;&lt;&lt; ..., stream &gt;&gt;&gt;(...);
+kernel_B&lt;&lt;&lt; ..., stream &gt;&gt;&gt;(...);
+<span class="hljs-built_in">libraryCall</span>(stream);
+kernel_C&lt;&lt;&lt; ..., stream &gt;&gt;&gt;(...);
+
+<span class="hljs-built_in">cudaStreamEndCapture</span>(stream, &amp;graph);
+
+cudaGraphExec_t graphExec;
+<span class="hljs-built_in">cudaGraphInstantiate</span>(&amp;graphExec, graph, <span class="hljs-number">0</span>);
+<span class="hljs-built_in">cudaGraphLaunch</span>(graphExec, stream);
+</code></pre>
+<h2 id="423-更新已实例化的图updating-instantiated-graphs">4.2.3. 更新已实例化的图（Updating Instantiated Graphs）</h2>
+<p>当工作流发生变化时，原先实例化的图就会过时，需要加以修改。对图结构的重大变更（例如拓扑结构或节点类型的改变）必须重新实例化，因为与拓扑相关的优化需要重新执行。然而，在许多常见场景中，图的拓扑保持不变，仅有个别节点参数（如核函数参数、显存地址等）发生变化。针对这种情况，CUDA 提供了轻量级的<strong>图更新（Graph Update）</strong>机制，允许在不重建整张图的前提下原地修改部分节点参数，其效率远高于重新实例化。</p>
+<p>更新会在该图<strong>下一次启动</strong>时生效，因此不会影响此前已经发起的图执行——即便先前的图启动在调用更新时仍在 GPU 上运行。一张可执行图可以被反复更新并重新启动，因此同一个流中可以连续排队多次“更新—启动”序列。</p>
+<p>CUDA 提供了两种更新已实例化图参数的机制：<strong>整图更新（whole graph update）</strong>与<strong>单节点更新（individual node update）</strong>。整图更新允许用户提供一个拓扑完全一致、但节点携带新参数的 <code>cudaGraph_t</code> 对象；单节点更新则允许用户显式地逐个修改指定节点的参数。当需要更新的节点数量很大，或者调用方并不掌握图的内部拓扑（例如图是通过对第三方库调用做流捕获生成的）时，使用更新后的 <code>cudaGraph_t</code> 更为便捷；而当需要改动的节点很少且用户持有目标节点的句柄时，单节点更新更为可取——它跳过了拓扑结构校验以及对未改动节点的逐一比对，因此在多数情况下效率更高。</p>
+<p>此外，CUDA 还提供了单独启用（enable）或禁用（disable）各个节点的机制，且不影响这些节点当前保存的参数。</p>
+<p>下文将逐一详细介绍每种方法。</p>
+<h3 id="4231-整图更新whole-graph-update">4.2.3.1. 整图更新（Whole Graph Update）</h3>
+<p><code>cudaGraphExecUpdate()</code> 允许用一张拓扑完全一致的图（“更新图”，updating graph）中的参数来更新已实例化的图（“原始图”，original graph）。更新图的拓扑必须与用于实例化该 <code>cudaGraphExec_t</code> 的原始图完全相同；此外，指定依赖关系的顺序也必须一致；最后，CUDA 需要对汇节点（sink nodes，即没有出边/下游依赖节点的终端节点）保持一致的排序，CUDA 依赖特定 API 的调用顺序来确保汇节点排序一致。</p>
+<p>更明确地说，遵循以下规则即可确保 <code>cudaGraphExecUpdate()</code> 确定性地将原始图与更新图中的节点一一配对：</p>
+<ul>
+<li>对于任意正在捕获的流，作用于该流的 API 调用必须按相同顺序执行，包括事件等待及其他不直接对应节点创建的 API 调用。</li>
+<li>直接操作某个图节点入边的 API 调用（包括被捕获的流 API、节点添加 API 以及边添加/删除 API）必须按相同顺序执行；此外，通过数组向这些 API 传入依赖时，依赖在数组内部的排列顺序也必须一致。</li>
+<li>汇节点必须保持一致的排序。汇节点是指在调用 <code>cudaGraphExecUpdate()</code> 时，最终图中不存在下游依赖节点/出边的节点。以下操作（若存在）会影响汇节点排序，且作为一个整体集合必须以相同的顺序执行：
+<ul>
+<li>会产生汇节点的节点添加 API；</li>
+<li>会使某个节点变为汇节点的边删除操作；</li>
+<li>会将某个汇节点从正在捕获流的依赖集合中移除的 <code>cudaStreamUpdateCaptureDependencies()</code> 调用；</li>
+<li><code>cudaStreamEndCapture()</code>。</li>
+</ul>
+</li>
+</ul>
+<p>以下示例展示了如何使用该 API 更新已实例化的图：</p>
+<pre><code class="hljs language-cpp">cudaGraphExec_t graphExec = <span class="hljs-literal">NULL</span>;
+
+<span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; <span class="hljs-number">10</span>; i++) {
+    cudaGraph_t graph;
+    cudaGraphExecUpdateResult updateResult;
+    cudaGraphNode_t errorNode;
+
+    <span class="hljs-comment">// In this example we use stream capture to create the graph.</span>
+    <span class="hljs-comment">// You can also use the Graph API to produce a graph.</span>
+    <span class="hljs-built_in">cudaStreamBeginCapture</span>(stream, cudaStreamCaptureModeGlobal);
+
+    <span class="hljs-comment">// Call a user-defined, stream based workload, for example</span>
+    do_cuda_work(stream);
+
+    <span class="hljs-built_in">cudaStreamEndCapture</span>(stream, &amp;graph);
+
+    <span class="hljs-comment">// If we&#x27;ve already instantiated the graph, try to update it directly</span>
+    <span class="hljs-comment">// and avoid the instantiation overhead</span>
+    <span class="hljs-keyword">if</span> (graphExec != <span class="hljs-literal">NULL</span>) {
+        <span class="hljs-comment">// If the graph fails to update, errorNode will be set to the</span>
+        <span class="hljs-comment">// node causing the failure and updateResult will be set to a</span>
+        <span class="hljs-comment">// reason code.</span>
+        <span class="hljs-built_in">cudaGraphExecUpdate</span>(graphExec, graph, &amp;errorNode, &amp;updateResult);
+    }
+
+    <span class="hljs-comment">// Instantiate during the first iteration or whenever the update</span>
+    <span class="hljs-comment">// fails for any reason</span>
+    <span class="hljs-keyword">if</span> (graphExec == <span class="hljs-literal">NULL</span> || updateResult != cudaGraphExecUpdateSuccess) {
+
+        <span class="hljs-comment">// If a previous update failed, destroy the cudaGraphExec_t</span>
+        <span class="hljs-comment">// before re-instantiating it</span>
+        <span class="hljs-keyword">if</span> (graphExec != <span class="hljs-literal">NULL</span>) {
+            <span class="hljs-built_in">cudaGraphExecDestroy</span>(graphExec);
+        }
+        <span class="hljs-comment">// Instantiate graphExec from graph. The error node and</span>
+        <span class="hljs-comment">// error message parameters are unused here.</span>
+        <span class="hljs-built_in">cudaGraphInstantiate</span>(&amp;graphExec, graph, <span class="hljs-number">0</span>);
+    }
+
+    <span class="hljs-built_in">cudaGraphDestroy</span>(graph);
+    <span class="hljs-built_in">cudaGraphLaunch</span>(graphExec, stream);
+    <span class="hljs-built_in">cudaStreamSynchronize</span>(stream);
+}
+</code></pre>
+<p>典型的工作流是：先通过流捕获或显式图 API 创建初始的 <code>cudaGraph_t</code>，然后正常实例化并启动。完成首次启动后，再以相同方式构建一张新的 <code>cudaGraph_t</code> 并调用 <code>cudaGraphExecUpdate()</code>。如果更新成功（由上例中的 <code>updateResult</code> 参数指示），则直接启动更新后的 <code>cudaGraphExec_t</code>；如果因任何原因更新失败，则调用 <code>cudaGraphExecDestroy()</code> 销毁原有 <code>cudaGraphExec_t</code>，并调用 <code>cudaGraphInstantiate()</code> 重新实例化。</p>
+<p>你也可以直接修改原 <code>cudaGraph_t</code> 中的节点参数（例如调用 <code>cudaGraphKernelNodeSetParams()</code>）后再对 <code>cudaGraphExec_t</code> 执行整图更新，不过使用下一节介绍的显式单节点更新 API 往往更加高效。</p>
+<p>条件句柄（conditional handle）的标志位和默认值也会作为整图更新的一部分一并更新。</p>
+<p>更多用法与当前限制请参阅 Graph API 文档。</p>
+<h3 id="4232-单节点更新individual-node-update">4.2.3.2. 单节点更新（Individual Node Update）</h3>
+<p>已实例化图中各个节点的参数可以直接更新。这既省去了重新实例化的开销，也免去了构建新 <code>cudaGraph_t</code> 的成本。如果与图的总节点数相比需要修改的节点寥寥无几，采用单节点更新效果最佳。下表列出了可用于更新 <code>cudaGraphExec_t</code> 节点的方法：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>API</th>
+<th>节点类型</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cudaGraphExecKernelNodeSetParams()</code></td>
+<td>核函数节点（Kernel node）</td>
+</tr>
+<tr>
+<td><code>cudaGraphExecMemcpyNodeSetParams()</code></td>
+<td>内存拷贝节点（Memory copy node）</td>
+</tr>
+<tr>
+<td><code>cudaGraphExecMemsetNodeSetParams()</code></td>
+<td>内存填充节点（Memory set node）</td>
+</tr>
+<tr>
+<td><code>cudaGraphExecHostNodeSetParams()</code></td>
+<td>主机回调节点（Host node）</td>
+</tr>
+<tr>
+<td><code>cudaGraphExecChildGraphNodeSetParams()</code></td>
+<td>子图节点（Child graph node）</td>
+</tr>
+<tr>
+<td><code>cudaGraphExecEventRecordNodeSetEvent()</code></td>
+<td>事件记录节点（Event record node）</td>
+</tr>
+<tr>
+<td><code>cudaGraphExecEventWaitNodeSetEvent()</code></td>
+<td>事件等待节点（Event wait node）</td>
+</tr>
+<tr>
+<td><code>cudaGraphExecExternalSemaphoresSignalNodeSetParams()</code></td>
+<td>外部信号量触发节点（External semaphore signal node）</td>
+</tr>
+<tr>
+<td><code>cudaGraphExecExternalSemaphoresWaitNodeSetParams()</code></td>
+<td>外部信号量等待节点（External semaphore wait node）</td>
+</tr>
+</tbody>
+</table></div>
+<p>更多用法与当前限制请参阅 Graph API 文档。</p>
+<h3 id="4233-单节点启用与禁用individual-node-enable">4.2.3.3. 单节点启用与禁用（Individual Node Enable）</h3>
+<p>已实例化图中的核函数（kernel）、内存填充（memset）和内存拷贝（memcpy）节点可以通过 <code>cudaGraphNodeSetEnabled()</code> API 动态启用或禁用。这允许开发者构建一张包含所需功能超集的图，并在每次启动前按需定制实际生效的节点。节点的启用状态可通过 <code>cudaGraphNodeGetEnabled()</code> 查询。</p>
+<p>被禁用的节点在被重新启用之前，其功能等价于一个空节点（empty node）。启用或禁用操作不会影响节点保存的参数；节点的启用状态也不受单节点更新或 <code>cudaGraphExecUpdate()</code> 整图更新的影响。当节点处于禁用状态时对其进行的参数更新，会在该节点重新启用后生效。</p>
+<p>更多用法与当前限制请参阅 Graph API 文档。</p>
+<h3 id="4234-图更新限制graph-update-limitations">4.2.3.4. 图更新限制（Graph Update Limitations）</h3>
+<p><strong>核函数节点（Kernel nodes）</strong>：</p>
+<ul>
+<li>核函数所属的上下文（context）不能改变。</li>
+<li>如果节点原本的核函数未使用 CUDA 动态并行（CUDA dynamic parallelism），则不能将其更新为使用了 CUDA 动态并行的核函数。</li>
+</ul>
+<p><strong><code>cudaMemset</code> 与 <code>cudaMemcpy</code> 节点</strong>：</p>
+<ul>
+<li>操作数所分配或映射到的 CUDA 设备不能改变。</li>
+<li>源/目标内存必须与原源/目标内存分配自同一个上下文。</li>
+<li>仅支持更新一维（1D）的 <code>cudaMemset</code>/<code>cudaMemcpy</code> 节点。</li>
+</ul>
+<p><strong><code>memcpy</code> 节点的额外限制</strong>：</p>
+<ul>
+<li>不支持更改源或目标的内存类型（例如 <code>cudaPitchedPtr</code>、<code>cudaArray_t</code> 等），也不支持更改传输方向/类型（即 <code>cudaMemcpyKind</code>）。</li>
+</ul>
+<p><strong>外部信号量等待节点与触发节点</strong>：</p>
+<ul>
+<li>不支持更改信号量的数量。</li>
+</ul>
+<p><strong>条件节点（Conditional nodes）</strong>：</p>
+<ul>
+<li>条件句柄的创建与赋值顺序在两张图之间必须保持一致。</li>
+<li>不支持更改条件节点本身的参数（例如条件节点内的体图数量、节点上下文等）。</li>
+<li>修改条件体图内部节点的参数仍需遵守上述各类型节点的更新规则。</li>
+</ul>
+<p><strong>内存节点（Memory nodes）</strong>：</p>
+<ul>
+<li>如果某个 <code>cudaGraph_t</code> 当前已经被实例化为另一个 <code>cudaGraphExec_t</code>，则不能用该 <code>cudaGraph_t</code> 去更新其他 <code>cudaGraphExec_t</code>。</li>
+</ul>
+<p><strong>无限制节点</strong>：主机节点（host nodes）、事件记录节点（event record nodes）和事件等待节点（event wait nodes）的更新没有任何限制。</p>
+<h2 id="424-条件图节点conditional-graph-nodes">4.2.4. 条件图节点（Conditional Graph Nodes）</h2>
+<p>条件节点允许对包含在条件节点内部的图进行条件执行与循环执行。这使得动态与迭代工作流能够完全在图内部表达，从而将主机 CPU 解放出来并行处理其他任务。</p>
+<p>当条件节点的所有前置依赖满足时，条件值的求值直接在设备端（GPU）完成。条件节点可以是以下三种类型之一：</p>
+<ul>
+<li><strong>条件 <code>IF</code> 节点</strong>：在节点执行时，如果条件值非零，则执行其体图（body graph）一次。还可以提供一个可选的第二体图（<code>else</code> 分支），在节点执行时若条件值为零，则执行该第二体图一次。</li>
+<li><strong>条件 <code>WHILE</code> 节点</strong>：在节点执行时，如果条件值非零，则执行其体图，并持续循环执行该体图直至条件值变为零。</li>
+<li><strong>条件 <code>SWITCH</code> 节点</strong>：在节点执行时，如果条件值等于 $n$（从 0 开始索引），则执行第 $n$ 个体图一次；如果条件值不对应任何体图，则不启动任何体图。</li>
+</ul>
+<p>条件值通过<strong>条件句柄（conditional handle）</strong>访问，该句柄必须在创建条件节点之前先行创建。设备端代码可以通过 <code>cudaGraphSetConditional()</code> 设置条件值。在创建句柄时还可以指定一个默认值，该默认值会在每次图启动时自动生效。</p>
+<p>创建条件节点时，系统会自动生成空的体图并将句柄返回给用户以便填充。条件体图既可以使用显式图 API 填充，也可以通过 <code>cudaStreamBeginCaptureToGraph()</code> 进行流捕获填充。</p>
+<p>条件节点支持嵌套。</p>
+<h3 id="4241-条件句柄conditional-handles">4.2.4.1. 条件句柄（Conditional Handles）</h3>
+<p>条件值由 <code>cudaGraphConditionalHandle</code> 表示，通过 <code>cudaGraphConditionalHandleCreate()</code> 创建。</p>
+<p>每个句柄必须且只能关联到一个条件节点。句柄无法显式销毁，因此用户无需对其生命周期进行额外追踪。</p>
+<p>如果在创建句柄时指定了 <code>cudaGraphCondAssignDefault</code> 标志，那么在每次图执行开始时，条件值都会被自动初始化为指定的默认值。如果未提供该标志，则每次图执行开始时条件值是未定义的，代码不应假设条件值会在多次执行之间保留。</p>
+<p>句柄关联的默认值与标志位会在整图更新时同步更新。</p>
+<h3 id="4242-条件节点体图要求conditional-node-body-graph-requirements">4.2.4.2. 条件节点体图要求（Conditional Node Body Graph Requirements）</h3>
+<p><strong>通用要求</strong>：</p>
+<ul>
+<li>体图中的所有节点必须驻留在同一台设备上。</li>
+<li>体图只能包含核函数节点、空节点、内存拷贝节点、内存填充节点、子图节点以及条件节点。</li>
+</ul>
+<p><strong>核函数节点要求</strong>：</p>
+<ul>
+<li>体图中的核函数不允许使用 CUDA 动态并行（CUDA Dynamic Parallelism）或设备端图启动（Device Graph Launch）。</li>
+<li>只要未启用 MPS，允许使用协作核函数启动（Cooperative launches）。</li>
+</ul>
+<p><strong>内存拷贝/填充（Memcpy/Memset）节点要求</strong>：</p>
+<ul>
+<li>仅允许涉及设备内存和/或锁页设备映射主机内存（pinned device-mapped host memory）的拷贝与填充操作。</li>
+<li>不允许涉及 CUDA 数组（CUDA arrays）的拷贝与填充操作。</li>
+<li>两个操作数在图实例化时都必须可被当前设备访问。注意，即使目标内存位于另一台设备上，拷贝操作仍由该图所驻留的设备执行。</li>
+</ul>
+<h3 id="4243-条件-if-节点conditional-if-nodes">4.2.4.3. 条件 IF 节点（Conditional IF Nodes）</h3>
+<p>当 <code>IF</code> 节点执行时，若条件值为非零，其体图将被执行一次。下图描绘了一张包含 3 个节点的图，其中间节点 <code>B</code> 即为一个条件 <code>IF</code> 节点：</p>
+<figure class="book-figure"><img src="../assets/images/conditional-if-node.png" alt="图 27：条件 IF 节点示意图，节点 B 根据条件句柄非零与否决定是否执行内部体图 D→E→F" loading="lazy" /><figcaption>图 27：条件 IF 节点示意图，节点 B 根据条件句柄非零与否决定是否执行内部体图 D→E→F</figcaption></figure>
+<p><em>图 27：条件 IF 节点（Conditional IF Node）。</em></p>
+<p>以下代码演示了如何创建包含 <code>IF</code> 条件节点的图。其中通过上游核函数设置条件值，并使用显式图 API 填充条件体图：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">setHandle</span><span class="hljs-params">(cudaGraphConditionalHandle handle, <span class="hljs-type">int</span> value)</span>
+</span>{
+    ...
+    <span class="hljs-comment">// Set the condition value to the value passed to the kernel</span>
+    <span class="hljs-built_in">cudaGraphSetConditional</span>(handle, value);
+    ...
+}
+
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">graphSetup</span><span class="hljs-params">()</span> </span>{
+    cudaGraph_t graph;
+    cudaGraphExec_t graphExec;
+    cudaGraphNode_t node;
+    <span class="hljs-type">void</span> *kernelArgs[<span class="hljs-number">2</span>];
+    <span class="hljs-type">int</span> value = <span class="hljs-number">1</span>;
+
+    <span class="hljs-comment">// Create the graph</span>
+    <span class="hljs-built_in">cudaGraphCreate</span>(&amp;graph, <span class="hljs-number">0</span>);
+
+    <span class="hljs-comment">// Create the conditional handle; because no default value is provided, the condition value is undefined at the start of each graph execution</span>
+    cudaGraphConditionalHandle handle;
+    <span class="hljs-built_in">cudaGraphConditionalHandleCreate</span>(&amp;handle, graph);
+
+    <span class="hljs-comment">// Use a kernel upstream of the conditional to set the handle value</span>
+    cudaGraphNodeParams params = { cudaGraphNodeTypeKernel };
+    params.kernel.func = (<span class="hljs-type">void</span> *)setHandle;
+    params.kernel.gridDim.x = params.kernel.gridDim.y = params.kernel.gridDim.z = <span class="hljs-number">1</span>;
+    params.kernel.blockDim.x = params.kernel.blockDim.y = params.kernel.blockDim.z = <span class="hljs-number">1</span>;
+    params.kernel.kernelParams = kernelArgs;
+    kernelArgs[<span class="hljs-number">0</span>] = &amp;handle;
+    kernelArgs[<span class="hljs-number">1</span>] = &amp;value;
+    <span class="hljs-built_in">cudaGraphAddNode</span>(&amp;node, graph, <span class="hljs-literal">nullptr</span>, <span class="hljs-literal">nullptr</span>, <span class="hljs-number">0</span>, &amp;params);
+
+    <span class="hljs-comment">// Create and add the conditional node</span>
+    cudaGraphNodeParams cParams = { cudaGraphNodeTypeConditional };
+    cParams.conditional.handle = handle;
+    cParams.conditional.type   = cudaGraphCondTypeIf;
+    cParams.conditional.size   = <span class="hljs-number">1</span>; <span class="hljs-comment">// There is only an &quot;if&quot; body graph</span>
+    <span class="hljs-built_in">cudaGraphAddNode</span>(&amp;node, graph, &amp;node, <span class="hljs-literal">nullptr</span>, <span class="hljs-number">1</span>, &amp;cParams);
+
+    <span class="hljs-comment">// Get the body graph of the conditional node</span>
+    cudaGraph_t bodyGraph = cParams.conditional.phGraph_out[<span class="hljs-number">0</span>];
+
+    <span class="hljs-comment">// Populate the body graph of the IF conditional node</span>
+    ...
+    <span class="hljs-built_in">cudaGraphAddNode</span>(&amp;node, bodyGraph, <span class="hljs-literal">nullptr</span>, <span class="hljs-literal">nullptr</span>, <span class="hljs-number">0</span>, &amp;params);
+
+    <span class="hljs-comment">// Instantiate and launch the graph</span>
+    <span class="hljs-built_in">cudaGraphInstantiate</span>(&amp;graphExec, graph, <span class="hljs-number">0</span>);
+    <span class="hljs-built_in">cudaGraphLaunch</span>(graphExec, <span class="hljs-number">0</span>);
+    <span class="hljs-built_in">cudaDeviceSynchronize</span>();
+
+    <span class="hljs-comment">// Clean up</span>
+    <span class="hljs-built_in">cudaGraphExecDestroy</span>(graphExec);
+    <span class="hljs-built_in">cudaGraphDestroy</span>(graph);
+}
+</code></pre>
+<p><code>IF</code> 节点还可以拥有一个可选的第二体图（<code>else</code> 体图）；当节点执行且条件值为零时，该第二体图将被执行一次：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">graphSetup</span><span class="hljs-params">()</span> </span>{
+    cudaGraph_t graph;
+    cudaGraphExec_t graphExec;
+    cudaGraphNode_t node;
+    <span class="hljs-type">void</span> *kernelArgs[<span class="hljs-number">2</span>];
+    <span class="hljs-type">int</span> value = <span class="hljs-number">1</span>;
+
+    <span class="hljs-comment">// Create the graph</span>
+    <span class="hljs-built_in">cudaGraphCreate</span>(&amp;graph, <span class="hljs-number">0</span>);
+
+    <span class="hljs-comment">// Create the conditional handle; because no default value is provided, the condition value is undefined at the start of each graph execution</span>
+    cudaGraphConditionalHandle handle;
+    <span class="hljs-built_in">cudaGraphConditionalHandleCreate</span>(&amp;handle, graph);
+
+    <span class="hljs-comment">// Use a kernel upstream of the conditional to set the handle value</span>
+    cudaGraphNodeParams params = { cudaGraphNodeTypeKernel };
+    params.kernel.func = (<span class="hljs-type">void</span> *)setHandle;
+    params.kernel.gridDim.x = params.kernel.gridDim.y = params.kernel.gridDim.z = <span class="hljs-number">1</span>;
+    params.kernel.blockDim.x = params.kernel.blockDim.y = params.kernel.blockDim.z = <span class="hljs-number">1</span>;
+    params.kernel.kernelParams = kernelArgs;
+    kernelArgs[<span class="hljs-number">0</span>] = &amp;handle;
+    kernelArgs[<span class="hljs-number">1</span>] = &amp;value;
+    <span class="hljs-built_in">cudaGraphAddNode</span>(&amp;node, graph, <span class="hljs-literal">nullptr</span>, <span class="hljs-literal">nullptr</span>, <span class="hljs-number">0</span>, &amp;params);
+
+    <span class="hljs-comment">// Create and add the IF conditional node</span>
+    cudaGraphNodeParams cParams = { cudaGraphNodeTypeConditional };
+    cParams.conditional.handle = handle;
+    cParams.conditional.type   = cudaGraphCondTypeIf;
+    cParams.conditional.size   = <span class="hljs-number">2</span>; <span class="hljs-comment">// There is both an &quot;if&quot; and an &quot;else&quot; body graph</span>
+    <span class="hljs-built_in">cudaGraphAddNode</span>(&amp;node, graph, &amp;node, <span class="hljs-literal">nullptr</span>, <span class="hljs-number">1</span>, &amp;cParams);
+
+    <span class="hljs-comment">// Get the body graphs of the conditional node</span>
+    cudaGraph_t ifBodyGraph = cParams.conditional.phGraph_out[<span class="hljs-number">0</span>];
+    cudaGraph_t elseBodyGraph = cParams.conditional.phGraph_out[<span class="hljs-number">1</span>];
+
+    <span class="hljs-comment">// Populate the body graphs of the IF conditional node</span>
+    ...
+    <span class="hljs-built_in">cudaGraphAddNode</span>(&amp;node, ifBodyGraph, <span class="hljs-literal">nullptr</span>, <span class="hljs-literal">nullptr</span>, <span class="hljs-number">0</span>, &amp;params);
+    ...
+    <span class="hljs-built_in">cudaGraphAddNode</span>(&amp;node, elseBodyGraph, <span class="hljs-literal">nullptr</span>, <span class="hljs-literal">nullptr</span>, <span class="hljs-number">0</span>, &amp;params);
+
+    <span class="hljs-comment">// Instantiate and launch the graph</span>
+    <span class="hljs-built_in">cudaGraphInstantiate</span>(&amp;graphExec, graph, <span class="hljs-number">0</span>);
+    <span class="hljs-built_in">cudaGraphLaunch</span>(graphExec, <span class="hljs-number">0</span>);
+    <span class="hljs-built_in">cudaDeviceSynchronize</span>();
+
+    <span class="hljs-comment">// Clean up</span>
+    <span class="hljs-built_in">cudaGraphExecDestroy</span>(graphExec);
+    <span class="hljs-built_in">cudaGraphDestroy</span>(graph);
+}
+</code></pre>
+<h3 id="4244-条件-while-节点conditional-while-nodes">4.2.4.4. 条件 WHILE 节点（Conditional WHILE Nodes）</h3>
+<p>只要条件值保持非零，<code>WHILE</code> 节点的体图就会被持续执行。条件值会在节点开始执行时以及每次体图执行完毕后被求值。下图描绘了一张包含 3 个节点的图，其中间节点 <code>B</code> 为条件 <code>WHILE</code> 节点：</p>
+<figure class="book-figure"><img src="../assets/images/conditional-while-node.png" alt="图 28：条件 WHILE 节点示意图，节点 B 在条件非零期间循环执行内部体图直至条件归零" loading="lazy" /><figcaption>图 28：条件 WHILE 节点示意图，节点 B 在条件非零期间循环执行内部体图直至条件归零</figcaption></figure>
+<p><em>图 28：条件 WHILE 节点（Conditional WHILE Node）。</em></p>
+<p>以下代码展示了创建包含 <code>WHILE</code> 条件节点的图。句柄使用 <code>cudaGraphCondAssignDefault</code> 创建默认值 <code>1</code>，从而省去了额外的上游初始化核函数；条件体图使用显式图 API 填充：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">loopKernel</span><span class="hljs-params">(cudaGraphConditionalHandle handle, <span class="hljs-type">char</span> *dPtr)</span>
+</span>{
+   <span class="hljs-comment">// Decrement the value of dPtr and set the condition value to 0 once dPtr is 0</span>
+   <span class="hljs-keyword">if</span> (--(*dPtr) == <span class="hljs-number">0</span>) {
+      <span class="hljs-built_in">cudaGraphSetConditional</span>(handle, <span class="hljs-number">0</span>);
+   }
+}
+
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">graphSetup</span><span class="hljs-params">()</span> </span>{
+    cudaGraph_t graph;
+    cudaGraphExec_t graphExec;
+    cudaGraphNode_t node;
+    <span class="hljs-type">void</span> *kernelArgs[<span class="hljs-number">2</span>];
+
+    <span class="hljs-comment">// Allocate a byte of device memory to use as input</span>
+    <span class="hljs-type">char</span> *dPtr;
+    <span class="hljs-built_in">cudaMalloc</span>((<span class="hljs-type">void</span> **)&amp;dPtr, <span class="hljs-number">1</span>);
+
+    <span class="hljs-comment">// Create the graph</span>
+    <span class="hljs-built_in">cudaGraphCreate</span>(&amp;graph, <span class="hljs-number">0</span>);
+
+    <span class="hljs-comment">// Create the conditional handle with a default value of 1</span>
+    cudaGraphConditionalHandle handle;
+    <span class="hljs-built_in">cudaGraphConditionalHandleCreate</span>(&amp;handle, graph, <span class="hljs-number">1</span>, cudaGraphCondAssignDefault);
+
+    <span class="hljs-comment">// Create and add the WHILE conditional node</span>
+    cudaGraphNodeParams cParams = { cudaGraphNodeTypeConditional };
+    cParams.conditional.handle = handle;
+    cParams.conditional.type   = cudaGraphCondTypeWhile;
+    cParams.conditional.size   = <span class="hljs-number">1</span>;
+    <span class="hljs-built_in">cudaGraphAddNode</span>(&amp;node, graph, <span class="hljs-literal">nullptr</span>, <span class="hljs-literal">nullptr</span>, <span class="hljs-number">0</span>, &amp;cParams);
+
+    <span class="hljs-comment">// Get the body graph of the conditional node</span>
+    cudaGraph_t bodyGraph = cParams.conditional.phGraph_out[<span class="hljs-number">0</span>];
+
+    <span class="hljs-comment">// Populate the body graph of the conditional node</span>
+    cudaGraphNodeParams params = { cudaGraphNodeTypeKernel };
+    params.kernel.func = (<span class="hljs-type">void</span> *)loopKernel;
+    params.kernel.gridDim.x = params.kernel.gridDim.y = params.kernel.gridDim.z = <span class="hljs-number">1</span>;
+    params.kernel.blockDim.x = params.kernel.blockDim.y = params.kernel.blockDim.z = <span class="hljs-number">1</span>;
+    params.kernel.kernelParams = kernelArgs;
+    kernelArgs[<span class="hljs-number">0</span>] = &amp;handle;
+    kernelArgs[<span class="hljs-number">1</span>] = &amp;dPtr;
+    <span class="hljs-built_in">cudaGraphAddNode</span>(&amp;node, bodyGraph, <span class="hljs-literal">nullptr</span>, <span class="hljs-literal">nullptr</span>, <span class="hljs-number">0</span>, &amp;params);
+
+    <span class="hljs-comment">// Initialize device memory, instantiate, and launch the graph</span>
+    <span class="hljs-built_in">cudaMemset</span>(dPtr, <span class="hljs-number">10</span>, <span class="hljs-number">1</span>); <span class="hljs-comment">// Set dPtr to 10; the loop will run until dPtr is 0</span>
+    <span class="hljs-built_in">cudaGraphInstantiate</span>(&amp;graphExec, graph, <span class="hljs-number">0</span>);
+    <span class="hljs-built_in">cudaGraphLaunch</span>(graphExec, <span class="hljs-number">0</span>);
+    <span class="hljs-built_in">cudaDeviceSynchronize</span>();
+
+    <span class="hljs-comment">// Clean up</span>
+    <span class="hljs-built_in">cudaGraphExecDestroy</span>(graphExec);
+    <span class="hljs-built_in">cudaGraphDestroy</span>(graph);
+    <span class="hljs-built_in">cudaFree</span>(dPtr);
+}
+</code></pre>
+<h3 id="4245-条件-switch-节点conditional-switch-nodes">4.2.4.5. 条件 SWITCH 节点（Conditional SWITCH Nodes）</h3>
+<p>当 <code>SWITCH</code> 节点执行时，如果条件值等于 $n$（从 0 开始索引），则执行其第 $n$ 个体图一次。下图描绘了一张包含 3 个节点的图，其中间节点 <code>B</code> 为条件 <code>SWITCH</code> 节点：</p>
+<figure class="book-figure"><img src="../assets/images/conditional-switch-node.png" alt="图 29：条件 SWITCH 节点示意图，节点 B 根据条件句柄的整数索引选择执行对应的体图分支" loading="lazy" /><figcaption>图 29：条件 SWITCH 节点示意图，节点 B 根据条件句柄的整数索引选择执行对应的体图分支</figcaption></figure>
+<p><em>图 29：条件 SWITCH 节点（Conditional SWITCH Node）。</em></p>
+<p>以下代码演示了如何创建包含 <code>SWITCH</code> 条件节点的图。条件值由上游核函数设置，各个分支体图通过显式图 API 填充：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">setHandle</span><span class="hljs-params">(cudaGraphConditionalHandle handle, <span class="hljs-type">int</span> value)</span>
+</span>{
+    ...
+    <span class="hljs-comment">// Set the condition value to the value passed to the kernel</span>
+    <span class="hljs-built_in">cudaGraphSetConditional</span>(handle, value);
+    ...
+}
+
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">graphSetup</span><span class="hljs-params">()</span> </span>{
+    cudaGraph_t graph;
+    cudaGraphExec_t graphExec;
+    cudaGraphNode_t node;
+    <span class="hljs-type">void</span> *kernelArgs[<span class="hljs-number">2</span>];
+    <span class="hljs-type">int</span> value = <span class="hljs-number">1</span>;
+
+    <span class="hljs-comment">// Create the graph</span>
+    <span class="hljs-built_in">cudaGraphCreate</span>(&amp;graph, <span class="hljs-number">0</span>);
+
+    <span class="hljs-comment">// Create the conditional handle; because no default value is provided, the condition value is undefined at the start of each graph execution</span>
+    cudaGraphConditionalHandle handle;
+    <span class="hljs-built_in">cudaGraphConditionalHandleCreate</span>(&amp;handle, graph);
+
+    <span class="hljs-comment">// Use a kernel upstream of the conditional to set the handle value</span>
+    cudaGraphNodeParams params = { cudaGraphNodeTypeKernel };
+    params.kernel.func = (<span class="hljs-type">void</span> *)setHandle;
+    params.kernel.gridDim.x = params.kernel.gridDim.y = params.kernel.gridDim.z = <span class="hljs-number">1</span>;
+    params.kernel.blockDim.x = params.kernel.blockDim.y = params.kernel.blockDim.z = <span class="hljs-number">1</span>;
+    params.kernel.kernelParams = kernelArgs;
+    kernelArgs[<span class="hljs-number">0</span>] = &amp;handle;
+    kernelArgs[<span class="hljs-number">1</span>] = &amp;value;
+    <span class="hljs-built_in">cudaGraphAddNode</span>(&amp;node, graph, <span class="hljs-literal">nullptr</span>, <span class="hljs-literal">nullptr</span>, <span class="hljs-number">0</span>, &amp;params);
+
+    <span class="hljs-comment">// Create and add the conditional SWITCH node</span>
+    cudaGraphNodeParams cParams = { cudaGraphNodeTypeConditional };
+    cParams.conditional.handle = handle;
+    cParams.conditional.type   = cudaGraphCondTypeSwitch;
+    cParams.conditional.size   = <span class="hljs-number">5</span>;
+    <span class="hljs-built_in">cudaGraphAddNode</span>(&amp;node, graph, &amp;node, <span class="hljs-literal">nullptr</span>, <span class="hljs-number">1</span>, &amp;cParams);
+
+    <span class="hljs-comment">// Get the body graphs of the conditional node</span>
+    cudaGraph_t *bodyGraphs = cParams.conditional.phGraph_out;
+
+    <span class="hljs-comment">// Populate the body graphs of the SWITCH conditional node</span>
+    ...
+    <span class="hljs-built_in">cudaGraphAddNode</span>(&amp;node, bodyGraphs[<span class="hljs-number">0</span>], <span class="hljs-literal">nullptr</span>, <span class="hljs-literal">nullptr</span>, <span class="hljs-number">0</span>, &amp;params);
+    ...
+    <span class="hljs-built_in">cudaGraphAddNode</span>(&amp;node, bodyGraphs[<span class="hljs-number">4</span>], <span class="hljs-literal">NULL</span>, <span class="hljs-number">0</span>, &amp;params);
+
+    <span class="hljs-comment">// Instantiate and launch the graph</span>
+    <span class="hljs-built_in">cudaGraphInstantiate</span>(&amp;graphExec, graph, <span class="hljs-number">0</span>);
+    <span class="hljs-built_in">cudaGraphLaunch</span>(graphExec, <span class="hljs-number">0</span>);
+    <span class="hljs-built_in">cudaDeviceSynchronize</span>();
+
+    <span class="hljs-comment">// Clean up</span>
+    <span class="hljs-built_in">cudaGraphExecDestroy</span>(graphExec);
+    <span class="hljs-built_in">cudaGraphDestroy</span>(graph);
+}
+</code></pre>
+<h2 id="425-图内存节点graph-memory-nodes">4.2.5. 图内存节点（Graph Memory Nodes）</h2>
+<h3 id="4251-简介introduction">4.2.5.1. 简介（Introduction）</h3>
+<p>图内存节点（Graph memory nodes）允许图自身创建并拥有显存分配。图内存节点遵循 <strong>GPU 序生命周期语义（GPU ordered lifetime semantics）</strong>，该语义精确规定了设备端在何时允许访问这块内存。借助这种 GPU 序生命周期语义，驱动能够自动管理内存复用；其语义与流序分配 API <code>cudaMallocAsync</code> 和 <code>cudaFreeAsync</code> 保持一致——这两个 API 也可以在创建图时通过流捕获直接录制为图内存节点。</p>
+<p>图分配在整张图的生命周期内（包括反复实例化与反复启动）拥有<strong>固定的虚拟地址</strong>。因此，图中的其他操作可以直接引用该虚拟地址而无需执行图更新，即便 CUDA 底层更换了其对应的物理显存页也不受影响。在同一张图内部，图序生命周期互不重叠的不同分配可以复用相同的底层物理内存。</p>
+<p>此外，CUDA 还可以依据 GPU 序生命周期语义，通过虚拟地址别名映射（aliasing virtual address mappings）在多张图之间复用同一块物理内存。例如，当不同的图被依次启动到同一条流中时，CUDA 可以将同一份物理内存以虚拟别名的方式映射到各张图的独立虚拟地址上，以满足单图生命周期的分配需求。</p>
+<h3 id="4252-api-基础api-fundamentals">4.2.5.2. API 基础（API Fundamentals）</h3>
+<p>图内存节点既可以表示内存分配动作，也可以表示内存释放动作。简称上，分配内存的节点称为<strong>分配节点（allocation nodes）</strong>，释放内存的节点称为<strong>释放节点（free nodes）</strong>，由分配节点创建的内存分配称为<strong>图分配（graph allocations）</strong>。CUDA 在创建分配节点时即为其分配虚拟地址。虽然该虚拟地址在分配节点的整个生命周期内固定不变，但内存中的内容不会在释放操作之后持续保留，可能会被指向其他分配的访存操作覆盖。</p>
+<p>每当图运行一次，图分配都会被视作重新创建。与节点的生命周期不同，<strong>图分配的生命周期</strong>始于 GPU 执行到达该分配节点之时，止于以下任一事件发生之时：</p>
+<ul>
+<li>GPU 执行到达对应的释放图节点；</li>
+<li>GPU 执行到达对应的流序释放调用 <code>cudaFreeAsync()</code>；</li>
+<li>主机端立即执行同步释放调用 <code>cudaFree()</code>。</li>
+</ul>
+<blockquote>
+<p><strong>注意</strong>：销毁图（<code>cudaGraphDestroy</code> / <code>cudaGraphExecDestroy</code>）并不会自动释放任何仍然存活的图分配内存，即便它结束了分配节点本身的生命周期。这类分配必须在后续通过另一张图、或调用 <code>cudaFreeAsync()</code> / <code>cudaFree()</code> 显式释放。</p>
+</blockquote>
+<p>与图中的其他结构一样，图内存节点在图内通过依赖边排序。程序必须保证所有访问图内存的操作满足：</p>
+<ul>
+<li>在依赖序上晚于分配节点；</li>
+<li>在依赖序上早于释放该内存的操作。</li>
+</ul>
+<p>图分配的生命周期通常按照 GPU 实际执行顺序（而非主机 API 调用顺序）开始与结束。<strong>GPU 序（GPU ordering）</strong>指的是工作在 GPU 上真正运行的顺序，而不是工作被入队或描述的顺序。因此，图分配被称为“GPU 序（GPU ordered）”分配。</p>
+<h4>4.2.5.2.1. 图节点 API（Graph Node APIs）</h4>
+<p>图内存节点可以使用统一的节点创建 API <code>cudaGraphAddNode</code> 显式创建。添加 <code>cudaGraphNodeTypeMemAlloc</code> 类型节点时，分配得到的设备虚拟地址会通过传入的 <code>cudaGraphNodeParams</code> 结构体中的 <code>alloc::dptr</code> 字段返回给用户。分配图内部所有使用该图分配的操作，在依赖关系上都必须排在分配节点之后；同样，任何释放节点都必须排在图内所有对该分配的访问之后。释放节点使用 <code>cudaGraphAddNode</code> 并指定节点类型 <code>cudaGraphNodeTypeMemFree</code> 创建。</p>
+<p>下图给出了一张包含分配节点与释放节点的示例图：核函数节点 <strong>a</strong>、<strong>b</strong> 和 <strong>c</strong> 均排在分配节点之后、释放节点之前，因此它们可以安全访问该分配；核函数节点 <strong>e</strong> 未排在分配节点之后，故无法安全访问该内存；核函数节点 <strong>d</strong> 未排在释放节点之前，同样无法安全访问该内存。</p>
+<figure class="book-figure"><img src="../assets/images/kernel-nodes.png" alt="图 30：包含分配节点与释放节点的依赖图示例，展示合法访问区（a、b、c）与越界访问节点（d、e）" loading="lazy" /><figcaption>图 30：包含分配节点与释放节点的依赖图示例，展示合法访问区（a、b、c）与越界访问节点（d、e）</figcaption></figure>
+<p><em>图 30：核函数节点与图内存节点依赖关系示例（Kernel Nodes）。</em></p>
+<p>以下代码片段构建了上图所示的图结构：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Create the graph - it starts out empty</span>
+<span class="hljs-built_in">cudaGraphCreate</span>(&amp;graph, <span class="hljs-number">0</span>);
+
+<span class="hljs-comment">// parameters for a basic allocation</span>
+cudaGraphNodeParams params = { cudaGraphNodeTypeMemAlloc };
+params.alloc.poolProps.allocType = cudaMemAllocationTypePinned;
+params.alloc.poolProps.location.type = cudaMemLocationTypeDevice;
+<span class="hljs-comment">// specify device 0 as the resident device</span>
+params.alloc.poolProps.location.id = <span class="hljs-number">0</span>;
+params.alloc.bytesize = size;
+
+<span class="hljs-built_in">cudaGraphAddNode</span>(&amp;allocNode, graph, <span class="hljs-literal">NULL</span>, <span class="hljs-literal">NULL</span>, <span class="hljs-number">0</span>, &amp;params);
+
+<span class="hljs-comment">// create a kernel node that uses the graph allocation</span>
+cudaGraphNodeParams nodeParams = { cudaGraphNodeTypeKernel };
+nodeParams.kernel.kernelParams[<span class="hljs-number">0</span>] = params.alloc.dptr;
+<span class="hljs-comment">// ...set other kernel node parameters...</span>
+
+<span class="hljs-comment">// add the kernel node to the graph</span>
+<span class="hljs-built_in">cudaGraphAddNode</span>(&amp;a, graph, &amp;allocNode, <span class="hljs-literal">NULL</span>, <span class="hljs-number">1</span>, &amp;nodeParams);
+<span class="hljs-built_in">cudaGraphAddNode</span>(&amp;b, graph, &amp;a, <span class="hljs-literal">NULL</span>, <span class="hljs-number">1</span>, &amp;nodeParams);
+<span class="hljs-built_in">cudaGraphAddNode</span>(&amp;c, graph, &amp;a, <span class="hljs-literal">NULL</span>, <span class="hljs-number">1</span>, &amp;nodeParams);
+cudaGraphNode_t dependencies[<span class="hljs-number">2</span>];
+<span class="hljs-comment">// kernel nodes b and c are using the graph allocation, so the freeing node must depend on them.  Since the dependency of node b on node a establishes an indirect dependency, the free node does not need to explicitly depend on node a.</span>
+dependencies[<span class="hljs-number">0</span>] = b;
+dependencies[<span class="hljs-number">1</span>] = c;
+cudaGraphNodeParams freeNodeParams = { cudaGraphNodeTypeMemFree };
+freeNodeParams.free.dptr = params.alloc.dptr;
+<span class="hljs-built_in">cudaGraphAddNode</span>(&amp;freeNode, graph, dependencies, <span class="hljs-literal">NULL</span>, <span class="hljs-number">2</span>, freeNodeParams);
+<span class="hljs-comment">// free node does not depend on kernel node d, so it must not access the freed graph allocation.</span>
+<span class="hljs-built_in">cudaGraphAddNode</span>(&amp;d, graph, &amp;c, <span class="hljs-literal">NULL</span>, <span class="hljs-number">1</span>, &amp;nodeParams);
+
+<span class="hljs-comment">// node e does not depend on the allocation node, so it must not access the allocation.  This would be true even if the freeNode depended on kernel node e.</span>
+<span class="hljs-built_in">cudaGraphAddNode</span>(&amp;e, graph, <span class="hljs-literal">NULL</span>, <span class="hljs-literal">NULL</span>, <span class="hljs-number">0</span>, &amp;nodeParams);
+</code></pre>
+<h4>4.2.5.2.2. 流捕获（Stream Capture）</h4>
+<p>图内存节点也可以通过捕获流序分配与释放调用 <code>cudaMallocAsync</code> 和 <code>cudaFreeAsync</code> 自动生成。在这种情况下，被捕获的分配 API 返回的虚拟地址可以直接被图内其他操作使用。由于流序依赖会被完整捕获为图依赖，只要原始流代码本身符合流序分配 API 的顺序要求，生成的图内存节点就自然满足相对于图内其他操作的正确排序约束。</p>
+<p>为清晰起见，忽略核函数节点 <strong>d</strong> 和 <strong>e</strong>，以下代码片段演示了如何通过流捕获构建与上图等价的图：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-built_in">cudaMallocAsync</span>(&amp;dptr, size, stream1);
+kernel_A&lt;&lt;&lt; ..., stream1 &gt;&gt;&gt;(dptr, ...);
+
+<span class="hljs-comment">// Fork into stream2</span>
+<span class="hljs-built_in">cudaEventRecord</span>(event1, stream1);
+<span class="hljs-built_in">cudaStreamWaitEvent</span>(stream2, event1);
+
+kernel_B&lt;&lt;&lt; ..., stream1 &gt;&gt;&gt;(dptr, ...);
+<span class="hljs-comment">// event dependencies translated into graph dependencies, so the kernel node created by the capture of kernel C will depend on the allocation node created by capturing the cudaMallocAsync call.</span>
+kernel_C&lt;&lt;&lt; ..., stream2 &gt;&gt;&gt;(dptr, ...);
+
+<span class="hljs-comment">// Join stream2 back to origin stream (stream1)</span>
+<span class="hljs-built_in">cudaEventRecord</span>(event2, stream2);
+<span class="hljs-built_in">cudaStreamWaitEvent</span>(stream1, event2);
+
+<span class="hljs-comment">// Free depends on all work accessing the memory.</span>
+<span class="hljs-built_in">cudaFreeAsync</span>(dptr, stream1);
+
+<span class="hljs-comment">// End capture in the origin stream</span>
+<span class="hljs-built_in">cudaStreamEndCapture</span>(stream1, &amp;graph);
+</code></pre>
+<h4>4.2.5.2.3. 在分配图之外访问与释放图内存（Accessing and Freeing Graph Memory Outside of the Allocating Graph）</h4>
+<p>图分配不必非得由分配图自身释放。当一张图没有释放某项分配时，该分配在图执行结束后仍然存活，并可被后续的 CUDA 操作继续访问。只要访问操作通过 CUDA 事件或其他流排序机制被严格排在分配操作之后，就可以在另一张图中或直接通过流操作访问该分配。随后，该分配可以通过常规的 <code>cudaFree</code>、<code>cudaFreeAsync</code>，或者通过启动另一张包含对应释放节点的图来释放，亦可在再次启动原分配图时释放（前提是该分配图在实例化时启用了 <code>cudaGraphInstantiateFlagAutoFreeOnLaunch</code> 标志）。在内存释放后再访问它是非法的——释放操作必须通过图依赖、CUDA 事件或其他流排序机制严格排在所有访问该内存的操作之后。</p>
+<blockquote>
+<p><strong>注意</strong>：由于图分配可能共享底层物理内存，释放操作必须在所有设备操作彻底完成后才能执行。带外同步（out-of-band synchronization，例如计算核函数内部基于全局内存标志位的自旋同步）不足以建立内存写入与释放操作之间的合法排序。更多一致性（consistency）与相干性（coherency）规则，请参阅“虚拟别名支持（Virtual Aliasing Support）”。</p>
+</blockquote>
+<p>以下三段代码分别展示了在分配图之外访问图分配时正确建立顺序关系的三种模式：使用单条流、使用跨流 CUDA 事件，以及使用内嵌在分配图与释放图中的外部事件节点。</p>
+<p>第一种，通过单条流建立顺序：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Contents of allocating graph</span>
+<span class="hljs-type">void</span> *dptr;
+cudaGraphNodeParams params = { cudaGraphNodeTypeMemAlloc };
+params.alloc.poolProps.allocType = cudaMemAllocationTypePinned;
+params.alloc.poolProps.location.type = cudaMemLocationTypeDevice;
+params.alloc.bytesize = size;
+<span class="hljs-built_in">cudaGraphAddNode</span>(&amp;allocNode, allocGraph, <span class="hljs-literal">NULL</span>, <span class="hljs-literal">NULL</span>, <span class="hljs-number">0</span>, &amp;params);
+dptr = params.alloc.dptr;
+
+<span class="hljs-built_in">cudaGraphInstantiate</span>(&amp;allocGraphExec, allocGraph, <span class="hljs-number">0</span>);
+
+<span class="hljs-built_in">cudaGraphLaunch</span>(allocGraphExec, stream);
+kernel&lt;&lt;&lt; ..., stream &gt;&gt;&gt;(dptr, ...);
+<span class="hljs-built_in">cudaFreeAsync</span>(dptr, stream);
+</code></pre>
+<p>第二种，通过在流间记录与等待 CUDA 事件建立顺序：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Contents of allocating graph</span>
+<span class="hljs-type">void</span> *dptr;
+
+<span class="hljs-comment">// Contents of allocating graph</span>
+<span class="hljs-built_in">cudaGraphAddNode</span>(&amp;allocNode, allocGraph, <span class="hljs-literal">NULL</span>, <span class="hljs-literal">NULL</span>, <span class="hljs-number">0</span>, &amp;allocNodeParams);
+dptr = allocNodeParams.alloc.dptr;
+
+<span class="hljs-comment">// contents of consuming/freeing graph</span>
+kernelNodeParams.kernel.kernelParams[<span class="hljs-number">0</span>] = allocNodeParams.alloc.dptr;
+<span class="hljs-built_in">cudaGraphAddNode</span>(&amp;freeNode, freeGraph, <span class="hljs-literal">NULL</span>, <span class="hljs-literal">NULL</span>, <span class="hljs-number">1</span>, dptr);
+
+<span class="hljs-built_in">cudaGraphInstantiate</span>(&amp;allocGraphExec, allocGraph, <span class="hljs-number">0</span>);
+<span class="hljs-built_in">cudaGraphInstantiate</span>(&amp;freeGraphExec, freeGraph, <span class="hljs-number">0</span>);
+
+<span class="hljs-built_in">cudaGraphLaunch</span>(allocGraphExec, allocStream);
+
+<span class="hljs-comment">// establish the dependency of stream2 on the allocation node</span>
+<span class="hljs-comment">// note: the dependency could also have been established with a stream synchronize operation</span>
+<span class="hljs-built_in">cudaEventRecord</span>(allocEvent, allocStream);
+<span class="hljs-built_in">cudaStreamWaitEvent</span>(stream2, allocEvent);
+
+kernel&lt;&lt;&lt; ..., stream2 &gt;&gt;&gt; (dptr, ...);
+
+<span class="hljs-comment">// establish the dependency between the stream 3 and the allocation use</span>
+<span class="hljs-built_in">cudaStreamRecordEvent</span>(streamUseDoneEvent, stream2);
+<span class="hljs-built_in">cudaStreamWaitEvent</span>(stream3, streamUseDoneEvent);
+
+<span class="hljs-comment">// it is now safe to launch the freeing graph, which may also access the memory</span>
+<span class="hljs-built_in">cudaGraphLaunch</span>(freeGraphExec, stream3);
+</code></pre>
+<p>第三种，通过使用嵌入图中的外部事件节点建立顺序：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Contents of allocating graph</span>
+<span class="hljs-type">void</span> *dptr;
+cudaEvent_t allocEvent; <span class="hljs-comment">// event indicating when the allocation will be ready for use.</span>
+cudaEvent_t streamUseDoneEvent; <span class="hljs-comment">// event indicating when the stream operations are done with the allocation.</span>
+
+<span class="hljs-comment">// Contents of allocating graph with event record node</span>
+<span class="hljs-built_in">cudaGraphAddNode</span>(&amp;allocNode, allocGraph, <span class="hljs-literal">NULL</span>, <span class="hljs-literal">NULL</span>, <span class="hljs-number">0</span>, &amp;allocNodeParams);
+dptr = allocNodeParams.alloc.dptr;
+<span class="hljs-comment">// note: this event record node depends on the alloc node</span>
+
+cudaGraphNodeParams allocEventNodeParams = { cudaGraphNodeTypeEventRecord };
+allocEventNodeParams.eventRecord.event = allocEvent;
+<span class="hljs-built_in">cudaGraphAddNode</span>(&amp;recordNode, allocGraph, &amp;allocNode, <span class="hljs-literal">NULL</span>, <span class="hljs-number">1</span>, allocEventNodeParams);
+<span class="hljs-built_in">cudaGraphInstantiate</span>(&amp;allocGraphExec, allocGraph, <span class="hljs-number">0</span>);
+
+<span class="hljs-comment">// contents of consuming/freeing graph with event wait nodes</span>
+cudaGraphNodeParams streamWaitEventNodeParams = { cudaGraphNodeTypeEventWait };
+streamWaitEventNodeParams.eventWait.event = streamUseDoneEvent;
+<span class="hljs-built_in">cudaGraphAddNode</span>(&amp;streamUseDoneEventNode, waitAndFreeGraph, <span class="hljs-literal">NULL</span>, <span class="hljs-literal">NULL</span>, <span class="hljs-number">0</span>, streamWaitEventNodeParams);
+
+cudaGraphNodeParams allocWaitEventNodeParams = { cudaGraphNodeTypeEventWait };
+allocWaitEventNodeParams.eventWait.event = allocEvent;
+<span class="hljs-built_in">cudaGraphAddNode</span>(&amp;allocReadyEventNode, waitAndFreeGraph, <span class="hljs-literal">NULL</span>, <span class="hljs-literal">NULL</span>, <span class="hljs-number">0</span>, allocWaitEventNodeParams);
+
+kernelNodeParams-&gt;kernelParams[<span class="hljs-number">0</span>] = allocNodeParams.alloc.dptr;
+
+<span class="hljs-comment">// The allocReadyEventNode provides ordering with the alloc node for use in a consuming graph.</span>
+<span class="hljs-built_in">cudaGraphAddNode</span>(&amp;kernelNode, waitAndFreeGraph, &amp;allocReadyEventNode, <span class="hljs-literal">NULL</span>, <span class="hljs-number">1</span>, &amp;kernelNodeParams);
+
+<span class="hljs-comment">// The free node has to be ordered after both external and internal users.</span>
+<span class="hljs-comment">// Thus the node must depend on both the kernelNode and the streamUseDoneEventNode.</span>
+dependencies[<span class="hljs-number">0</span>] = kernelNode;
+dependencies[<span class="hljs-number">1</span>] = streamUseDoneEventNode;
+
+cudaGraphNodeParams freeNodeParams = { cudaGraphNodeTypeMemFree };
+freeNodeParams.free.dptr = dptr;
+<span class="hljs-built_in">cudaGraphAddNode</span>(&amp;freeNode, waitAndFreeGraph, &amp;dependencies, <span class="hljs-literal">NULL</span>, <span class="hljs-number">2</span>, freeNodeParams);
+<span class="hljs-built_in">cudaGraphInstantiate</span>(&amp;waitAndFreeGraphExec, waitAndFreeGraph, <span class="hljs-number">0</span>);
+
+<span class="hljs-built_in">cudaGraphLaunch</span>(allocGraphExec, allocStream);
+
+<span class="hljs-comment">// establish the dependency of stream2 on the event node satisfies the ordering requirement</span>
+<span class="hljs-built_in">cudaStreamWaitEvent</span>(stream2, allocEvent);
+kernel&lt;&lt;&lt; ..., stream2 &gt;&gt;&gt; (dptr, ...);
+<span class="hljs-built_in">cudaStreamRecordEvent</span>(streamUseDoneEvent, stream2);
+
+<span class="hljs-comment">// the event wait node in the waitAndFreeGraphExec establishes the dependency on the &quot;readyForFreeEvent&quot; that is needed to prevent the kernel running in stream two from accessing the allocation after the free node in execution order.</span>
+<span class="hljs-built_in">cudaGraphLaunch</span>(waitAndFreeGraphExec, stream3);
+</code></pre>
+<h4>4.2.5.2.4. <code>cudaGraphInstantiateFlagAutoFreeOnLaunch</code></h4>
+<p>通常情况下，如果一张图仍有未释放的内存分配，CUDA 会禁止再次启动该图，因为在同一地址上重复分配会导致内存泄漏。在实例化图时传入 <code>cudaGraphInstantiateFlagAutoFreeOnLaunch</code> 标志，即可允许该图在尚存未释放分配的情况下被重新启动——此时，新一轮启动会自动为其未释放的分配插入异步释放操作。</p>
+<p>“启动时自动释放”非常适用于<strong>单生产者—多消费者（single-producer multiple-consumer）</strong>算法。在每次迭代中，生产者图创建若干内存分配，而根据运行时条件，一组动态变化的消费者会访问这些分配。由于执行序列动态可变，任意单个消费者都无法擅自释放这些分配（因为后续可能还有其他消费者需要访问）。启用 <code>cudaGraphInstantiateFlagAutoFreeOnLaunch</code> 后，启动循环无需手动追踪生产者的各项分配，相关内存管理信息得以封装隔离在生产者的创建与销毁逻辑内部。总体而言，该标志大幅简化了那些原本不得不在每次重新启动前逐一释放图所拥有内存的算法。</p>
+<blockquote>
+<p><strong>注意</strong>：<code>cudaGraphInstantiateFlagAutoFreeOnLaunch</code> 标志并不会改变图销毁时的行为。即便图是用该标志实例化的，应用程序在销毁图前仍必须显式释放任何未释放的内存，以避免内存泄漏。以下代码展示了如何使用 <code>cudaGraphInstantiateFlagAutoFreeOnLaunch</code> 来简化单生产者—多消费者算法：</p>
+</blockquote>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Create producer graph which allocates memory and populates it with data</span>
+<span class="hljs-built_in">cudaStreamBeginCapture</span>(cudaStreamPerThread, cudaStreamCaptureModeGlobal);
+<span class="hljs-built_in">cudaMallocAsync</span>(&amp;data1, blocks * threads, cudaStreamPerThread);
+<span class="hljs-built_in">cudaMallocAsync</span>(&amp;data2, blocks * threads, cudaStreamPerThread);
+produce&lt;&lt;&lt;blocks, threads, <span class="hljs-number">0</span>, cudaStreamPerThread&gt;&gt;&gt;(data1, data2);
+...
+<span class="hljs-built_in">cudaStreamEndCapture</span>(cudaStreamPerThread, &amp;graph);
+<span class="hljs-built_in">cudaGraphInstantiateWithFlags</span>(&amp;producer,
+                              graph,
+                              cudaGraphInstantiateFlagAutoFreeOnLaunch);
+<span class="hljs-built_in">cudaGraphDestroy</span>(graph);
+
+<span class="hljs-comment">// Create first consumer graph by capturing an asynchronous library call</span>
+<span class="hljs-built_in">cudaStreamBeginCapture</span>(cudaStreamPerThread, cudaStreamCaptureModeGlobal);
+<span class="hljs-built_in">consumerFromLibrary</span>(data1, cudaStreamPerThread);
+<span class="hljs-built_in">cudaStreamEndCapture</span>(cudaStreamPerThread, &amp;graph);
+<span class="hljs-built_in">cudaGraphInstantiateWithFlags</span>(&amp;consumer1, graph, <span class="hljs-number">0</span>); <span class="hljs-comment">//regular instantiation</span>
+<span class="hljs-built_in">cudaGraphDestroy</span>(graph);
+
+<span class="hljs-comment">// Create second consumer graph</span>
+<span class="hljs-built_in">cudaStreamBeginCapture</span>(cudaStreamPerThread, cudaStreamCaptureModeGlobal);
+consume2&lt;&lt;&lt;blocks, threads, <span class="hljs-number">0</span>, cudaStreamPerThread&gt;&gt;&gt;(data2);
+...
+<span class="hljs-built_in">cudaStreamEndCapture</span>(cudaStreamPerThread, &amp;graph);
+<span class="hljs-built_in">cudaGraphInstantiateWithFlags</span>(&amp;consumer2, graph, <span class="hljs-number">0</span>);
+<span class="hljs-built_in">cudaGraphDestroy</span>(graph);
+
+<span class="hljs-comment">// Launch in a loop</span>
+<span class="hljs-type">bool</span> launchConsumer2 = <span class="hljs-literal">false</span>;
+<span class="hljs-keyword">do</span> {
+    <span class="hljs-built_in">cudaGraphLaunch</span>(producer, myStream);
+    <span class="hljs-built_in">cudaGraphLaunch</span>(consumer1, myStream);
+    <span class="hljs-keyword">if</span> (launchConsumer2) {
+        <span class="hljs-built_in">cudaGraphLaunch</span>(consumer2, myStream);
+    }
+} <span class="hljs-keyword">while</span> (<span class="hljs-built_in">determineAction</span>(&amp;launchConsumer2));
+
+<span class="hljs-built_in">cudaFreeAsync</span>(data1, myStream);
+<span class="hljs-built_in">cudaFreeAsync</span>(data2, myStream);
+
+<span class="hljs-built_in">cudaGraphExecDestroy</span>(producer);
+<span class="hljs-built_in">cudaGraphExecDestroy</span>(consumer1);
+<span class="hljs-built_in">cudaGraphExecDestroy</span>(consumer2);
+</code></pre>
+<h4>4.2.5.2.5. 子图中的内存节点（Memory Nodes in Child Graphs）</h4>
+<p>CUDA 12.9 引入了将子图所有权转移（move）给父图的能力。所有权已转移给父图的子图允许包含内存分配节点和内存释放节点。这使得包含分配或释放节点的子图可以在添加到父图之前独立构造。</p>
+<p>子图所有权被转移后，需遵守以下限制：</p>
+<ul>
+<li>不能被单独实例化或单独销毁；</li>
+<li>不能再作为另一张独立父图的子图被添加；</li>
+<li>不能作为参数传给 <code>cuGraphExecUpdate</code>；</li>
+<li>不能再向其添加额外的内存分配或释放节点。</li>
+</ul>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Create the child graph</span>
+<span class="hljs-built_in">cudaGraphCreate</span>(&amp;child, <span class="hljs-number">0</span>);
+
+<span class="hljs-comment">// parameters for a basic allocation</span>
+cudaGraphNodeParams allocNodeParams = { cudaGraphNodeTypeMemAlloc };
+allocNodeParams.alloc.poolProps.allocType = cudaMemAllocationTypePinned;
+allocNodeParams.alloc.poolProps.location.type = cudaMemLocationTypeDevice;
+<span class="hljs-comment">// specify device 0 as the resident device</span>
+allocNodeParams.alloc.poolProps.location.id = <span class="hljs-number">0</span>;
+allocNodeParams.alloc.bytesize = size;
+
+<span class="hljs-built_in">cudaGraphAddNode</span>(&amp;allocNode, child, <span class="hljs-literal">NULL</span>, <span class="hljs-literal">NULL</span>, <span class="hljs-number">0</span>, &amp;allocNodeParams);
+<span class="hljs-comment">// Additional nodes using the allocation could be added here</span>
+cudaGraphNodeParams freeNodeParams = { cudaGraphNodeTypeMemFree };
+freeNodeParams.free.dptr = allocNodeParams.alloc.dptr;
+<span class="hljs-built_in">cudaGraphAddNode</span>(&amp;freeNode, child, &amp;allocNode, <span class="hljs-literal">NULL</span>, <span class="hljs-number">1</span>, freeNodeParams);
+
+<span class="hljs-comment">// Create the parent graph</span>
+<span class="hljs-built_in">cudaGraphCreate</span>(&amp;parent, <span class="hljs-number">0</span>);
+
+<span class="hljs-comment">// Move the child graph to the parent graph</span>
+cudaGraphNodeParams childNodeParams = { cudaGraphNodeTypeGraph };
+childNodeParams.graph.graph = child;
+childNodeParams.graph.ownership = cudaGraphChildGraphOwnershipMove;
+<span class="hljs-built_in">cudaGraphAddNode</span>(&amp;parentNode, parent, <span class="hljs-literal">NULL</span>, <span class="hljs-literal">NULL</span>, <span class="hljs-number">0</span>, &amp;childNodeParams);
+</code></pre>
+<h3 id="4253-优化的内存复用optimized-memory-reuse">4.2.5.3. 优化的内存复用（Optimized Memory Reuse）</h3>
+<p>CUDA 通过两种方式复用图内存：</p>
+<ul>
+<li><strong>图内虚拟与物理内存复用</strong>：基于虚拟地址分配实现，与流序分配器的机制类似。</li>
+<li><strong>跨图物理内存复用</strong>：通过虚拟别名（virtual aliasing）实现——不同的图可以将同一块物理内存映射到各自唯一的虚拟地址上。</li>
+</ul>
+<h4>4.2.5.3.1. 图内地址复用（Address Reuse within a Graph）</h4>
+<p>在同一张图内部，CUDA 可以将相同的虚拟地址范围分配给生命周期互不重叠的不同分配节点以实现内存复用。由于虚拟地址可能被复用，生命周期不相交的不同分配所对应的指针并不保证唯一。</p>
+<p>下图展示了添加一个新的分配节点（2），由于它依赖于释放节点（1），因此可以直接复用由释放节点（1）释放的虚拟地址：</p>
+<figure class="book-figure"><img src="../assets/images/new-alloc-node.png" alt="图 31：添加新分配节点 2，因其依赖于释放节点 1，可复用分配节点 1 释放的地址空间" loading="lazy" /><figcaption>图 31：添加新分配节点 2，因其依赖于释放节点 1，可复用分配节点 1 释放的地址空间</figcaption></figure>
+<p><em>图 31：添加新分配节点 2（Adding New Alloc Node 2）。</em></p>
+<p>下图展示了继续添加一个新的分配节点（4 / 3）。该新分配节点并不依赖于释放节点（2），因此无法复用与分配节点（2）关联的地址。由于分配节点（2）已经复用了释放节点（1）释放的地址，这个新的分配节点就必须分配一段全新的地址空间：</p>
+<figure class="book-figure"><img src="../assets/images/adding-new-alloc-nodes.png" alt="图 32：添加新分配节点 3，因不依赖于释放节点 2 且地址 1 已被节点 2 占用，必须获得新地址" loading="lazy" /><figcaption>图 32：添加新分配节点 3，因不依赖于释放节点 2 且地址 1 已被节点 2 占用，必须获得新地址</figcaption></figure>
+<p><em>图 32：添加新分配节点 3（Adding New Alloc Node 3）。</em></p>
+<h4>4.2.5.3.2. 物理内存管理与共享（Physical Memory Management and Sharing）</h4>
+<p>CUDA 负责在 GPU 执行序到达分配节点之前，将物理内存映射到对应的虚拟地址。作为降低显存占用与页表映射开销的一项优化，只要多张图不会同时执行，它们就可以为各自的独立分配共享同一块物理内存；不过，若物理页在同一时间被绑定给多张正在执行的图，或者绑定给某个尚未释放的图分配，则该物理页不能被复用。</p>
+<p>CUDA 可以在图实例化、启动或执行期间的任意时刻更新物理内存映射；同时，CUDA 也可能在后续的图启动之间引入隐式同步，以防止两个存活的图分配同时指向同一块物理内存。与任何“分配—释放—再分配”模式一样，如果程序在某个分配的生命周期之外访问其指针，该错误访问可能会静默读取或破坏属于另一项分配的活跃数据（即便该分配拥有独立的虚拟地址）。使用 Compute Sanitizer 工具可以捕获此类越界或悬垂访问错误。</p>
+<p>下图展示了在同一条流中按顺序启动多张图的情形。在此例中，每张图都会释放其内部分配的全部内存；由于同一流中的各张图永不并发执行，CUDA 能够且应当使用同一块物理内存来满足所有这些图的分配需求。</p>
+<figure class="book-figure"><img src="../assets/images/sequentially-launched-graphs.png" alt="图 33：在同一条流中顺序启动的多张图通过虚拟别名共享同一底层物理内存" loading="lazy" /><figcaption>图 33：在同一条流中顺序启动的多张图通过虚拟别名共享同一底层物理内存</figcaption></figure>
+<p><em>图 33：顺序启动的图共享物理内存（Sequentially Launched Graphs）。</em></p>
+<h3 id="4254-性能考量performance-considerations">4.2.5.4. 性能考量（Performance Considerations）</h3>
+<p>当多张图被启动到同一条流中时，由于它们的执行不可能重叠，CUDA 会尝试为它们分配同一块物理内存。作为一项优化，图在多次启动之间会保留其物理映射，以避免重复映射开销。如果稍后其中某张图以可能与其他图重叠执行的方式启动（例如被启动到了另一条不同的流中），CUDA 就必须执行重新映射（remapping），因为并发运行的图必须拥有彼此独立的物理内存以避免数据损坏。</p>
+<p>一般而言，以下操作很可能触发 CUDA 对图内存的重映射：</p>
+<ul>
+<li>更改启动某张图所用的流；</li>
+<li>对图内存池执行裁剪（trim）操作，显式释放未使用的物理内存（见下文“物理内存占用”一节）；</li>
+<li>在另一张图的未释放分配仍映射到同一物理内存时重新启动本图，这将导致重新启动前发生内存重映射。</li>
+</ul>
+<p>重映射必须按执行顺序进行，且必须等待该图此前的所有执行全部完成后才能进行（否则可能把仍在使用的内存解除映射）。由于存在这种顺序依赖，加之页表映射本身涉及操作系统调用，重映射操作的开销可能相对昂贵。应用程序可以通过始终将包含分配内存节点的图启动到同一条流中来规避这一开销。</p>
+<h4>4.2.5.4.1. 首次启动与 <code>cudaGraphUpload</code>（First Launch / <code>cudaGraphUpload</code>）</h4>
+<p>在图实例化阶段，由于尚不清楚该图将在哪条流中执行，物理内存无法提前分配或映射，因此映射工作被推迟到图启动阶段执行。调用 <code>cudaGraphUpload</code> 可以将分配与映射开销从首次启动中剥离出来——它会立即完成该图所需的全部映射并将该图与上传流（upload stream）关联起来。若随后将该图启动到同一条流中，启动过程便不会产生任何额外的重映射开销。</p>
+<p>如果在 <code>cudaGraphUpload</code> 和 <code>cudaGraphLaunch</code> 时使用了不同的流，其效果类似于切换流，很可能会触发重映射操作。此外，不相关的内存池管理操作也可能会从空闲流中回收内存，从而抵消预上传的效果。</p>
+<h3 id="4255-物理内存占用physical-memory-footprint">4.2.5.5. 物理内存占用（Physical Memory Footprint）</h3>
+<p>异步分配的内存池管理机制意味着：销毁包含内存节点的图（即便这些节点的分配已经释放）并不会立即将物理内存归还给操作系统供其他进程使用。要显式将内存归还给操作系统，应用程序应当调用 <code>cudaDeviceGraphMemTrim</code> API。</p>
+<p><code>cudaDeviceGraphMemTrim</code> 会解除映射并释放图内存节点所保留的全部未处于活跃使用状态的物理内存。尚未释放的分配以及已调度或正在运行的图会被视作正在活跃使用物理内存，不会受到影响。调用裁剪 API 会使物理内存重新可供其他分配 API、其他应用程序或进程使用，但在被裁剪的图下次启动时，CUDA 需要重新分配并映射物理内存。需要注意，<code>cudaDeviceGraphMemTrim</code> 操作的内存池与 <code>cudaMemPoolTrimTo()</code> 不同；图内存池并未直接暴露给流序内存分配器。CUDA 允许应用程序通过 <code>cudaDeviceGetGraphMemAttribute</code> API 查询自身的图内存占用：查询 <code>cudaGraphMemAttrReservedMemCurrent</code> 属性返回驱动为当前进程中图分配所保留的物理内存总量；查询 <code>cudaGraphMemAttrUsedMemCurrent</code> 属性返回当前至少被一张图映射的物理内存总量。这两个属性都可用于追踪 CUDA 何时为分配图向系统申请了新的物理内存，也可用于衡量物理内存共享机制实际节省了多少显存。</p>
+<h3 id="4256-对等访问peer-access">4.2.5.6. 对等访问（Peer Access）</h3>
+<p>图分配可以配置为支持多块 GPU 之间的对等访问（Peer Access），此时 CUDA 会按需将该分配映射到各对等 GPU 上。CUDA 允许具有不同对等映射需求的图分配复用同一段虚拟地址；发生这种情况时，该虚拟地址范围会被映射到所有相关分配所需的全部 GPU 上。这意味着某项分配有时可能实际具备比其创建时请求的范围更广的对等访问权限，但依赖这些额外映射依然属于编程错误。</p>
+<h4>4.2.5.6.1. 使用图节点 API 配置对等访问（Peer Access with Graph Node APIs）</h4>
+<p><code>cudaGraphAddNode</code> API 通过分配节点参数结构体中的 <code>accessDescs</code> 数组字段接收对等映射请求。内嵌的 <code>poolProps.location</code> 结构体指定该分配的驻留设备（resident device）。系统默认该驻留 GPU 本身必然需要访问权限，因此应用程序无需在 <code>accessDescs</code> 数组中为驻留设备重复添加条目。</p>
+<pre><code class="hljs language-cpp">cudaGraphNodeParams allocNodeParams = { cudaGraphNodeTypeMemAlloc };
+allocNodeParams.alloc.poolProps.allocType = cudaMemAllocationTypePinned;
+allocNodeParams.alloc.poolProps.location.type = cudaMemLocationTypeDevice;
+<span class="hljs-comment">// specify device 1 as the resident device</span>
+allocNodeParams.alloc.poolProps.location.id = <span class="hljs-number">1</span>;
+allocNodeParams.alloc.bytesize = size;
+
+<span class="hljs-comment">// allocate an allocation resident on device 1 accessible from device 1</span>
+<span class="hljs-built_in">cudaGraphAddNode</span>(&amp;allocNode, graph, <span class="hljs-literal">NULL</span>, <span class="hljs-literal">NULL</span>, <span class="hljs-number">0</span>, &amp;allocNodeParams);
+
+cudaMemAccessDesc accessDescs[<span class="hljs-number">2</span>];
+<span class="hljs-comment">// boilerplate for the access descs (only ReadWrite and Device access supported by the add node api)</span>
+accessDescs[<span class="hljs-number">0</span>].flags = cudaMemAccessFlagsProtReadWrite;
+accessDescs[<span class="hljs-number">0</span>].location.type = cudaMemLocationTypeDevice;
+accessDescs[<span class="hljs-number">1</span>].flags = cudaMemAccessFlagsProtReadWrite;
+accessDescs[<span class="hljs-number">1</span>].location.type = cudaMemLocationTypeDevice;
+
+<span class="hljs-comment">// access being requested for device 0 &amp; 2.  Device 1 access requirement left implicit.</span>
+accessDescs[<span class="hljs-number">0</span>].location.id = <span class="hljs-number">0</span>;
+accessDescs[<span class="hljs-number">1</span>].location.id = <span class="hljs-number">2</span>;
+
+<span class="hljs-comment">// access request array has 2 entries.</span>
+allocNodeParams.accessDescCount = <span class="hljs-number">2</span>;
+allocNodeParams.accessDescs = accessDescs;
+
+<span class="hljs-comment">// allocate an allocation resident on device 1 accessible from devices 0, 1 and 2. (0 &amp; 2 from the descriptors, 1 from it being the resident device).</span>
+<span class="hljs-built_in">cudaGraphAddNode</span>(&amp;allocNode, graph, <span class="hljs-literal">NULL</span>, <span class="hljs-literal">NULL</span>, <span class="hljs-number">0</span>, &amp;allocNodeParams);
+</code></pre>
+<h4>4.2.5.6.2. 使用流捕获配置对等访问（Peer Access with Stream Capture）</h4>
+<p>对于流捕获而言，分配节点会记录在<strong>捕获发生时刻</strong>对应内存池的对等访问权限。在捕获 <code>cudaMallocFromPoolAsync</code> 调用之后再去修改内存池的对等访问属性，并不会影响该图已记录的分配映射。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// boilerplate for the access descs (only ReadWrite and Device access supported by the add node api)</span>
+accessDesc.flags = cudaMemAccessFlagsProtReadWrite;
+accessDesc.location.type = cudaMemLocationTypeDevice;
+accessDesc.location.id = <span class="hljs-number">1</span>;
+
+<span class="hljs-comment">// let memPool be resident and accessible on device 0</span>
+
+<span class="hljs-built_in">cudaStreamBeginCapture</span>(stream);
+<span class="hljs-built_in">cudaMallocFromPoolAsync</span>(&amp;dptr1, size, memPool, stream);
+<span class="hljs-built_in">cudaStreamEndCapture</span>(stream, &amp;graph1);
+
+<span class="hljs-built_in">cudaMemPoolSetAccess</span>(memPool, &amp;accessDesc, <span class="hljs-number">1</span>);
+
+<span class="hljs-built_in">cudaStreamBeginCapture</span>(stream);
+<span class="hljs-built_in">cudaMallocFromPoolAsync</span>(&amp;dptr2, size, memPool, stream);
+<span class="hljs-built_in">cudaStreamEndCapture</span>(stream, &amp;graph2);
+
+<span class="hljs-comment">//The graph node allocating dptr1 would only have the device 0 accessibility even though memPool now has device 1 accessibility.</span>
+<span class="hljs-comment">//The graph node allocating dptr2 will have device 0 and device 1 accessibility, since that was the pool accessibility at the time of the cudaMallocFromPoolAsync call.</span>
+</code></pre>
+<h2 id="426-设备端图启动device-graph-launch">4.2.6. 设备端图启动（Device Graph Launch）</h2>
+<p>许多工作流需要在运行时做出数据相关的动态决策，并根据决策结果执行不同的操作。与其将决策过程卸载回主机 CPU（这往往需要一次代价高昂的设备到主机往返通信），开发者往往更希望直接在设备端完成控制流决策。为此，CUDA 提供了直接从设备端（GPU 核函数内部）启动图的机制。</p>
+<p>设备端图启动为在设备端实现动态控制流提供了一种便捷手段，无论是简单的循环，还是复杂的设备端工作调度器均可胜任。</p>
+<p>在下文中，能够从设备端启动的图称为<strong>设备图（device graphs）</strong>，不能从设备端启动的图称为<strong>主机图（host graphs）</strong>。</p>
+<p>设备图既可以从主机端启动，也可以从设备端启动；而主机图只能从主机端启动。与主机端启动不同，当一张设备图的前一次启动仍在运行时，如果再次从设备端启动同一张设备图，将会报错并返回 <code>cudaErrorInvalidValue</code>；因此，同一张设备图不能同时从设备端被并行启动两次。此外，同时从主机端和设备端启动同一张设备图会导致未定义行为（undefined behavior）。</p>
+<h3 id="4261-设备图创建device-graph-creation">4.2.6.1. 设备图创建（Device Graph Creation）</h3>
+<p>要使一张图能够从设备端启动，必须在实例化时显式声明其用于设备端启动——具体做法是在调用 <code>cudaGraphInstantiate()</code> 时传入 <code>cudaGraphInstantiateFlagDeviceLaunch</code> 标志。与主机图相同，设备图的结构在实例化时即被固定，不重新实例化无法修改拓扑，且实例化操作只能在主机端执行。要成功实例化为设备图，图还必须满足以下各项要求。</p>
+<h4>4.2.6.1.1. 设备图要求（Device Graph Requirements）</h4>
+<p><strong>通用要求</strong>：</p>
+<ul>
+<li>图中的所有节点必须驻留在同一台设备上。</li>
+<li>图只能包含核函数节点、内存拷贝节点、内存填充节点和子图节点。</li>
+</ul>
+<p><strong>核函数节点要求</strong>：</p>
+<ul>
+<li>图中的核函数不允许使用 CUDA 动态并行（CUDA Dynamic Parallelism）。</li>
+<li>只要未启用 MPS，允许使用协作核函数启动（Cooperative launches）。</li>
+</ul>
+<p><strong>内存拷贝（Memcpy）节点要求</strong>：</p>
+<ul>
+<li>仅允许涉及设备内存和/或锁页设备映射主机内存（pinned device-mapped host memory）的拷贝。</li>
+<li>不允许涉及 CUDA 数组（CUDA arrays）的拷贝。</li>
+<li>两个操作数在图实例化时都必须可被当前设备访问。注意，即使目标内存位于另一台设备上，拷贝操作仍由该图所驻留的设备执行。</li>
+</ul>
+<h4>4.2.6.1.2. 设备图上传（Device Graph Upload）</h4>
+<p>在设备端真正启动一张设备图之前，必须先将其上传（upload）到设备以填充必要的设备端资源。上传可通过以下两种方式之一完成：</p>
+<p>首先，可以显式上传：要么在实例化之后单独调用 <code>cudaGraphUpload()</code>，要么通过 <code>cudaGraphInstantiateWithParams()</code> 在实例化时一并请求上传。</p>
+<p>其次，也可以先从主机端启动一次该设备图，主机端启动会在执行前隐式完成上传步骤。</p>
+<p>以下示例展示了全部三种上传方式：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Explicit upload after instantiation</span>
+<span class="hljs-built_in">cudaGraphInstantiate</span>(&amp;deviceGraphExec1, deviceGraph1, cudaGraphInstantiateFlagDeviceLaunch);
+<span class="hljs-built_in">cudaGraphUpload</span>(deviceGraphExec1, stream);
+
+<span class="hljs-comment">// Explicit upload as part of instantiation</span>
+cudaGraphInstantiateParams instantiateParams = {<span class="hljs-number">0</span>};
+instantiateParams.flags = cudaGraphInstantiateFlagDeviceLaunch | cudaGraphInstantiateFlagUpload;
+instantiateParams.uploadStream = stream;
+<span class="hljs-built_in">cudaGraphInstantiateWithParams</span>(&amp;deviceGraphExec2, deviceGraph2, &amp;instantiateParams);
+
+<span class="hljs-comment">// Implicit upload via host launch</span>
+<span class="hljs-built_in">cudaGraphInstantiate</span>(&amp;deviceGraphExec3, deviceGraph3, cudaGraphInstantiateFlagDeviceLaunch);
+<span class="hljs-built_in">cudaGraphLaunch</span>(deviceGraphExec3, stream);
+</code></pre>
+<h4>4.2.6.1.3. 设备图更新（Device Graph Update）</h4>
+<p>设备图只能在主机端进行更新，并且在更新可执行图之后必须重新上传到设备，变更才会真正生效。重新上传可采用上文“设备图上传”一节中的任意方法。与主机图不同，在更新正在应用期间从设备端启动该设备图会导致未定义行为。</p>
+<h3 id="4262-设备端启动device-launch">4.2.6.2. 设备端启动（Device Launch）</h3>
+<p>设备图既可以从主机端也可以从设备端通过 <code>cudaGraphLaunch()</code> 启动，该函数在设备端与主机端具有完全相同的函数签名，且主机端与设备端使用同一个 <code>cudaGraphExec_t</code> 句柄。当从设备端启动设备图时，启动方核函数本身必须位于另一张图之内。</p>
+<p>设备端图启动是<strong>按线程（per-thread）</strong>进行的，多个不同线程可能同时发起多次启动，因此用户需要显式选定单个线程（例如 <code>if (threadIdx.x == 0)</code>）来启动指定的图。</p>
+<p>与主机端启动不同，设备图不能启动到普通的 CUDA 流中，而只能启动到若干特定的<strong>具名流（named streams）</strong>中，每个具名流分别对应一种特定的启动模式。下表列出了所有可用的设备端启动模式：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>具名流（Stream）</th>
+<th>启动模式（Launch Mode）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cudaStreamGraphFireAndForget</code></td>
+<td>即发即弃启动（Fire and forget launch）</td>
+</tr>
+<tr>
+<td><code>cudaStreamGraphTailLaunch</code></td>
+<td>尾部启动（Tail launch）</td>
+</tr>
+<tr>
+<td><code>cudaStreamGraphFireAndForgetAsSibling</code></td>
+<td>兄弟启动（Sibling launch）</td>
+</tr>
+</tbody>
+</table></div>
+<h4>4.2.6.2.1. 即发即弃启动（Fire and Forget Launch）</h4>
+<p>顾名思义，<strong>即发即弃启动（fire and forget launch）</strong>会立即将目标图提交到 GPU 执行，且其执行独立于发起启动的图。在即发即弃场景中，发起启动的图是父图（parent），被启动的图是子图（child）。</p>
+<figure class="book-figure"><img src="../assets/images/fire-and-forget-simple.png" alt="图 34：即发即弃启动（Fire and forget launch），主图核函数立即异步派发设备图并发执行" loading="lazy" /><figcaption>图 34：即发即弃启动（Fire and forget launch），主图核函数立即异步派发设备图并发执行</figcaption></figure>
+<p><em>图 34：即发即弃启动（Fire and forget launch）。</em></p>
+<p>上图所示的流程可由以下示例代码生成：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">launchFireAndForgetGraph</span><span class="hljs-params">(cudaGraphExec_t graph)</span> </span>{
+    <span class="hljs-built_in">cudaGraphLaunch</span>(graph, cudaStreamGraphFireAndForget);
+}
+
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">graphSetup</span><span class="hljs-params">()</span> </span>{
+    cudaGraphExec_t gExec1, gExec2;
+    cudaGraph_t g1, g2;
+
+    <span class="hljs-comment">// Create, instantiate, and upload the device graph.</span>
+    <span class="hljs-built_in">create_graph</span>(&amp;g2);
+    <span class="hljs-built_in">cudaGraphInstantiate</span>(&amp;gExec2, g2, cudaGraphInstantiateFlagDeviceLaunch);
+    <span class="hljs-built_in">cudaGraphUpload</span>(gExec2, stream);
+
+    <span class="hljs-comment">// Create and instantiate the launching graph.</span>
+    <span class="hljs-built_in">cudaStreamBeginCapture</span>(stream, cudaStreamCaptureModeGlobal);
+    launchFireAndForgetGraph&lt;&lt;&lt;<span class="hljs-number">1</span>, <span class="hljs-number">1</span>, <span class="hljs-number">0</span>, stream&gt;&gt;&gt;(gExec2);
+    <span class="hljs-built_in">cudaStreamEndCapture</span>(stream, &amp;g1);
+    <span class="hljs-built_in">cudaGraphInstantiate</span>(&amp;gExec1, g1, <span class="hljs-number">0</span>);
+
+    <span class="hljs-comment">// Launch the host graph, which will in turn launch the device graph.</span>
+    <span class="hljs-built_in">cudaGraphLaunch</span>(gExec1, stream);
+}
+</code></pre>
+<p>一张图在其单次执行过程中最多可以发起 120 次即发即弃启动。这一配额在父图下一次重新启动时会重置。</p>
+<h5>4.2.6.2.1.1. 图执行环境（Graph Execution Environments）</h5>
+<p>为了透彻理解设备端同步模型，首先需要理解<strong>执行环境（execution environment）</strong>这一概念。</p>
+<p>当一张图从设备端被启动时，它会进入其专属的执行环境。某张图的执行环境封装了该图自身的全部工作，以及该图通过即发即弃方式生成的所有子工作。只有当图自身执行完毕且其生成的所有子工作均全部完成时，该图才被视为完成。</p>
+<p>下图展示了上一节即发即弃示例代码所生成的执行环境封装关系：</p>
+<figure class="book-figure"><img src="../assets/images/fire-and-forget-environments.png" alt="图 35：带执行环境封装的即发即弃启动，父图环境包含自身工作与子图执行环境" loading="lazy" /><figcaption>图 35：带执行环境封装的即发即弃启动，父图环境包含自身工作与子图执行环境</figcaption></figure>
+<p><em>图 35：带执行环境的即发即弃启动（Fire and forget launch, with execution environments）。</em></p>
+<p>执行环境也是层级化的（hierarchical），因此一张图的执行环境可以嵌套包含来自多级即发即弃启动的子执行环境：</p>
+<figure class="book-figure"><img src="../assets/images/fire-and-forget-nested-environments.png" alt="图 36：多级嵌套的即发即弃执行环境层级结构" loading="lazy" /><figcaption>图 36：多级嵌套的即发即弃执行环境层级结构</figcaption></figure>
+<p><em>图 36：嵌套的即发即弃执行环境（Nested fire and forget environments）。</em></p>
+<p>当一张图从主机端启动到流中时，存在一个<strong>流环境（stream environment）</strong>作为该被启动图执行环境的父环境。流环境封装了本次总体启动所生成的全部工作；只有当整个流环境被标记为完成时，这次流启动才算结束（即流中后续依赖它的下游工作此时才允许开始运行）。</p>
+<figure class="book-figure"><img src="../assets/images/device-graph-stream-environment.png" alt="图 37：流环境可视化，主机流环境作为顶层容器封装整棵设备图执行环境树" loading="lazy" /><figcaption>图 37：流环境可视化，主机流环境作为顶层容器封装整棵设备图执行环境树</figcaption></figure>
+<p><em>图 37：流环境可视化（The stream environment, visualized）。</em></p>
+<h4>4.2.6.2.2. 尾部启动（Tail Launch）</h4>
+<p>与主机端不同，在 GPU 设备端无法通过传统方法（如 <code>cudaDeviceSynchronize()</code> 或 <code>cudaStreamSynchronize()</code>）等待设备图执行完毕。为了在设备端表达串行工作依赖，CUDA 提供了另一种启动模式——<strong>尾部启动（tail launch）</strong>——来提供等价的同步衔接能力。</p>
+<p>尾部启动会在当前图的<strong>执行环境被视为完成</strong>时（即当前图及其全部即发即弃子图全部完成时）才开始执行。当当前图完成后，尾部启动列表中的下一张图的执行环境将取代已完成的环境，成为父环境的新子环境。与即发即弃启动一样，一张图也可以连续入队多张尾部启动图。</p>
+<figure class="book-figure"><img src="../assets/images/tail-launch-simple.png" alt="图 38：简单尾部启动，目标设备图等待发起图的执行环境彻底完成后接续执行" loading="lazy" /><figcaption>图 38：简单尾部启动，目标设备图等待发起图的执行环境彻底完成后接续执行</figcaption></figure>
+<p><em>图 38：简单尾部启动（A simple tail launch）。</em></p>
+<p>上述执行流可由以下代码生成：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">launchTailGraph</span><span class="hljs-params">(cudaGraphExec_t graph)</span> </span>{
+    <span class="hljs-built_in">cudaGraphLaunch</span>(graph, cudaStreamGraphTailLaunch);
+}
+
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">graphSetup</span><span class="hljs-params">()</span> </span>{
+    cudaGraphExec_t gExec1, gExec2;
+    cudaGraph_t g1, g2;
+
+    <span class="hljs-comment">// Create, instantiate, and upload the device graph.</span>
+    <span class="hljs-built_in">create_graph</span>(&amp;g2);
+    <span class="hljs-built_in">cudaGraphInstantiate</span>(&amp;gExec2, g2, cudaGraphInstantiateFlagDeviceLaunch);
+    <span class="hljs-built_in">cudaGraphUpload</span>(gExec2, stream);
+
+    <span class="hljs-comment">// Create and instantiate the launching graph.</span>
+    <span class="hljs-built_in">cudaStreamBeginCapture</span>(stream, cudaStreamCaptureModeGlobal);
+    launchTailGraph&lt;&lt;&lt;<span class="hljs-number">1</span>, <span class="hljs-number">1</span>, <span class="hljs-number">0</span>, stream&gt;&gt;&gt;(gExec2);
+    <span class="hljs-built_in">cudaStreamEndCapture</span>(stream, &amp;g1);
+    <span class="hljs-built_in">cudaGraphInstantiate</span>(&amp;gExec1, g1, <span class="hljs-number">0</span>);
+
+    <span class="hljs-comment">// Launch the host graph, which will in turn launch the device graph.</span>
+    <span class="hljs-built_in">cudaGraphLaunch</span>(gExec1, stream);
+}
+</code></pre>
+<p>同一张图所入队的多个尾部启动将严格按照入队顺序逐一串行执行：先入队的图先执行，随后执行第二张，依此类推。</p>
+<figure class="book-figure"><img src="../assets/images/tail-launch-ordering-simple.png" alt="图 39：单图入队多个尾部启动时的先进先出串行执行顺序" loading="lazy" /><figcaption>图 39：单图入队多个尾部启动时的先进先出串行执行顺序</figcaption></figure>
+<p><em>图 39：尾部启动执行顺序（Tail launch ordering）。</em></p>
+<p>如果某张尾部启动图在运行期间又入队了新的尾部启动，那么这些新入队的尾部启动将<strong>优先于</strong>此前排在尾部启动列表中的旧图执行（即按深度优先栈序插入队首，同一张图内新入队的多个尾部启动彼此仍按入队先后顺序执行）。</p>
+<figure class="book-figure"><img src="../assets/images/tail-launch-ordering-complex.png" alt="图 40：多张图嵌套入队尾部启动时的执行顺序（子级尾部启动优先于前序图排队的剩余尾部启动）" loading="lazy" /><figcaption>图 40：多张图嵌套入队尾部启动时的执行顺序（子级尾部启动优先于前序图排队的剩余尾部启动）</figcaption></figure>
+<p><em>图 40：多图入队时的尾部启动顺序（Tail launch ordering when enqueued from multiple graphs）。</em></p>
+<p>一张图最多可以拥有 255 个待执行的尾部启动。</p>
+<h5>4.2.6.2.2.1. 尾部自启动（Tail Self-launch）</h5>
+<p>设备图可以将<strong>自身</strong>入队为尾部启动（不过同一张图在任意时刻最多只能有一个待执行的自启动）。为了让设备端核函数能够查询当前正在运行的设备图句柄以便重新启动自己，CUDA 新增了以下设备端函数：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">cudaGraphExec_t <span class="hljs-title">cudaGetCurrentGraphExec</span><span class="hljs-params">()</span></span>;
+</code></pre>
+<p>如果当前执行的核函数位于一张设备图中，该函数返回当前正在运行图的句柄；如果当前核函数并非设备图中的节点，该函数返回 <code>NULL</code>。</p>
+<p>以下示例代码展示了如何利用该函数构建纯设备端的自循环（relaunch loop）：</p>
+<pre><code class="hljs language-cpp">__device__ <span class="hljs-type">int</span> relaunchCount = <span class="hljs-number">0</span>;
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">relaunchSelf</span><span class="hljs-params">()</span> </span>{
+    <span class="hljs-type">int</span> relaunchMax = <span class="hljs-number">100</span>;
+
+    <span class="hljs-keyword">if</span> (threadIdx.x == <span class="hljs-number">0</span>) {
+        <span class="hljs-keyword">if</span> (relaunchCount &lt; relaunchMax) {
+            <span class="hljs-built_in">cudaGraphLaunch</span>(<span class="hljs-built_in">cudaGetCurrentGraphExec</span>(), cudaStreamGraphTailLaunch);
+        }
+
+        relaunchCount++;
+    }
+}
+</code></pre>
+<h4>4.2.6.2.3. 兄弟启动（Sibling Launch）</h4>
+<p><strong>兄弟启动（sibling launch）</strong>是即发即弃启动的一种变体：被启动的图不再作为发起图执行环境的子环境，而是直接作为<strong>发起图父环境的子环境</strong>启动。换言之，兄弟启动等价于由发起图的父环境发起一次即发即弃启动。</p>
+<figure class="book-figure"><img src="../assets/images/sibling-launch-simple.png" alt="图 41：简单兄弟启动，被启动设备图归属于发起图的父环境而非发起图自身环境" loading="lazy" /><figcaption>图 41：简单兄弟启动，被启动设备图归属于发起图的父环境而非发起图自身环境</figcaption></figure>
+<p><em>图 41：简单兄弟启动（A simple sibling launch）。</em></p>
+<p>上述流程可由以下示例代码生成：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">launchSiblingGraph</span><span class="hljs-params">(cudaGraphExec_t graph)</span> </span>{
+    <span class="hljs-built_in">cudaGraphLaunch</span>(graph, cudaStreamGraphFireAndForgetAsSibling);
+}
+
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">graphSetup</span><span class="hljs-params">()</span> </span>{
+    cudaGraphExec_t gExec1, gExec2;
+    cudaGraph_t g1, g2;
+
+    <span class="hljs-comment">// Create, instantiate, and upload the device graph.</span>
+    <span class="hljs-built_in">create_graph</span>(&amp;g2);
+    <span class="hljs-built_in">cudaGraphInstantiate</span>(&amp;gExec2, g2, cudaGraphInstantiateFlagDeviceLaunch);
+    <span class="hljs-built_in">cudaGraphUpload</span>(gExec2, stream);
+
+    <span class="hljs-comment">// Create and instantiate the launching graph.</span>
+    <span class="hljs-built_in">cudaStreamBeginCapture</span>(stream, cudaStreamCaptureModeGlobal);
+    launchSiblingGraph&lt;&lt;&lt;<span class="hljs-number">1</span>, <span class="hljs-number">1</span>, <span class="hljs-number">0</span>, stream&gt;&gt;&gt;(gExec2);
+    <span class="hljs-built_in">cudaStreamEndCapture</span>(stream, &amp;g1);
+    <span class="hljs-built_in">cudaGraphInstantiate</span>(&amp;gExec1, g1, <span class="hljs-number">0</span>);
+
+    <span class="hljs-comment">// Launch the host graph, which will in turn launch the device graph.</span>
+    <span class="hljs-built_in">cudaGraphLaunch</span>(gExec1, stream);
+}
+</code></pre>
+<p>由于兄弟启动并未进入发起图自身的执行环境，因此它们<strong>不会阻塞</strong>（gate）由发起图入队的尾部启动。</p>
+<h2 id="427-图-api-使用注意事项using-graph-apis">4.2.7. 图 API 使用注意事项（Using Graph APIs）</h2>
+<ul>
+<li><code>cudaGraph_t</code> 对象<strong>不是线程安全的（not thread-safe）</strong>。用户有责任确保多个 CPU 线程不会并发访问同一个 <code>cudaGraph_t</code> 对象。</li>
+<li>同一个 <code>cudaGraphExec_t</code> <strong>不能与自身并发执行</strong>。对同一张可执行图的再次启动会自动排在该可执行图此前启动的后面串行执行。</li>
+<li>图是在流中执行的，目的是为了与其他异步工作保持先后顺序关系。但流在这里<strong>仅用于外部排序</strong>：它既不会限制图内部各分支的并行度，也不会影响图节点实际在何处执行。</li>
+</ul>
+<p>更多接口细节请参阅 Graph API 文档。</p>
+<h2 id="428-cuda-用户对象cuda-user-objects">4.2.8. CUDA 用户对象（CUDA User Objects）</h2>
+<p><strong>CUDA 用户对象（CUDA User Objects）</strong>用于辅助管理 CUDA 异步工作所使用资源的生命周期，这一特性对于 CUDA 图和流捕获尤为实用。</p>
+<p>许多传统的资源管理方案并不兼容 CUDA 图。例如下面展示的基于事件池的临时资源管理方案，或“同步创建、异步销毁”方案：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Library API with pool allocation</span>
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">libraryWork</span><span class="hljs-params">(cudaStream_t stream)</span> </span>{
+    <span class="hljs-keyword">auto</span> &amp;resource = pool.<span class="hljs-built_in">claimTemporaryResource</span>();
+    resource.<span class="hljs-built_in">waitOnReadyEventInStream</span>(stream);
+    <span class="hljs-built_in">launchWork</span>(stream, resource);
+    resource.<span class="hljs-built_in">recordReadyEvent</span>(stream);
+}
+</code></pre>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Library API with asynchronous resource deletion</span>
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">libraryWork</span><span class="hljs-params">(cudaStream_t stream)</span> </span>{
+    Resource *resource = <span class="hljs-keyword">new</span> <span class="hljs-built_in">Resource</span>(...);
+    <span class="hljs-built_in">launchWork</span>(stream, resource);
+    <span class="hljs-built_in">cudaLaunchHostFunc</span>(
+        stream,
+        [](<span class="hljs-type">void</span> *resource) {
+            <span class="hljs-keyword">delete</span> <span class="hljs-keyword">static_cast</span>&lt;Resource *&gt;(resource);
+        },
+        resource,
+        <span class="hljs-number">0</span>);
+    <span class="hljs-comment">// Error handling considerations not shown</span>
+}
+</code></pre>
+<p>这些方案在 CUDA 图中难以成立，因为资源指针或句柄不固定（需要额外的间接寻址或图更新），且每次提交工作都需要同步执行 CPU 端逻辑。如果这些内部细节对库调用方不可见，并且内部调用了捕获期间不允许的 API，它们同样无法配合流捕获工作。尽管可以通过向调用方暴露资源等手段解决，但 CUDA 用户对象提供了一种更优雅的原生方案。</p>
+<p>一个 CUDA 用户对象将用户指定的<strong>析构回调函数（destructor callback）</strong>与一个<strong>内部引用计数（internal refcount）</strong>绑定在一起，语义上类似于 C++ 的 <code>shared_ptr</code>。引用既可以由 CPU 上的用户代码持有，也可以由 CUDA 图持有。需要注意：对于用户代码持有的引用，与 C++ 智能指针不同，并不存在一个 RAII 包装对象来代表该引用，用户必须手动追踪自己持有的引用计数。一个典型用法是：在创建用户对象后，立即将其唯一的用户引用转移（move）给一张 CUDA 图。</p>
+<p>一旦引用与某张 CUDA 图关联起来，CUDA 便会自动管理图操作期间的引用生命周期：克隆得到的 <code>cudaGraph_t</code> 会以相同多重度保留源 <code>cudaGraph_t</code> 所拥有的每一份引用；实例化得到的 <code>cudaGraphExec_t</code> 也会保留源 <code>cudaGraph_t</code> 中每一份引用的副本；当一个 <code>cudaGraphExec_t</code> 在未完成同步的情况下被销毁时，这些引用会被延迟保留，直到该可执行图的在途执行彻底完成后才释放。</p>
+<p>以下是一个完整的使用示例：</p>
+<pre><code class="hljs language-cpp">cudaGraph_t graph;  <span class="hljs-comment">// Preexisting graph</span>
+
+Object *object = <span class="hljs-keyword">new</span> Object;  <span class="hljs-comment">// C++ object with possibly nontrivial destructor</span>
+cudaUserObject_t cuObject;
+<span class="hljs-built_in">cudaUserObjectCreate</span>(
+    &amp;cuObject,
+    object,  <span class="hljs-comment">// Here we use a CUDA-provided template wrapper for this API,</span>
+             <span class="hljs-comment">// which supplies a callback to delete the C++ object pointer</span>
+    <span class="hljs-number">1</span>,  <span class="hljs-comment">// Initial refcount</span>
+    cudaUserObjectNoDestructorSync  <span class="hljs-comment">// Acknowledge that the callback cannot be</span>
+                                    <span class="hljs-comment">// waited on via CUDA</span>
+);
+<span class="hljs-built_in">cudaGraphRetainUserObject</span>(
+    graph,
+    cuObject,
+    <span class="hljs-number">1</span>,  <span class="hljs-comment">// Number of references</span>
+    cudaGraphUserObjectMove  <span class="hljs-comment">// Transfer a reference owned by the caller (do</span>
+                             <span class="hljs-comment">// not modify the total reference count)</span>
+);
+<span class="hljs-comment">// No more references owned by this thread; no need to call release API</span>
+cudaGraphExec_t graphExec;
+<span class="hljs-built_in">cudaGraphInstantiate</span>(&amp;graphExec, graph, <span class="hljs-number">0</span>);  <span class="hljs-comment">// Will retain a</span>
+                                                               <span class="hljs-comment">// new reference</span>
+<span class="hljs-built_in">cudaGraphDestroy</span>(graph);  <span class="hljs-comment">// graphExec still owns a reference</span>
+<span class="hljs-built_in">cudaGraphLaunch</span>(graphExec, <span class="hljs-number">0</span>);  <span class="hljs-comment">// Async launch has access to the user objects</span>
+<span class="hljs-built_in">cudaGraphExecDestroy</span>(graphExec);  <span class="hljs-comment">// Launch is not synchronized; the release</span>
+                                  <span class="hljs-comment">// will be deferred if needed</span>
+<span class="hljs-built_in">cudaStreamSynchronize</span>(<span class="hljs-number">0</span>);  <span class="hljs-comment">// After the launch is synchronized, the remaining</span>
+                           <span class="hljs-comment">// reference is released and the destructor will</span>
+                           <span class="hljs-comment">// execute. Note this happens asynchronously.</span>
+<span class="hljs-comment">// If the destructor callback had signaled a synchronization object, it would</span>
+<span class="hljs-comment">// be safe to wait on it at this point.</span>
+</code></pre>
+<p>子图节点中由子图持有的引用归属于该子图，而非父图。当子图被更新或删除时，引用计数会相应变化。如果通过 <code>cudaGraphExecUpdate</code> 或 <code>cudaGraphExecChildGraphNodeSetParams</code> 更新可执行图或子图，新源图中的引用会被克隆并替换目标图原有的引用。无论在哪种情况下，如果先前的图启动尚未同步完成，任何待释放的引用都会被一直持有，直到这些在途启动执行完毕。</p>
+<p>目前尚无通过 CUDA API 直接等待用户对象析构函数执行完毕的机制；如有需要，用户可在析构函数代码中手动触发某个同步对象。此外，与 <code>cudaLaunchHostFunc</code> 的限制类似，<strong>严禁在析构回调函数中调用任何 CUDA API</strong>，以避免阻塞 CUDA 内部共享线程并导致前向进展（forward progress）死锁。不过，只要依赖方向是单向的且执行调用的线程不会阻塞 CUDA 工作的前向进展，允许在析构函数中通知另一个线程去执行 CUDA API 调用。</p>
+<p>用户对象通过 <code>cudaUserObjectCreate</code> 创建，开发者可从该接口入手查阅相关 API 文档。</p>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../04-01-unified-memory/"><span class="pager-dir">← 上一节 (4.1)</span><span class="pager-title">4.1 统一内存深度解析</span></a>
+        <a class="pager-card next" href="../04-03-stream-ordered-memory-allocation/"><span class="pager-dir">下一节 (4.3) →</span><span class="pager-title">4.3 流有序内存分配器</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#421-图结构graph-structure">4.2.1. 图结构（Graph Structure）</a></li><li class="toc-h3"><a href="#4211-节点类型node-types">4.2.1.1. 节点类型（Node Types）</a></li><li class="toc-h3"><a href="#4212-边数据edge-data">4.2.1.2. 边数据（Edge Data）</a></li><li class="toc-h2"><a href="#422-构建与运行图building-and-running-graphs">4.2.2. 构建与运行图（Building and Running Graphs）</a></li><li class="toc-h3"><a href="#4221-图的创建graph-creation">4.2.2.1. 图的创建（Graph Creation）</a></li><li class="toc-h3"><a href="#4222-图的实例化graph-instantiation">4.2.2.2. 图的实例化（Graph Instantiation）</a></li><li class="toc-h3"><a href="#4223-图的执行graph-execution">4.2.2.3. 图的执行（Graph Execution）</a></li><li class="toc-h2"><a href="#423-更新已实例化的图updating-instantiated-graphs">4.2.3. 更新已实例化的图（Updating Instantiated Graphs）</a></li><li class="toc-h3"><a href="#4231-整图更新whole-graph-update">4.2.3.1. 整图更新（Whole Graph Update）</a></li><li class="toc-h3"><a href="#4232-单节点更新individual-node-update">4.2.3.2. 单节点更新（Individual Node Update）</a></li><li class="toc-h3"><a href="#4233-单节点启用与禁用individual-node-enable">4.2.3.3. 单节点启用与禁用（Individual Node Enable）</a></li><li class="toc-h3"><a href="#4234-图更新限制graph-update-limitations">4.2.3.4. 图更新限制（Graph Update Limitations）</a></li><li class="toc-h2"><a href="#424-条件图节点conditional-graph-nodes">4.2.4. 条件图节点（Conditional Graph Nodes）</a></li><li class="toc-h3"><a href="#4241-条件句柄conditional-handles">4.2.4.1. 条件句柄（Conditional Handles）</a></li><li class="toc-h3"><a href="#4242-条件节点体图要求conditional-node-body-graph-requirements">4.2.4.2. 条件节点体图要求（Conditional Node Body Graph Requirements）</a></li><li class="toc-h3"><a href="#4243-条件-if-节点conditional-if-nodes">4.2.4.3. 条件 IF 节点（Conditional IF Nodes）</a></li><li class="toc-h3"><a href="#4244-条件-while-节点conditional-while-nodes">4.2.4.4. 条件 WHILE 节点（Conditional WHILE Nodes）</a></li><li class="toc-h3"><a href="#4245-条件-switch-节点conditional-switch-nodes">4.2.4.5. 条件 SWITCH 节点（Conditional SWITCH Nodes）</a></li><li class="toc-h2"><a href="#425-图内存节点graph-memory-nodes">4.2.5. 图内存节点（Graph Memory Nodes）</a></li><li class="toc-h3"><a href="#4251-简介introduction">4.2.5.1. 简介（Introduction）</a></li><li class="toc-h3"><a href="#4252-api-基础api-fundamentals">4.2.5.2. API 基础（API Fundamentals）</a></li><li class="toc-h3"><a href="#4253-优化的内存复用optimized-memory-reuse">4.2.5.3. 优化的内存复用（Optimized Memory Reuse）</a></li><li class="toc-h3"><a href="#4254-性能考量performance-considerations">4.2.5.4. 性能考量（Performance Considerations）</a></li><li class="toc-h3"><a href="#4255-物理内存占用physical-memory-footprint">4.2.5.5. 物理内存占用（Physical Memory Footprint）</a></li><li class="toc-h3"><a href="#4256-对等访问peer-access">4.2.5.6. 对等访问（Peer Access）</a></li><li class="toc-h2"><a href="#426-设备端图启动device-graph-launch">4.2.6. 设备端图启动（Device Graph Launch）</a></li><li class="toc-h3"><a href="#4261-设备图创建device-graph-creation">4.2.6.1. 设备图创建（Device Graph Creation）</a></li><li class="toc-h3"><a href="#4262-设备端启动device-launch">4.2.6.2. 设备端启动（Device Launch）</a></li><li class="toc-h2"><a href="#427-图-api-使用注意事项using-graph-apis">4.2.7. 图 API 使用注意事项（Using Graph APIs）</a></li><li class="toc-h2"><a href="#428-cuda-用户对象cuda-user-objects">4.2.8. CUDA 用户对象（CUDA User Objects）</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

@@ -1,0 +1,1141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>5.1 计算能力全规格表（Compute Capabilities） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="从 Volta/Ampere/Hopper 到 Blackwell (sm_100/120) 的硬件上限、指令与资源对照" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/05-01-compute-capabilities/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link active" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">5.1 · 完整译文版</div>
+        <h1 class="chapter-title">5.1 计算能力全规格表（Compute Capabilities）</h1>
+        <p class="chapter-subtitle">从 Volta/Ampere/Hopper 到 Blackwell (sm_100/120) 的硬件上限、指令与资源对照</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/05-01-compute-capabilities/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>计算设备的常规技术规格与功能特性取决于其<strong>计算能力（Compute Capability）</strong>（参见<em>计算能力</em>与<em>流多处理器版本</em>相关章节）。</p>
+<p>表 32、表 33 与表 34 列出了当前受支持的各个计算能力版本所对应的功能特性与技术规格。</p>
+<p>所有 NVIDIA GPU 架构均采用<strong>小端序（little-endian）</strong>字节表示。</p>
+<h2 id="511-获取-gpu-计算能力">5.1.1. 获取 GPU 计算能力</h2>
+<p>NVIDIA 官方的 CUDA GPU Compute Capability 页面提供了从各款 NVIDIA GPU 型号到其对应计算能力的完整映射表。</p>
+<p>此外，也可以使用随 NVIDIA 驱动一同提供的 <code>nvidia-smi</code> 工具查询 GPU 的计算能力。例如，以下命令将输出系统中可用 GPU 的名称及对应的计算能力：</p>
+<pre><code class="hljs language-bash">nvidia-smi --query-gpu=name,compute_cap
+</code></pre>
+<p>在运行时，可以通过 CUDA C++ 标准库（<code>libcu++</code>）、CUDA Runtime API <code>cudaDeviceGetAttribute()</code>、CUDA Driver API <code>cuDeviceGetAttribute()</code> 或 NVML API <code>nvmlDeviceGetCudaComputeCapability()</code> 获取计算能力：</p>
+<p><strong>CUDA C++ 标准库（<code>libcu++</code>）</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/devices&gt;</span></span>
+
+<span class="hljs-type">int</span> computeCapabilityMajor = cuda::device_attributes::<span class="hljs-built_in">compute_capability_major</span>(device_id);
+<span class="hljs-type">int</span> computeCapabilityMinor = cuda::device_attributes::<span class="hljs-built_in">compute_capability_minor</span>(device_id);
+
+<span class="hljs-comment">// single driver call</span>
+cuda::compute_capability computeCapability = cuda::device_attributes::<span class="hljs-built_in">compute_capability</span>(device_id);
+computeCapabilityMajor                     = computeCapability.<span class="hljs-built_in">major_cap</span>();
+computeCapabilityMinor                     = computeCapability.<span class="hljs-built_in">minor_cap</span>();
+</code></pre>
+<p><strong>CUDA Runtime API</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda_runtime_api.h&gt;</span></span>
+
+<span class="hljs-type">int</span> computeCapabilityMajor, computeCapabilityMinor;
+<span class="hljs-built_in">cudaDeviceGetAttribute</span>(&amp;computeCapabilityMajor, cudaDevAttrComputeCapabilityMajor, device_id);
+<span class="hljs-built_in">cudaDeviceGetAttribute</span>(&amp;computeCapabilityMinor, cudaDevAttrComputeCapabilityMinor, device_id);
+</code></pre>
+<p><strong>CUDA Driver API</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda.h&gt;</span></span>
+
+<span class="hljs-type">int</span> computeCapabilityMajor, computeCapabilityMinor;
+<span class="hljs-built_in">cuDeviceGetAttribute</span>(&amp;computeCapabilityMajor, CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MAJOR, device_id);
+<span class="hljs-built_in">cuDeviceGetAttribute</span>(&amp;computeCapabilityMinor, CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MINOR, device_id);
+</code></pre>
+<p><strong>NVML</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;nvml.h&gt;</span> <span class="hljs-comment">// requires linking with -lnvidia-ml</span></span>
+
+<span class="hljs-type">int</span> computeCapabilityMajor, computeCapabilityMinor;
+<span class="hljs-built_in">nvmlDeviceGetCudaComputeCapability</span>(nvmlDevice, &amp;computeCapabilityMajor, &amp;computeCapabilityMinor);
+</code></pre>
+<h2 id="512-功能特性可用性">5.1.2. 功能特性可用性</h2>
+<p>某一代计算架构引入的大多数计算特性均旨在向后续所有架构延续可用。在表 32 中，这一延续性通过在特性引入之后的各代计算能力列中标注“是（Yes）”来体现。</p>
+<h3 id="5121-架构专属特性architecture-specific-features">5.1.2.1. 架构专属特性（Architecture-Specific Features）</h3>
+<p>自计算能力 9.0 的设备起，某一代架构引入的专用计算特性可能不再保证在所有后续计算能力上均可用。这类特性被称为<strong>架构专属（architecture-specific）</strong>特性，主要面向特定专用计算（例如 Tensor Core 运算）的加速——这些操作并非针对所有类别的计算能力设计，或在未来世代中可能发生重大架构变更。要启用架构专属特性，代码必须使用架构专属编译目标进行编译（参见第 5.1.2.3 节“特性集编译目标”）。使用架构专属编译目标编译生成的代码，<strong>仅能</strong>在其编译所针对的精确计算能力设备上运行。</p>
+<h3 id="5122-家族专属特性family-specific-features">5.1.2.2. 家族专属特性（Family-Specific Features）</h3>
+<p>自计算能力 10.0 的设备起，部分架构专属特性会在多个不同计算能力的设备之间共享。包含这些共同特性的设备同属一个<strong>家族（family）</strong>，这些特性也被称为<strong>家族专属（family-specific）</strong>特性。家族专属特性保证在同一家族的所有设备上均可用。启用家族专属特性需要使用家族专属编译目标（参见第 5.1.2.3 节）。针对家族专属目标编译的代码，<strong>仅能</strong>在属于该家族成员的 GPU 上运行。</p>
+<h3 id="5123-特性集编译目标feature-set-compiler-targets">5.1.2.3. 特性集编译目标（Feature Set Compiler Targets）</h3>
+<p>编译器可以面向以下三类计算特性集进行编译：</p>
+<ul>
+<li><strong>基线特性集（Baseline Feature Set）</strong>：占主体地位的计算特性集合，在引入时即旨在向所有后续计算架构延续可用。这些特性及其可用性汇总于表 32。</li>
+<li><strong>架构专属特性集（Architecture-Specific Feature Set）</strong>：规模较小且高度专用的一组特性（即架构专属特性），用于加速特定专用计算，不保证在后续计算架构上继续可用，或可能在后续世代中发生显著变化。这些特性汇总于各自的“Compute Capability #.#”子节中。架构专属特性集是家族专属特性集的<strong>超集</strong>。架构专属编译目标自计算能力 9.0 设备起引入，通过在编译目标中添加 <strong><code>a</code></strong> 后缀来选择，例如指定 <code>compute_100a</code> 或 <code>compute_120a</code> 作为计算目标。</li>
+<li><strong>家族专属特性集（Family-Specific Feature Set）</strong>：在多个不同计算能力的 GPU 之间共享的一部分架构专属特性，汇总于各自的“Compute Capability #.#”子节中。除少数例外情况外，具有相同主版本号（major compute capability）的较新世代设备同属一个家族。表 31 给出了家族专属目标与各设备计算能力的兼容性（包含例外情形）。家族专属特性集是基线特性集的<strong>超集</strong>。家族专属编译目标自计算能力 10.0 设备起引入，通过在编译目标中添加 <strong><code>f</code></strong> 后缀来选择，例如指定 <code>compute_100f</code> 或 <code>compute_120f</code> 作为计算目标。</li>
+</ul>
+<p>从计算能力 9.0 开始，所有设备都拥有一组架构专属特性。若要在某款特定 GPU 上使用其完整的架构专属特性集，必须使用带 <strong><code>a</code></strong> 后缀的架构专属编译目标。此外，从计算能力 10.0 开始，存在多组同时出现在不同次版本号（minor compute capability）设备中的特性。这些指令集合被称为家族专属特性，共享这些特性的设备即归属同一家族。家族专属特性是该 GPU 家族全部成员共同拥有的架构专属特性子集；带 <strong><code>f</code></strong> 后缀的家族专属编译目标允许编译器生成使用该公共子集的代码。</p>
+<p>例如：</p>
+<ul>
+<li><code>compute_100</code> 编译目标<strong>不允许</strong>使用架构专属特性。该目标与所有计算能力 10.0 及更高版本的设备兼容。</li>
+<li><code>compute_100f</code> <strong>家族专属</strong>编译目标允许使用跨该 GPU 家族共享的架构专属特性子集。该目标仅与同属该 GPU 家族的设备兼容。在此示例中，它与计算能力 <strong>10.0、10.3 和 10.7</strong> 的设备兼容。家族专属目标 <code>compute_100f</code> 可用的特性集合是基线目标 <code>compute_100</code> 可用特性集合的超集。</li>
+<li><code>compute_100a</code> <strong>架构专属</strong>编译目标允许使用计算能力 10.0 设备的完整架构专属特性集。该目标<strong>仅</strong>与计算能力 <strong>10.0</strong> 的设备兼容，不兼容任何其他计算能力。<code>compute_100a</code> 目标可用的特性集合构成 <code>compute_100f</code> 目标可用特性集合的超集。</li>
+</ul>
+<p><strong>表 31：家族专属编译目标兼容性（Family-Specific Compatibility）</strong></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">编译目标（Compilation Target）</th>
+<th style="text-align:left">兼容的计算能力（Compatible with Compute Capability）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>compute_100f</code></td>
+<td style="text-align:left">10.0、10.3、10.7</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>compute_103f</code></td>
+<td style="text-align:left">10.3、10.7</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>compute_107f</code></td>
+<td style="text-align:left">10.7 [1]</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>compute_110f</code></td>
+<td style="text-align:left">11.0 [1]</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>compute_120f</code></td>
+<td style="text-align:left">12.0、12.1</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>compute_121f</code></td>
+<td style="text-align:left">12.1 [1]</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>[1]</strong> 某些家族在创建之初仅包含单一成员，未来可能会扩展以纳入更多设备。</p>
+</blockquote>
+<h2 id="513-功能特性与技术规格">5.1.3. 功能特性与技术规格</h2>
+<p><strong>表 32：各计算能力的功能特性支持矩阵（Feature Support per Compute Capability）</strong></p>
+<p><em>(未列出的特性在所有计算能力上均受支持)</em></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">功能特性（Feature Support）</th>
+<th style="text-align:center">7.x</th>
+<th style="text-align:center">8.x</th>
+<th style="text-align:center">9.0</th>
+<th style="text-align:center">10.x</th>
+<th style="text-align:center">11.0</th>
+<th style="text-align:center">12.x</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">共享内存与全局内存上的 128 位整数原子操作（Atomic Functions）</td>
+<td style="text-align:center">否</td>
+<td style="text-align:center">否</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+</tr>
+<tr>
+<td style="text-align:left">全局内存上针对 <code>float2</code> 与 <code>float4</code> 浮点向量的原子加（<code>atomicAdd()</code>）</td>
+<td style="text-align:center">否</td>
+<td style="text-align:center">否</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+</tr>
+<tr>
+<td style="text-align:left">Warp 归约函数（Warp Reduce Functions）</td>
+<td style="text-align:center">否</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+</tr>
+<tr>
+<td style="text-align:left">Bfloat16 精度浮点运算</td>
+<td style="text-align:center">否</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+</tr>
+<tr>
+<td style="text-align:left">128 位精度浮点运算</td>
+<td style="text-align:center">否</td>
+<td style="text-align:center">否</td>
+<td style="text-align:center">否</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+</tr>
+<tr>
+<td style="text-align:left">硬件加速 <code>memcpy_async</code>（Pipelines）</td>
+<td style="text-align:center">否</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+</tr>
+<tr>
+<td style="text-align:left">硬件加速分离式 Arrive/Wait 屏障（Asynchronous Barriers）</td>
+<td style="text-align:center">否</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+</tr>
+<tr>
+<td style="text-align:left">L2 缓存驻留管理（L2 Cache Control）</td>
+<td style="text-align:center">否</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+</tr>
+<tr>
+<td style="text-align:left">加速动态规划的 DPX 指令（Dynamic Programming eXtension Instructions）</td>
+<td style="text-align:center">多指令模拟</td>
+<td style="text-align:center">多指令模拟</td>
+<td style="text-align:center">原生硬件</td>
+<td style="text-align:center">原生硬件</td>
+<td style="text-align:center">多指令模拟</td>
+<td style="text-align:center">多指令模拟</td>
+</tr>
+<tr>
+<td style="text-align:left">分布式共享内存（Distributed Shared Memory）</td>
+<td style="text-align:center">否</td>
+<td style="text-align:center">否</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+</tr>
+<tr>
+<td style="text-align:left">线程块簇（Thread Block Clusters）</td>
+<td style="text-align:center">否</td>
+<td style="text-align:center">否</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+</tr>
+<tr>
+<td style="text-align:left">张量内存加速器（Tensor Memory Accelerator，TMA）单元</td>
+<td style="text-align:center">否</td>
+<td style="text-align:center">否</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+</tr>
+<tr>
+<td style="text-align:left">批量异步拷贝的 TMA 数据有效性报告（TMA Data Validity Reporting）[2]</td>
+<td style="text-align:center">否</td>
+<td style="text-align:center">否</td>
+<td style="text-align:center">否</td>
+<td style="text-align:center">仅 10.7</td>
+<td style="text-align:center">否</td>
+<td style="text-align:center">否</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>[2]</strong> 需要使用 <code>compute_107f</code> 或 <code>compute_107a</code> 编译目标（参见第 5.1.2.2 节）。面向家族专属目标 <code>compute_107f</code> 编译的代码可在计算能力 10.7 及同一家族的后续成员设备上运行；面向架构专属目标 <code>compute_107a</code> 编译的代码仅可在计算能力 10.7 设备上运行。</p>
+</blockquote>
+<p>请注意，下述各表中使用的单位 <code>KB</code> 与 <code>K</code> 分别对应 1024 字节（即 KiB）与 1024。</p>
+<p><strong>表 33：各计算能力的设备与流多处理器（SM）规格（Device and SM Information per Compute Capability）</strong></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">技术规格</th>
+<th style="text-align:center">7.5</th>
+<th style="text-align:center">8.0</th>
+<th style="text-align:center">8.6</th>
+<th style="text-align:center">8.7</th>
+<th style="text-align:center">8.9</th>
+<th style="text-align:center">9.0</th>
+<th style="text-align:center">10.0</th>
+<th style="text-align:center">10.3</th>
+<th style="text-align:center">10.7</th>
+<th style="text-align:center">11.0</th>
+<th style="text-align:center">12.x</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">FP32 与 FP64 吞吐量之比 [3]</td>
+<td style="text-align:center">32:1</td>
+<td style="text-align:center">2:1</td>
+<td style="text-align:center">64:1</td>
+<td style="text-align:center">64:1</td>
+<td style="text-align:center">64:1</td>
+<td style="text-align:center">2:1</td>
+<td style="text-align:center">2:1</td>
+<td style="text-align:center">64:1</td>
+<td style="text-align:center">4:1</td>
+<td style="text-align:center">64:1</td>
+<td style="text-align:center">64:1</td>
+</tr>
+<tr>
+<td style="text-align:left">每设备最大常驻 Grid 数量（并发核函数执行）</td>
+<td style="text-align:center">128</td>
+<td style="text-align:center">128</td>
+<td style="text-align:center">128</td>
+<td style="text-align:center">128</td>
+<td style="text-align:center">128</td>
+<td style="text-align:center">128</td>
+<td style="text-align:center">128</td>
+<td style="text-align:center">128</td>
+<td style="text-align:center">128</td>
+<td style="text-align:center">128</td>
+<td style="text-align:center">128</td>
+</tr>
+<tr>
+<td style="text-align:left">Grid 最大维度</td>
+<td style="text-align:center">3</td>
+<td style="text-align:center">3</td>
+<td style="text-align:center">3</td>
+<td style="text-align:center">3</td>
+<td style="text-align:center">3</td>
+<td style="text-align:center">3</td>
+<td style="text-align:center">3</td>
+<td style="text-align:center">3</td>
+<td style="text-align:center">3</td>
+<td style="text-align:center">3</td>
+<td style="text-align:center">3</td>
+</tr>
+<tr>
+<td style="text-align:left">Grid 的 $x$ 维最大尺寸</td>
+<td style="text-align:center">$2^{31}-1$</td>
+<td style="text-align:center">$2^{31}-1$</td>
+<td style="text-align:center">$2^{31}-1$</td>
+<td style="text-align:center">$2^{31}-1$</td>
+<td style="text-align:center">$2^{31}-1$</td>
+<td style="text-align:center">$2^{31}-1$</td>
+<td style="text-align:center">$2^{31}-1$</td>
+<td style="text-align:center">$2^{31}-1$</td>
+<td style="text-align:center">$2^{31}-1$</td>
+<td style="text-align:center">$2^{31}-1$</td>
+<td style="text-align:center">$2^{31}-1$</td>
+</tr>
+<tr>
+<td style="text-align:left">Grid 的 $y$ 维或 $z$ 维最大尺寸</td>
+<td style="text-align:center">65535</td>
+<td style="text-align:center">65535</td>
+<td style="text-align:center">65535</td>
+<td style="text-align:center">65535</td>
+<td style="text-align:center">65535</td>
+<td style="text-align:center">65535</td>
+<td style="text-align:center">65535</td>
+<td style="text-align:center">65535</td>
+<td style="text-align:center">65535</td>
+<td style="text-align:center">65535</td>
+<td style="text-align:center">65535</td>
+</tr>
+<tr>
+<td style="text-align:left">Thread Block 最大维度</td>
+<td style="text-align:center">3</td>
+<td style="text-align:center">3</td>
+<td style="text-align:center">3</td>
+<td style="text-align:center">3</td>
+<td style="text-align:center">3</td>
+<td style="text-align:center">3</td>
+<td style="text-align:center">3</td>
+<td style="text-align:center">3</td>
+<td style="text-align:center">3</td>
+<td style="text-align:center">3</td>
+<td style="text-align:center">3</td>
+</tr>
+<tr>
+<td style="text-align:left">Thread Block 的 $x$ 维或 $y$ 维最大尺寸</td>
+<td style="text-align:center">1024</td>
+<td style="text-align:center">1024</td>
+<td style="text-align:center">1024</td>
+<td style="text-align:center">1024</td>
+<td style="text-align:center">1024</td>
+<td style="text-align:center">1024</td>
+<td style="text-align:center">1024</td>
+<td style="text-align:center">1024</td>
+<td style="text-align:center">1024</td>
+<td style="text-align:center">1024</td>
+<td style="text-align:center">1024</td>
+</tr>
+<tr>
+<td style="text-align:left">Thread Block 的 $z$ 维最大尺寸</td>
+<td style="text-align:center">64</td>
+<td style="text-align:center">64</td>
+<td style="text-align:center">64</td>
+<td style="text-align:center">64</td>
+<td style="text-align:center">64</td>
+<td style="text-align:center">64</td>
+<td style="text-align:center">64</td>
+<td style="text-align:center">64</td>
+<td style="text-align:center">64</td>
+<td style="text-align:center">64</td>
+<td style="text-align:center">64</td>
+</tr>
+<tr>
+<td style="text-align:left">每 Thread Block 最大线程数</td>
+<td style="text-align:center">1024</td>
+<td style="text-align:center">1024</td>
+<td style="text-align:center">1024</td>
+<td style="text-align:center">1024</td>
+<td style="text-align:center">1024</td>
+<td style="text-align:center">1024</td>
+<td style="text-align:center">1024</td>
+<td style="text-align:center">1024</td>
+<td style="text-align:center">1024</td>
+<td style="text-align:center">1024</td>
+<td style="text-align:center">1024</td>
+</tr>
+<tr>
+<td style="text-align:left">Warp 大小</td>
+<td style="text-align:center">32</td>
+<td style="text-align:center">32</td>
+<td style="text-align:center">32</td>
+<td style="text-align:center">32</td>
+<td style="text-align:center">32</td>
+<td style="text-align:center">32</td>
+<td style="text-align:center">32</td>
+<td style="text-align:center">32</td>
+<td style="text-align:center">32</td>
+<td style="text-align:center">32</td>
+<td style="text-align:center">32</td>
+</tr>
+<tr>
+<td style="text-align:left">每 SM 最大常驻 Thread Block 数</td>
+<td style="text-align:center">16</td>
+<td style="text-align:center">32</td>
+<td style="text-align:center">16</td>
+<td style="text-align:center">16</td>
+<td style="text-align:center">24</td>
+<td style="text-align:center">32</td>
+<td style="text-align:center">32</td>
+<td style="text-align:center">32</td>
+<td style="text-align:center">16</td>
+<td style="text-align:center">24</td>
+<td style="text-align:center">24</td>
+</tr>
+<tr>
+<td style="text-align:left">每 SM 最大常驻 Warp 数</td>
+<td style="text-align:center">32</td>
+<td style="text-align:center">64</td>
+<td style="text-align:center">48</td>
+<td style="text-align:center">48</td>
+<td style="text-align:center">48</td>
+<td style="text-align:center">64</td>
+<td style="text-align:center">64</td>
+<td style="text-align:center">64</td>
+<td style="text-align:center">32</td>
+<td style="text-align:center">48</td>
+<td style="text-align:center">48</td>
+</tr>
+<tr>
+<td style="text-align:left">每 SM 最大常驻线程数</td>
+<td style="text-align:center">1024</td>
+<td style="text-align:center">2048</td>
+<td style="text-align:center">1536</td>
+<td style="text-align:center">1536</td>
+<td style="text-align:center">1536</td>
+<td style="text-align:center">2048</td>
+<td style="text-align:center">2048</td>
+<td style="text-align:center">2048</td>
+<td style="text-align:center">1024</td>
+<td style="text-align:center">1536</td>
+<td style="text-align:center">1536</td>
+</tr>
+<tr>
+<td style="text-align:left">Green Contexts：<code>useFlags</code> 为 0 时的最小 SM 分区大小</td>
+<td style="text-align:center">2</td>
+<td style="text-align:center">4</td>
+<td style="text-align:center">4</td>
+<td style="text-align:center">4</td>
+<td style="text-align:center">4</td>
+<td style="text-align:center">8</td>
+<td style="text-align:center">8</td>
+<td style="text-align:center">8</td>
+<td style="text-align:center">8</td>
+<td style="text-align:center">8</td>
+<td style="text-align:center">8</td>
+</tr>
+<tr>
+<td style="text-align:left">Green Contexts：<code>useFlags</code> 为 0 时每分区的 SM 协同调度对齐粒度</td>
+<td style="text-align:center">2</td>
+<td style="text-align:center">2</td>
+<td style="text-align:center">2</td>
+<td style="text-align:center">2</td>
+<td style="text-align:center">2</td>
+<td style="text-align:center">8</td>
+<td style="text-align:center">8</td>
+<td style="text-align:center">8</td>
+<td style="text-align:center">8</td>
+<td style="text-align:center">8</td>
+<td style="text-align:center">8</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>[3]</strong> 此处指非 Tensor Core（标量/向量 CUDA Core）吞吐量。有关指令吞吐量的更多信息，请参阅 <em>CUDA Best Practices Guide</em>。</p>
+</blockquote>
+<p><strong>表 34：各计算能力的内存规格（Memory Information per Compute Capability）</strong></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">技术规格</th>
+<th style="text-align:center">7.5</th>
+<th style="text-align:center">8.0</th>
+<th style="text-align:center">8.6</th>
+<th style="text-align:center">8.7</th>
+<th style="text-align:center">8.9</th>
+<th style="text-align:center">9.0</th>
+<th style="text-align:center">10.0</th>
+<th style="text-align:center">10.3</th>
+<th style="text-align:center">10.7</th>
+<th style="text-align:center">11.0</th>
+<th style="text-align:center">12.x</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">每 SM 的 32 位寄存器数量</td>
+<td style="text-align:center">64 K</td>
+<td style="text-align:center">64 K</td>
+<td style="text-align:center">64 K</td>
+<td style="text-align:center">64 K</td>
+<td style="text-align:center">64 K</td>
+<td style="text-align:center">64 K</td>
+<td style="text-align:center">64 K</td>
+<td style="text-align:center">64 K</td>
+<td style="text-align:center">64 K</td>
+<td style="text-align:center">64 K</td>
+<td style="text-align:center">64 K</td>
+</tr>
+<tr>
+<td style="text-align:left">每 Thread Block 最大 32 位寄存器数量</td>
+<td style="text-align:center">64 K</td>
+<td style="text-align:center">64 K</td>
+<td style="text-align:center">64 K</td>
+<td style="text-align:center">64 K</td>
+<td style="text-align:center">64 K</td>
+<td style="text-align:center">64 K</td>
+<td style="text-align:center">64 K</td>
+<td style="text-align:center">64 K</td>
+<td style="text-align:center">64 K</td>
+<td style="text-align:center">64 K</td>
+<td style="text-align:center">64 K</td>
+</tr>
+<tr>
+<td style="text-align:left">每线程最大 32 位寄存器数量</td>
+<td style="text-align:center">255</td>
+<td style="text-align:center">255</td>
+<td style="text-align:center">255</td>
+<td style="text-align:center">255</td>
+<td style="text-align:center">255</td>
+<td style="text-align:center">255</td>
+<td style="text-align:center">255</td>
+<td style="text-align:center">255</td>
+<td style="text-align:center">255</td>
+<td style="text-align:center">255</td>
+<td style="text-align:center">255</td>
+</tr>
+<tr>
+<td style="text-align:left">每 SM 最大共享内存容量</td>
+<td style="text-align:center">64 KB</td>
+<td style="text-align:center">164 KB</td>
+<td style="text-align:center">100 KB</td>
+<td style="text-align:center">164 KB</td>
+<td style="text-align:center">100 KB</td>
+<td style="text-align:center">228 KB</td>
+<td style="text-align:center">228 KB</td>
+<td style="text-align:center">228 KB</td>
+<td style="text-align:center">328 KB</td>
+<td style="text-align:center">228 KB</td>
+<td style="text-align:center">100 KB</td>
+</tr>
+<tr>
+<td style="text-align:left">每 Thread Block 最大共享内存容量 [4]</td>
+<td style="text-align:center">64 KB</td>
+<td style="text-align:center">163 KB</td>
+<td style="text-align:center">99 KB</td>
+<td style="text-align:center">163 KB</td>
+<td style="text-align:center">99 KB</td>
+<td style="text-align:center">227 KB</td>
+<td style="text-align:center">227 KB</td>
+<td style="text-align:center">227 KB</td>
+<td style="text-align:center">327 KB</td>
+<td style="text-align:center">227 KB</td>
+<td style="text-align:center">99 KB</td>
+</tr>
+<tr>
+<td style="text-align:left">共享内存 Bank 数量</td>
+<td style="text-align:center">32</td>
+<td style="text-align:center">32</td>
+<td style="text-align:center">32</td>
+<td style="text-align:center">32</td>
+<td style="text-align:center">32</td>
+<td style="text-align:center">32</td>
+<td style="text-align:center">32</td>
+<td style="text-align:center">32</td>
+<td style="text-align:center">32</td>
+<td style="text-align:center">32</td>
+<td style="text-align:center">32</td>
+</tr>
+<tr>
+<td style="text-align:left">每线程最大局部内存（Local Memory）容量</td>
+<td style="text-align:center">512 KB</td>
+<td style="text-align:center">512 KB</td>
+<td style="text-align:center">512 KB</td>
+<td style="text-align:center">512 KB</td>
+<td style="text-align:center">512 KB</td>
+<td style="text-align:center">512 KB</td>
+<td style="text-align:center">512 KB</td>
+<td style="text-align:center">512 KB</td>
+<td style="text-align:center">512 KB</td>
+<td style="text-align:center">512 KB</td>
+<td style="text-align:center">512 KB</td>
+</tr>
+<tr>
+<td style="text-align:left">常量内存（Constant Memory）大小</td>
+<td style="text-align:center">64 KB</td>
+<td style="text-align:center">64 KB</td>
+<td style="text-align:center">64 KB</td>
+<td style="text-align:center">64 KB</td>
+<td style="text-align:center">64 KB</td>
+<td style="text-align:center">64 KB</td>
+<td style="text-align:center">64 KB</td>
+<td style="text-align:center">64 KB</td>
+<td style="text-align:center">64 KB</td>
+<td style="text-align:center">64 KB</td>
+<td style="text-align:center">64 KB</td>
+</tr>
+<tr>
+<td style="text-align:left">每 SM 常量内存缓存工作集大小</td>
+<td style="text-align:center">8 KB</td>
+<td style="text-align:center">8 KB</td>
+<td style="text-align:center">8 KB</td>
+<td style="text-align:center">8 KB</td>
+<td style="text-align:center">8 KB</td>
+<td style="text-align:center">8 KB</td>
+<td style="text-align:center">8 KB</td>
+<td style="text-align:center">8 KB</td>
+<td style="text-align:center">8 KB</td>
+<td style="text-align:center">8 KB</td>
+<td style="text-align:center">8 KB</td>
+</tr>
+<tr>
+<td style="text-align:left">每 SM 纹理内存缓存工作集大小</td>
+<td style="text-align:center">32 或 64 KB</td>
+<td style="text-align:center">28 KB ~ 192 KB</td>
+<td style="text-align:center">28 KB ~ 128 KB</td>
+<td style="text-align:center">28 KB ~ 192 KB</td>
+<td style="text-align:center">28 KB ~ 128 KB</td>
+<td style="text-align:center">28 KB ~ 256 KB</td>
+<td style="text-align:center">28 KB ~ 256 KB</td>
+<td style="text-align:center">28 KB ~ 256 KB</td>
+<td style="text-align:center">8 KB ~ 256 KB</td>
+<td style="text-align:center">28 KB ~ 256 KB</td>
+<td style="text-align:center">28 KB ~ 128 KB</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>[4]</strong> 若内核依赖单 Block 超过 48 KB 的共享内存分配，必须使用<strong>动态共享内存（dynamic shared memory）</strong>并执行显式启用（opt-in），参见<em>配置 L1 / 共享内存配比（Configuring L1/Shared Memory Balance）</em>。</p>
+</blockquote>
+<p><strong>表 35：各计算能力的统一数据缓存与共享内存可配置容量（Shared Memory Capacity per Compute Capability）</strong></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:center">计算能力</th>
+<th style="text-align:center">统一数据缓存总大小（Unified Data Cache Size，KB）</th>
+<th style="text-align:left">可配置的共享内存容量档位（SMEM Capacity Sizes，KB）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:center">7.5</td>
+<td style="text-align:center">96</td>
+<td style="text-align:left">32, 64</td>
+</tr>
+<tr>
+<td style="text-align:center">8.0</td>
+<td style="text-align:center">192</td>
+<td style="text-align:left">0, 8, 16, 32, 64, 100, 132, 164</td>
+</tr>
+<tr>
+<td style="text-align:center">8.6</td>
+<td style="text-align:center">128</td>
+<td style="text-align:left">0, 8, 16, 32, 64, 100</td>
+</tr>
+<tr>
+<td style="text-align:center">8.7</td>
+<td style="text-align:center">192</td>
+<td style="text-align:left">0, 8, 16, 32, 64, 100, 132, 164</td>
+</tr>
+<tr>
+<td style="text-align:center">8.9</td>
+<td style="text-align:center">128</td>
+<td style="text-align:left">0, 8, 16, 32, 64, 100</td>
+</tr>
+<tr>
+<td style="text-align:center">9.0</td>
+<td style="text-align:center">256</td>
+<td style="text-align:left">0, 8, 16, 32, 64, 100, 132, 164, 196, 228</td>
+</tr>
+<tr>
+<td style="text-align:center">10.0</td>
+<td style="text-align:center">256</td>
+<td style="text-align:left">0, 8, 16, 32, 64, 100, 132, 164, 196, 228</td>
+</tr>
+<tr>
+<td style="text-align:center">10.3</td>
+<td style="text-align:center">256</td>
+<td style="text-align:left">0, 8, 16, 32, 64, 100, 132, 164, 196, 228</td>
+</tr>
+<tr>
+<td style="text-align:center">10.7 [5]</td>
+<td style="text-align:center">336</td>
+<td style="text-align:left">0, 8, 16, 32, 64, 100, 132, 164, 196, 228, 328</td>
+</tr>
+<tr>
+<td style="text-align:center">11.0</td>
+<td style="text-align:center">256</td>
+<td style="text-align:left">0, 8, 16, 32, 64, 100, 132, 164, 196, 228</td>
+</tr>
+<tr>
+<td style="text-align:center">12.x</td>
+<td style="text-align:center">128</td>
+<td style="text-align:left">0, 8, 16, 32, 64, 100</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>[5]</strong> 对于计算能力 10.7 的设备，使用 328 KB 共享内存配置的内核必须通过设置函数属性 <code>cudaFuncAttributeSharedMemoryMode</code> 或启动属性 <code>cudaLaunchAttributeSharedMemoryMode</code>，显式启用 <code>cudaSharedMemoryModeAllowOversizedSharedMemory</code>。</p>
+</blockquote>
+<p>表 36 列出了 Tensor Core 加速所支持的输入数据类型。Tensor Core 特性集在 CUDA 编译工具链中可通过内联 PTX 调用。强烈建议应用程序通过 CUDA-X 加速库（例如 cuDNN、cuBLAS、cuFFT）或通过 <strong>CUTLASS</strong>（一套面向 CUDA 各层级高性能矩阵-矩阵乘法 GEMM 及相关计算的 CUDA C++ 模板抽象与 Python 领域特定语言 DSL 集合）来使用 Tensor Core 特性集。</p>
+<p><strong>表 36：各计算能力下 Tensor Core 加速支持的输入数据类型（Input Data Types Supported by Tensor Core Acceleration）</strong></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:center">计算能力</th>
+<th style="text-align:center">FP64</th>
+<th style="text-align:center">TF32</th>
+<th style="text-align:center">BF16</th>
+<th style="text-align:center">FP16</th>
+<th style="text-align:center">FP8</th>
+<th style="text-align:center">FP6</th>
+<th style="text-align:center">FP4</th>
+<th style="text-align:center">INT8</th>
+<th style="text-align:center">INT4</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:center">7.5</td>
+<td style="text-align:center">—</td>
+<td style="text-align:center">—</td>
+<td style="text-align:center">—</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">—</td>
+<td style="text-align:center">—</td>
+<td style="text-align:center">—</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+</tr>
+<tr>
+<td style="text-align:center">8.0</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">—</td>
+<td style="text-align:center">—</td>
+<td style="text-align:center">—</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+</tr>
+<tr>
+<td style="text-align:center">8.6</td>
+<td style="text-align:center">—</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">—</td>
+<td style="text-align:center">—</td>
+<td style="text-align:center">—</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+</tr>
+<tr>
+<td style="text-align:center">8.7</td>
+<td style="text-align:center">—</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">—</td>
+<td style="text-align:center">—</td>
+<td style="text-align:center">—</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+</tr>
+<tr>
+<td style="text-align:center">8.9</td>
+<td style="text-align:center">—</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">—</td>
+<td style="text-align:center">—</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+</tr>
+<tr>
+<td style="text-align:center">9.0</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">—</td>
+<td style="text-align:center">—</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">—</td>
+</tr>
+<tr>
+<td style="text-align:center">10.0</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">—</td>
+</tr>
+<tr>
+<td style="text-align:center">10.3</td>
+<td style="text-align:center">—</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">—</td>
+</tr>
+<tr>
+<td style="text-align:center">10.7</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">—</td>
+<td style="text-align:center">—</td>
+</tr>
+<tr>
+<td style="text-align:center">11.0</td>
+<td style="text-align:center">—</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">—</td>
+</tr>
+<tr>
+<td style="text-align:center">12.x</td>
+<td style="text-align:center">—</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">是</td>
+<td style="text-align:center">—</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="5131-通过程序化接口检索功能特性与技术规格">5.1.3.1. 通过程序化接口检索功能特性与技术规格</h3>
+<p>可以使用 CUDA C++ 标准库（<code>libcu++</code>）以编程方式获取某一 GPU 架构的功能特性与技术规格。</p>
+<p>头文件 <code>&lt;cuda/devices&gt;</code> 提供了以下函数用于检索架构特征（architecture traits）：</p>
+<ul>
+<li><code>cuda::arch_traits&lt;sm_id&gt;()</code>：在<strong>编译期</strong>返回指定架构的特征。</li>
+<li><code>cuda::arch_traits_for(sm_id)</code>：在<strong>运行期</strong>返回指定架构的特征。</li>
+<li><code>cuda::device::current_arch_traits()</code>：返回当前代码编译所面向架构的特征。该函数<strong>仅能</strong>在设备端（device）代码中使用。</li>
+</ul>
+<p>其中，<code>sm_id</code> 是形如 <code>cuda::arch_id::sm_XY</code> 的枚举值，<code>XY</code> 对应计算能力的主版本号与次版本号。</p>
+<p>架构特征（Architecture traits）描述的是同一 GPU 架构下所有设备共有的上限与特性。<code>&lt;cuda/devices&gt;</code> 同时提供了 <code>cuda::device_attributes</code>，用于按设备序号查询特定物理设备的属性。特别地，<code>cuda::device_attributes::compute_capability(device_id)</code> 返回表示主/次版本号的 <code>cuda::compute_capability</code> 值，该值可直接传入 <code>cuda::arch_traits_for()</code>。</p>
+<p>示例：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/devices&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda_runtime.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cstdio&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cstdlib&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;exception&gt;</span></span>
+
+<span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">main</span><span class="hljs-params">()</span> </span>{
+    <span class="hljs-type">int</span> device_count;
+    cudaError_t status = <span class="hljs-built_in">cudaGetDeviceCount</span>(&amp;device_count);
+    <span class="hljs-keyword">if</span> (status != cudaSuccess) {
+        std::<span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;CUDA error: %s\n&quot;</span>, <span class="hljs-built_in">cudaGetErrorString</span>(status));
+        <span class="hljs-keyword">return</span> EXIT_FAILURE;
+    }
+    <span class="hljs-keyword">try</span> {
+        <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> device = <span class="hljs-number">0</span>; device &lt; device_count; ++device) {
+            <span class="hljs-keyword">auto</span> compute_capability = cuda::device_attributes::<span class="hljs-built_in">compute_capability</span>(device);
+            <span class="hljs-keyword">auto</span> traits             = cuda::<span class="hljs-built_in">arch_traits_for</span>(compute_capability);
+            std::<span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Device %d, compute capability %d.%d\n&quot;</span>,
+                        device, traits.compute_capability_major,
+                        traits.compute_capability_minor);
+            std::<span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;  max_shared_memory_per_block_optin: %zu bytes\n&quot;</span>,
+                        traits.max_shared_memory_per_block_optin);
+            std::<span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;  total_constant_memory:             %zu bytes\n&quot;</span>,
+                        traits.total_constant_memory);
+            std::<span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;  max_blocks_per_multiprocessor:     %d\n&quot;</span>,
+                        traits.max_blocks_per_multiprocessor);
+        }
+    } <span class="hljs-keyword">catch</span> (<span class="hljs-type">const</span> std::exception&amp; e) {
+        <span class="hljs-comment">// CCCL device queries and architecture traits lookup can throw.</span>
+        std::<span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;%s\n&quot;</span>, e.<span class="hljs-built_in">what</span>());
+        <span class="hljs-keyword">return</span> EXIT_FAILURE;
+    }
+    <span class="hljs-keyword">return</span> EXIT_SUCCESS;
+}
+</code></pre>
+<blockquote>
+<p><strong>说明</strong>：其他取决于具体物理设备的 GPU 属性（例如 SM 数量或核心时钟频率）可通过 <code>cuda::device_attributes</code> 获取。</p>
+</blockquote>
+<p>以下各表将上述 GPU 规格参数映射到对应的 <code>cuda::arch_traits_t</code> 结构体字段。</p>
+<p><strong>表 37：各计算能力功能特性支持对应的 <code>cuda::arch_traits_t</code> 字段</strong></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">功能特性（Feature）</th>
+<th style="text-align:left"><code>cuda::arch_traits_t</code> 字段</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">Warp 归约函数（Warp Reduce Functions）</td>
+<td style="text-align:left"><code>redux_intrinsic</code></td>
+</tr>
+<tr>
+<td style="text-align:left">硬件加速 <code>memcpy_async</code>（Pipelines）</td>
+<td style="text-align:left"><code>cp_async_supported</code></td>
+</tr>
+<tr>
+<td style="text-align:left">线程块簇（Thread Block Clusters）</td>
+<td style="text-align:left"><code>cluster_supported</code></td>
+</tr>
+<tr>
+<td style="text-align:left">张量内存加速器（TMA）单元</td>
+<td style="text-align:left"><code>tma_supported</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>表 38：设备与流多处理器（SM）信息对应的 <code>cuda::arch_traits_t</code> 字段</strong></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">技术规格（Specification）</th>
+<th style="text-align:left"><code>cuda::arch_traits_t</code> 字段</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">每设备最大常驻 Grid 数量</td>
+<td style="text-align:left"><code>max_resident_grids</code></td>
+</tr>
+<tr>
+<td style="text-align:left">Grid 的 $x$ 维最大尺寸</td>
+<td style="text-align:left"><code>max_grid_dim_x</code></td>
+</tr>
+<tr>
+<td style="text-align:left">Grid 的 $y$ 维或 $z$ 维最大尺寸</td>
+<td style="text-align:left"><code>max_grid_dim_y</code>, <code>max_grid_dim_z</code></td>
+</tr>
+<tr>
+<td style="text-align:left">Thread Block 的 $x$ 维或 $y$ 维最大尺寸</td>
+<td style="text-align:left"><code>max_block_dim_x</code>, <code>max_block_dim_y</code></td>
+</tr>
+<tr>
+<td style="text-align:left">Thread Block 的 $z$ 维最大尺寸</td>
+<td style="text-align:left"><code>max_block_dim_z</code></td>
+</tr>
+<tr>
+<td style="text-align:left">每 Thread Block 最大线程数</td>
+<td style="text-align:left"><code>max_threads_per_block</code></td>
+</tr>
+<tr>
+<td style="text-align:left">Warp 大小</td>
+<td style="text-align:left"><code>warp_size</code></td>
+</tr>
+<tr>
+<td style="text-align:left">每 SM 最大常驻 Thread Block 数</td>
+<td style="text-align:left"><code>max_blocks_per_multiprocessor</code></td>
+</tr>
+<tr>
+<td style="text-align:left">每 SM 最大常驻 Warp 数</td>
+<td style="text-align:left"><code>max_warps_per_multiprocessor</code></td>
+</tr>
+<tr>
+<td style="text-align:left">每 SM 最大常驻线程数</td>
+<td style="text-align:left"><code>max_threads_per_multiprocessor</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>表 39：内存信息对应的 <code>cuda::arch_traits_t</code> 字段</strong></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">技术规格（Specification）</th>
+<th style="text-align:left"><code>cuda::arch_traits_t</code> 字段</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">每 SM 的 32 位寄存器数量</td>
+<td style="text-align:left"><code>max_registers_per_multiprocessor</code></td>
+</tr>
+<tr>
+<td style="text-align:left">每 Thread Block 最大 32 位寄存器数量</td>
+<td style="text-align:left"><code>max_registers_per_block</code></td>
+</tr>
+<tr>
+<td style="text-align:left">每线程最大 32 位寄存器数量</td>
+<td style="text-align:left"><code>max_registers_per_thread</code></td>
+</tr>
+<tr>
+<td style="text-align:left">每 SM 最大共享内存容量</td>
+<td style="text-align:left"><code>max_shared_memory_per_multiprocessor</code></td>
+</tr>
+<tr>
+<td style="text-align:left">显式 opt-in 后的每 Thread Block 最大共享内存容量（参见配置 L1 / 共享内存配比）</td>
+<td style="text-align:left"><code>max_shared_memory_per_block_optin</code></td>
+</tr>
+<tr>
+<td style="text-align:left">未 opt-in 时的每 Thread Block 最大共享内存容量（48 KB）</td>
+<td style="text-align:left"><code>max_shared_memory_per_block</code></td>
+</tr>
+<tr>
+<td style="text-align:left">常量内存大小</td>
+<td style="text-align:left"><code>total_constant_memory</code></td>
+</tr>
+</tbody>
+</table></div>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../04-23-driver-entry-point-access/"><span class="pager-dir">← 上一节 (4.23)</span><span class="pager-title">4.23 驱动入口点动态访问</span></a>
+        <a class="pager-card next" href="../05-02-environment-variables/"><span class="pager-dir">下一节 (5.2) →</span><span class="pager-title">5.2 CUDA 环境变量</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#511-获取-gpu-计算能力">5.1.1. 获取 GPU 计算能力</a></li><li class="toc-h2"><a href="#512-功能特性可用性">5.1.2. 功能特性可用性</a></li><li class="toc-h3"><a href="#5121-架构专属特性architecture-specific-features">5.1.2.1. 架构专属特性（Architecture-Specific Features）</a></li><li class="toc-h3"><a href="#5122-家族专属特性family-specific-features">5.1.2.2. 家族专属特性（Family-Specific Features）</a></li><li class="toc-h3"><a href="#5123-特性集编译目标feature-set-compiler-targets">5.1.2.3. 特性集编译目标（Feature Set Compiler Targets）</a></li><li class="toc-h2"><a href="#513-功能特性与技术规格">5.1.3. 功能特性与技术规格</a></li><li class="toc-h3"><a href="#5131-通过程序化接口检索功能特性与技术规格">5.1.3.1. 通过程序化接口检索功能特性与技术规格</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>5.4 CUDA C/C++ 语言扩展（Language Extensions） · 交互精学版 · CUDA Programming Guide</title>
+  <meta name="description" content="执行空间修饰符、内存空间限定符、内置向量类型、__launch_bounds__ 与内联 PTX" />
+  <link rel="stylesheet" href="../../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>交互精学版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="./" class="active">交互精学版</a>
+        <a href="../../05-04-cpp-language-extensions/" class="">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link active" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">5.4 · 交互精学版</div>
+        <h1 class="chapter-title">5.4 CUDA C/C++ 语言扩展（Language Extensions）</h1>
+        <p class="chapter-subtitle">执行空间修饰符、内存空间限定符、内置向量类型、__launch_bounds__ 与内联 PTX</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../../05-04-cpp-language-extensions/">切换至完整译文版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>CUDA C/C++ 语言扩展并非简单的语法糖，而是程序员向 <code>nvcc</code> 前端、<code>cicc</code>（LLVM-based NVVM 优化器）与 <code>ptxas</code>（PTX-to-SASS 后端汇编器）精确传达<strong>硬件执行层级、物理内存状态空间、寄存器文件预算与 SIMT 收敛约束</strong>的底层契约。掌握这些扩展在 PTX 与 SASS 指令层面的真实映射，是从“写出能跑的核函数”跃升至“榨干 SM 算力与带宽”的核心分水岭。</p>
+<h2 id="1-系统定位与全栈映射从-c-限定符到-ptx-状态空间">1. 系统定位与全栈映射：从 C++ 限定符到 PTX 状态空间</h2>
+<p>在标准 CPU C++ 中，编译器只需要面对单一扁平虚拟地址空间与单一标量执行流；而在 GPU 上，一条看似普通的 C++ 访存或函数调用背后，对应着截然不同的硬件执行引擎（Host CPU / SIMT Warp / Tile Block）与多级异构片上/片外存储结构（寄存器文件 RF、共享内存 SRAM、常量缓存、L1/Tex 只读缓存、L2 与 HBM）。</p>
+<p>CUDA 语言扩展的本质，是将<strong>地址空间消歧、寄存器分配上限、缓存旁路策略与线程同步拓扑</strong>前置到编译期，避免运行时回退到代价高昂的通用地址（Generic Address）判断或寄存器溢出（Local Memory Spill）。</p>
+<h3 id="执行内存限定符与-ptx-状态空间-硬件指令全景映射表">执行/内存限定符与 PTX 状态空间 / 硬件指令全景映射表</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>CUDA C++ 扩展 / 限定符</th>
+<th>作用对象</th>
+<th>PTX 状态空间 / 指令级映射</th>
+<th>物理硬件落点与性能影响</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>__global__</code></td>
+<td>核函数入口</td>
+<td><code>.entry</code></td>
+<td>Host 异步启动（<code>&lt;&lt;&lt;...&gt;&gt;&gt;</code> 或 <code>cudaLaunchKernelEx</code>）；参数通过常量缓存区 <code>.param</code> 传入</td>
+</tr>
+<tr>
+<td><code>__device__</code>（函数）</td>
+<td>SIMT 设备函数</td>
+<td><code>.func</code>（通常被内联）</td>
+<td>SM Warp 内部执行；未内联时涉及设备端 ABI 寄存器保存开销</td>
+</tr>
+<tr>
+<td><code>__tile__</code> / <code>__tile_global__</code></td>
+<td>Tile 函数/核函数</td>
+<td>Tile IR / 编译器调度</td>
+<td>面向块级编程模型，<code>block_dim</code> 固定为 <code>1</code>，底层线程与 Cluster 调度由编译器自动接管</td>
+</tr>
+<tr>
+<td><code>__device__</code>（变量）</td>
+<td>设备全局变量</td>
+<td><code>.global</code></td>
+<td>驻留 HBM/GDDR，跨 Grid 持久有效；经 L2/L1 缓存访问</td>
+</tr>
+<tr>
+<td><code>__constant__</code></td>
+<td>常量内存变量</td>
+<td><code>.const</code></td>
+<td>64 KB 常量空间，经专用常量缓存（Constant Cache）广播；Warp 内统一地址访问为单周期广播，地址分化则串行化</td>
+</tr>
+<tr>
+<td><code>__shared__</code></td>
+<td>块内共享变量</td>
+<td><code>.shared</code></td>
+<td>驻留 SM 片上 SRAM（32 个 4-byte Bank）；静态声明编译期偏移固定，动态 <code>extern __shared__</code> 运行时通过 <code>dynamic_smem_bytes</code> 分配</td>
+</tr>
+<tr>
+<td><code>__managed__</code></td>
+<td>统一内存变量</td>
+<td>Unified Virtual Address</td>
+<td>支持 CPU/GPU 按页迁移或硬件一致访问；地址非编译期常量，受限于 CUDA Runtime 生命周期</td>
+</tr>
+<tr>
+<td>无限定符局部变量</td>
+<td>线程私有变量</td>
+<td><code>.reg</code>（溢出时落入 <code>.local</code>）</td>
+<td>优先驻留 32-bit 物理寄存器文件；若动态索引数组、取地址逃逸或超寄存器预算，则溢出到 L1/L2/HBM 支持的 <code>.local</code> 空间</td>
+</tr>
+<tr>
+<td><code>__grid_constant__</code></td>
+<td><code>__global__</code> 值参数</td>
+<td>只读 <code>.param</code> 空间直接寻址</td>
+<td>整个 Grid 共享同一常量参数地址，<strong>彻底消除大结构体/取地址参数向每线程 <code>.local</code> 栈的深拷贝</strong></td>
+</tr>
+<tr>
+<td><code>const T* __restrict__</code></td>
+<td>指针参数</td>
+<td><code>ld.global.nc</code> $\to$ SASS <code>LDG.E</code></td>
+<td>承诺无指针别名：解锁 CSE 与指令重排，同时引导只读加载走非一致性只读数据缓存（Read-Only / Tex Cache）路径</td>
+</tr>
+<tr>
+<td><code>__launch_bounds__(T, B, C)</code></td>
+<td><code>__global__</code> 函数</td>
+<td><code>.maxntid</code> / <code>.minnctapersm</code> / <code>.maxclusterrank</code></td>
+<td>为 <code>ptxas</code> 推导单线程寄存器硬上限 $L$，显式权衡占用率（Occupancy）与指令级并行（ILP）</td>
+</tr>
+<tr>
+<td><code>__maxnreg__(R)</code></td>
+<td><code>__global__</code> 函数</td>
+<td><code>.maxnreg</code></td>
+<td>直接锁定单线程最大物理寄存器数（与 <code>__launch_bounds__</code> 互斥，且覆盖 <code>--maxrregcount</code>）</td>
+</tr>
+<tr>
+<td><code>__cluster_dims__(x, y, z)</code></td>
+<td><code>__global__</code> 函数</td>
+<td><code>.reqntid</code> / <code>.cluster_dims</code>（SM90+）</td>
+<td>编译期固定 Thread Block Cluster 维度，解锁分布式共享内存（DSMEM）与 Cluster 级屏障</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="2-gridconstant-与-restrict消除隐式访存开销的两把手术刀">2. <code>__grid_constant__</code> 与 <code>__restrict__</code>：消除隐式访存开销的两把手术刀</h2>
+<h3 id="21-gridconstant-如何拯救-cutensormap-与大参数核函数">2.1 <code>__grid_constant__</code> 如何拯救 <code>CUtensorMap</code> 与大参数核函数</h3>
+<p>在 Hopper（SM90）及 Blackwell（SM100）架构上，TMA（Tensor Memory Accelerator）描述符 <code>CUtensorMap</code> 大小高达 <strong>128 字节</strong>，且需按值传递给 <code>__global__</code> 核函数。若不加 <code>__grid_constant__</code>，当核函数体内对该值参数执行以下任一操作时，编译器必须为<strong>每一个线程</strong>在 <code>.local</code> 内存（实质位于 HBM/L1/L2 中）开辟独立副本并逐字复制：</p>
+<ol>
+<li>对参数取地址（<code>&amp;param</code>），或以 <code>const T&amp;</code> 传给未内联的外部 <code>__device__</code> 函数；</li>
+<li>对参数内部数组进行运行时动态下标索引；</li>
+<li>将其地址传入内联 PTX 指令（如 <code>cp.async.bulk.tensor</code> 需要指向常量参数空间的 <code>CUtensorMap</code> 地址）。</li>
+</ol>
+<pre><code class="hljs language-text">[ 无 __grid_constant__ 时的默认路径 ]
+Kernel .param Bank (常量缓存, 128 B)
+   │
+   ├── 线程 0 执行拷贝 ──▶ Thread 0 .local 栈帧 (STL.E.128, 消耗本地内存带宽 &amp; 寄存器)
+   ├── 线程 1 执行拷贝 ──▶ Thread 1 .local 栈帧 (STL.E.128)
+   └── ... (数万线程重复拷贝只读结构体!)
+
+[ 添加 const __grid_constant__ 后 ]
+Kernel .param Bank (常量缓存, 128 B，全 Grid 唯一地址)
+   ▲       ▲       ▲
+   │       │       │  直接通过常量空间地址零拷贝只读访问 (无需 per-thread .local 栈帧)
+Thread 0 Thread 1 ... Thread N  ──▶ 可直接将 &amp;tensorMap 传入 TMA / 外部 __device__ 函数
+</code></pre>
+<div class="callout"><p><strong>工程铁律：</strong>凡是按值传入核函数且尺寸较大（如 TMA <code>CUtensorMap</code>、GEMM 参数打包结构体 <code>Params</code>）的只读参数，务必声明为 <code>const <strong>grid_constant</strong> T param</code>。同时切记：即便结构体内含 <code>mutable</code> 成员，修改 <code><strong>grid_constant</strong></code> 对象的任何子对象都属于未定义行为（UB），因为底层硬件映射于只读常量存储区。</p>
+</div>
+<h3 id="22-restrict-的双重收益与占用率陷阱">2.2 <code>__restrict__</code> 的双重收益与占用率陷阱</h3>
+<p>在没有 <code>__restrict__</code> 时，由于 C/C++ 允许不同指针指向重叠内存（Pointer Aliasing），编译器面对 <code>c[0] = a[0] * b[0]; c[1] = a[0] * b[0];</code> 必须保守地假设写入 <code>c[0]</code> 可能改写了 <code>a[0]</code> 或 <code>b[0]</code>，因此被迫重复发起全局内存加载并放弃公共子表达式消除（CSE）。</p>
+<p>当<strong>所有相关指针参数</strong>均标记 <code>__restrict__</code> 后，编译器获得两项关键优化权限：</p>
+<ol>
+<li><strong>指令重排与 CSE</strong>：将重复读取的 <code>a[0]</code>、<code>b[0]</code> 提升并缓存在寄存器中，合并冗余算术指令；</li>
+<li><strong>只读缓存加载路径</strong>：对于 <code>__global__</code> 核函数中的 <code>const T* __restrict__</code> 参数，编译器可将普通 <code>ld.global</code> 降级为非一致性只读加载 <code>ld.global.nc</code>（SASS 为 <code>LDG.E</code> 走只读数据缓存通道，等价于手工调用 <code>__ldg()</code>），显著缓解通用 L1 数据缓存压力并提高非对齐/随机只读访问的吞吐。</li>
+</ol>
+<p>但工程师必须警惕其<strong>副作用</strong>：将多个标量加载与中间结果提前提升（Hoist）到寄存器中会拉长变量活跃区间（Live Range），直接推高每线程寄存器占用量。在寄存器受限（Register-bound）的核函数中，盲目添加 <code>__restrict__</code> 可能使每 SM 常驻线程块数从 4 跌落至 3，反而引起吞吐下降。因此必须结合 <code>--resource-usage</code>（即 <code>-Xptxas -v</code>）与 Nsight Compute 对比验证。</p>
+<h2 id="3-launchbounds寄存器预算推导与交互式占用率分析">3. <code>__launch_bounds__</code>、寄存器预算推导与交互式占用率分析</h2>
+<p>在 GPU 微架构中，每个 SM 拥有固定容量的物理 32 位寄存器文件（Volta / Ampere / Hopper / Blackwell 均为 <strong>65,536 个 32 位寄存器 / SM</strong>，划分为 4 个 Sub-partition，每个 Sub-partition 拥有 16,384 个寄存器），单线程硬上限为 <strong>255 个寄存器</strong>。</p>
+<p>当核函数声明 <code>__launch_bounds__(maxThreadsPerBlock, minBlocksPerMultiprocessor, maxBlocksPerCluster)</code> 时，前端生成 PTX 指令 <code>.maxntid</code>、<code>.minnctapersm</code> 与 <code>.maxclusterrank</code>，<code>ptxas</code> 据此严格计算单线程物理寄存器上限 $L$：</p>
+<h3 id="31-ptxas-寄存器上限-l-的硬件级推导">3.1 <code>ptxas</code> 寄存器上限 $L$ 的硬件级推导</h3>
+<p>记：</p>
+<ul>
+<li>$R_{\text{SM}} = 65536$：单 SM 总 32 位寄存器数；</li>
+<li>$T_{\max} = \text{maxThreadsPerBlock}$：单块最大线程数；</li>
+<li>$B_{\min} = \text{minBlocksPerMultiprocessor}$（若省略则默认为 $1$）；</li>
+<li>$W_{\text{block}} = \lceil T_{\max} / 32 \rceil$：单块包含的 Warp 数；</li>
+<li>$G_{\text{alloc}} = 256$：典型架构（SM70–SM100）中每个 Warp 分配寄存器的硬件粒度（单位：32 位寄存器/Warp，即单线程寄存器数向上对齐到 8 的倍数：$256 / 32 = 8$）。</li>
+</ul>
+<p>单 SM 上所有常驻块所需的总 Warp 数为：</p>
+<p>\[W_{\text{total}} = B_{\min} \times W_{\text{block}} = B_{\min} \times \left\lceil \frac{T_{\max}}{32} \right\rceil\]</p>
+<p>按 4 个 Sub-partition 均衡分布，每个 Warp 可分得的寄存器配额（向下按粒度 $G_{\text{alloc}} = 256$ 取整）决定了单线程寄存器硬上限 $L$：</p>
+<p>\[R_{\text{per\_warp}} = \left\lfloor \frac{\lfloor R_{\text{SM}} / (4 \cdot \lceil W_{\text{total}} / 4 \rceil) \rfloor}{G_{\text{alloc}}} \right\rfloor \times G_{\text{alloc}}, \qquad L = \min\left(255,\; \left\lfloor \frac{R_{\text{per\_warp}}}{32} \right\rfloor\right)\]</p>
+<p>在常见对称配置（$W_{\text{total}}$ 为 4 的倍数）下，该公式简化为极其直观的工程估算：</p>
+<p>\[L = \min\left(255,\; 8 \times \left\lfloor \frac{65536}{256 \times B_{\min} \times \lceil T_{\max}/32 \rceil} \right\rfloor \right) = \min\left(255,\; 8 \times \left\lfloor \frac{256}{B_{\min} \times W_{\text{block}}} \right\rfloor \right)\]</p>
+<pre><code class="hljs language-text">SM 物理寄存器文件总量: 65,536 x 32-bit Regs (4 个 Sub-partition, 各 16,384 Regs)
+================================================================================
+示例: __launch_bounds__(256, 4)  ──▶  T_max = 256 (W_block = 8 warps), B_min = 4
+  总常驻 Warp 数 W_total = 4 * 8 = 32 warps (每 Sub-partition 分配 8 warps)
+  每 Warp 理论配额 = 16,384 / 8 = 2,048 regs (恰为 256 的整数倍)
+  单线程寄存器硬上限 L = 2,048 / 32 = 64 regs/thread
+
+ptxas 寄存器分配器决策分支:
+  ├─ 若初始分配 R_init &gt; 64:
+  │     强制压缩 live range / 重计算 / 溢出至 .local (STL/LDL) 直到 R &lt;= 64
+  ├─ 若初始分配 R_init &lt; 64 且同时指定了 B_min:
+  │     允许激进展开循环、提前加载并放宽寄存器占用至多到 64 (换取更高 ILP 与更低指令数)
+  └─ 若仅指定 T_max (省略 B_min):
+        确保至少 1 块可启动 (防止 cudaErrorLaunchOutOfResources)，同时按阶梯阈值 n -&gt; n+1 启发式寻优
+================================================================================
+</code></pre>
+<p>你可以在下方的交互式占用率计算器中直接调整每块线程数、每线程寄存器数与共享内存大小，直观验证 <code>__launch_bounds__</code> 的阶梯跃迁效应（例如 64 vs 65 个寄存器如何导致常驻块数断崖式下跌）：</p>
+<div data-widget="cuda-occupancy-calc"></div>
+<h3 id="32-launchboundsmaxnreg-与-maxrregcount-的工程选型">3.2 <code>__launch_bounds__</code>、<code>__maxnreg__</code> 与 <code>--maxrregcount</code> 的工程选型</h3>
+<ul>
+<li><strong><code>__launch_bounds__(T_max)</code>（单参数）</strong>：生产代码<strong>默认最佳实践</strong>。防止新工具链或新架构因激进优化多用 2 个寄存器而导致核函数以 <code>T_max</code> 启动时直接报 <code>too many resources requested for launch</code>，同时保留编译器自动寻找高占用率拐点的灵活性。</li>
+<li><strong><code>__launch_bounds__(T_max, B_min)</code>（双参数）</strong>：适用于已完成 Roofline 与 Nsight Compute 剖析的核心算子（如 FlashAttention、GEMM）。当算子受限于延迟隐藏而非最高占用率时，显式锁定 $B_{\min}=2$ 可让编译器放心用满 128 寄存器（例如 256 线程 $\times$ 2 块 = 512 线程，每线程 128 寄存器）来缓存累加器瓦片，而不会盲目为了凑 3 块把寄存器压到 80 导致严重 <code>.local</code> 溢出。</li>
+<li><strong><code>__maxnreg__(R)</code></strong>：绕过块数换算，直接下发 <code>.maxnreg</code> 锁死单线程物理寄存器数（与 <code>__launch_bounds__</code> 互斥，优先级高于全局命令行 <code>-maxrregcount</code>），常见于 Hopper/Blackwell 上配合 <code>setmaxnreg</code> 动态寄存器重分配（Warp Specialization）的底层手写内核。</li>
+</ul>
+<div class="callout"><p><strong>高频踩坑警示：</strong>绝对不要在主机端 <code>kernel&lt;&lt;&lt;grid, MY_MAX_THREADS&gt;&gt;&gt;()</code> 中使用依赖 <code><strong>CUDA_ARCH</strong></code> 定义的宏！主机编译器编译 host 路径时 <code><strong>CUDA_ARCH</strong></code> 恒未定义，这会导致主机端按 <code>#else</code> 分支的旧块大小启动，甚至在分支反转时超出设备端编译的 <code>maxThreadsPerBlock</code> 直接触发启动失败。主机端块大小必须使用架构无关常量，或在运行时查询 <code>cudaGetDeviceProperties</code> / <code>cuda::device_attributes::compute_capability_major</code>。</p>
+</div>
+<h2 id="4-同步原语弱序内存模型与五层原子操作体系">4. 同步原语、弱序内存模型与五层原子操作体系</h2>
+<h3 id="41-syncthreads-与-syncwarp-的硬件语义差异">4.1 <code>__syncthreads*</code> 与 <code>__syncwarp</code> 的硬件语义差异</h3>
+<ul>
+<li><strong>线程块屏障 <code>__syncthreads*()</code></strong> 编译为硬件指令 <code>BAR.SYNC</code>（带谓词归约的 <code>_count</code> / <code>_and</code> / <code>_or</code> 对应 <code>BAR.RED.POPC</code> / <code>BAR.RED.AND</code> / <code>BAR.RED.OR</code>）。它同时提供两项保证：<strong>控制流栅栏</strong>（所有未退出线程同时到达）与<strong>块内强内存序</strong>（Strongly Happens Before，所有参与线程此前的共享/全局访存均在唤醒后彼此可见）。要求条件分支在<strong>整个线程块内统一求值</strong>，否则未到达线程将令硬件屏障计数器永远无法归零，直接死锁。</li>
+<li><strong>Warp 同步 <code>__syncwarp(mask)</code></strong> 编译为 <code>WARPSYNC</code>。自 Volta（SM70）引入<strong>独立线程调度（Independent Thread Scheduling, ITS）</strong>后，同一 Warp 内的不同线程各自拥有独立的程序计数器（PC）和调用栈，不再隐式锁步（Lockstep）执行。因此，旧式依赖“Warp 天然同步”的无屏障共享内存通信（Warp-synchronous programming）在 SM70+ 上正式失效，必须显式调用 <code>__syncwarp(mask)</code> 来强制指定 Lane 集合重新收敛并建立内存序。</li>
+</ul>
+<h3 id="42-内存栅栏fence保序-neq-绕过缓存可见性">4.2 内存栅栏（Fence）：保序 $\neq$ 绕过缓存可见性</h3>
+<p>CUDA 遵循弱序内存模型（Weakly Ordered Memory Model），线程对全局内存与共享内存的写入可能被内存控制器或 L1/L2 缓存乱序提交。内存栅栏按可见线程作用域分为三级：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>作用域</th>
+<th><code>libcu++</code> 推荐接口</th>
+<th>传统内建函数</th>
+<th>PTX 对应指令</th>
+<th>典型应用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>线程块级</td>
+<td><code>cuda::atomic_thread_fence(seq_cst, thread_scope_block)</code></td>
+<td><code>__threadfence_block()</code></td>
+<td><code>membar.cta</code></td>
+<td>同块内不同 Warp 间的无锁共享内存标志位传递</td>
+</tr>
+<tr>
+<td>设备级</td>
+<td><code>cuda::atomic_thread_fence(seq_cst, thread_scope_device)</code></td>
+<td><code>__threadfence()</code></td>
+<td><code>membar.gl</code></td>
+<td>跨 Block 全局归约（Last-Block Reduction）的计数器发布</td>
+</tr>
+<tr>
+<td>系统级</td>
+<td><code>cuda::atomic_thread_fence(seq_cst, thread_scope_system)</code></td>
+<td><code>__threadfence_system()</code></td>
+<td><code>membar.sys</code></td>
+<td>GPU 与 CPU（Zero-copy / HMM / Grace-Hopper）或多卡 NVLink 对等通信</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>核心系统细节（顺序性 vs 可见性）</strong>：如 5.4.4.3 节全局求和示例所示，调用 <code>__threadfence()</code> 仅保证 <code>result[blockIdx.x] = partialSum</code> 在 <code>atomicInc(&amp;count, ...)</code> 之前到达一致性点（L2）；但如果最后一个线程块在读取 <code>result[]</code> 时命中了自身 SM 私有 L1 缓存中的过期缓存行，依然会读到脏数据！传统写法必须借助 <code>volatile</code> 强制编译器生成绕过 L1 的访存指令；而在现代 CUDA C++ 中，最干净且零额外开销的做法是直接使用 <code>cuda::atomic_ref</code> 的 <code>memory_order_release</code>（生产者写标志）与 <code>memory_order_acquire</code>（消费者读标志），由硬件自动维护缓存失效与保序。</p>
+<h3 id="43-cuda-五层原子操作与-cas-浮点陷阱">4.3 CUDA 五层原子操作与 CAS 浮点陷阱</h3>
+<p>CUDA 现行规范将原子操作划分为五个层次：</p>
+<ol>
+<li><strong><code>cuda::atomic</code> / <code>cuda::atomic_ref</code>（首选）</strong>：跨 Host/Device、完整 C++ 内存序（<code>relaxed</code>/<code>acquire</code>/<code>release</code>/<code>acq_rel</code>/<code>seq_cst</code>）+ 显式 <code>thread_scope</code>（可窄化至 <code>block</code> 或 <code>cluster</code> 避免全局 L2 串行化）。</li>
+<li><strong><code>cuda::std::atomic</code></strong>：标准 C++ 语义，但默认等价于最重的 <code>thread_scope_system</code>。</li>
+<li><strong>编译器内建 <code>__nv_atomic_&lt;op&gt;()</code>（CUDA 12.8+）</strong>：类 GNU 签名 + 额外编译期常量 <code>scope</code> 参数（支持 <code>__NV_THREAD_SCOPE_CLUSTER</code> on SM90+），底层支撑 <code>libcu++</code> 实现；注意<strong>不允许作用于 <code>.local</code> 内存</strong>，且 <code>order</code>/<code>scope</code> 必须为字面量常量。</li>
+<li><strong>CUDA Tile C++ 原子（<code>cuda::tiles::atomic_*</code>）</strong>：专用于 Tile 执行模型。</li>
+<li><strong>传统 <code>atomic&lt;Op&gt;()</code></strong>：仅限 <code>memory_order_relaxed</code>（不隐含栅栏！），通过 <code>_block</code> / 无后缀 / <code>_system</code> 后缀区分作用域；SM90+ 新增了 128-bit <code>atomicCAS</code>/<code>atomicExch</code>（要求 <code>alignof(T) &gt;= 16</code> 且 trivially copyable）以及全局内存 <code>float2</code>/<code>float4</code> 向量 <code>atomicAdd</code>（注意：<strong>分量级各自原子，非整个向量整体原子</strong>）。</li>
+</ol>
+<p>在基于 <code>atomicCAS</code> 手写自定义浮点原子操作（如 5.4.5.1 节 <code>customAtomicAdd</code>）时，循环终止条件必须比较<strong>按位整型表示</strong>（<code>assumed != old_value</code>，配合 <code>cuda::std::bit_cast</code>），绝不可比较浮点值——因为一旦内存值为 <code>NaN</code>，IEEE 754 规定 <code>NaN != NaN</code> 恒为真，将导致线程陷入永久死循环！</p>
+<h2 id="5-volta-warp-sync-原语与蝶形洗牌butterfly-reduction硬件解析">5. Volta+ Warp <code>_sync</code> 原语与蝶形洗牌（Butterfly Reduction）硬件解析</h2>
+<h3 id="51-active-mask-不变量与-activemask-陷阱">5.1 Active Mask 不变量与 <code>__activemask()</code> 陷阱</h3>
+<p>所有 <code>_sync</code> Warp 原语（<code>__shfl_*_sync</code>、<code>__ballot_sync</code>、<code>__match_*_sync</code>、<code>__reduce_*_sync</code>、<code>__syncwarp</code>）均接收 32 位 <code>unsigned mask</code> 参数。在 Volta+ ITS 架构下，硬件用 <code>mask</code> 构造子集收敛屏障，因此必须严格满足四大不变量：</p>
+<ol>
+<li><strong>自包含</strong>：调用该原语的每一条 Lane，其在 <code>mask</code> 中对应比特必须为 <code>1</code>；</li>
+<li><strong>精确闭合</strong>：<code>mask</code> 中所有置 <code>1</code> 且未退出的 Lane 必须全部到达同一程序点并以<strong>完全相同的 <code>mask</code> 值</strong>执行该指令；</li>
+<li><strong>分支一致</strong>：条件分支内的条件必须对 <code>mask</code> 指定的所有未退出 Lane 求值一致；</li>
+<li><strong>互斥允许并发</strong>：分化分支中允许不同 Lane 子集并发执行 <code>_sync</code> 原语，只要它们的 <code>mask</code> 按位互不相交（<code>mask_A &amp; mask_B == 0</code>，如 <code>0x0000FFFF</code> 与 <code>0xFFFF0000</code>）。</li>
+</ol>
+<p><strong>为何绝不能将 <code>__activemask()</code> 当作分支掩码？</strong>
+<code>__activemask()</code> 仅返回指令执行那一拍的瞬时活跃快照，不具备任何收敛或防重排语义。在 ITS 调度器下，即使所有 32 个线程在逻辑上都满足 <code>if (pred)</code>，硬件也完全可能分两批调度它们（例如先执行前 16 条 Lane，再执行后 16 条 Lane），导致 <code>__activemask()</code> 返回非确定性的子集掩码；此外，编译器也可能在 <code>__activemask()</code> 与后续 <code>__any_sync(mask, ...)</code> 之间重排指令而破坏活跃集一致性。</p>
+<h3 id="52-硬件寄存器直连shflxorsync-蝶形归约树与-width-子分区扫描">5.2 硬件寄存器直连：<code>__shfl_xor_sync</code> 蝶形归约树与 <code>width</code> 子分区扫描</h3>
+<p>Warp 洗牌指令（SASS <code>SHFL.BFLY</code> / <code>SHFL.UP</code> / <code>SHFL.DOWN</code> / <code>SHFL.IDX</code>）通过 SM 内部的 Crossbar 直接在同 Warp 32 条 Lane 的寄存器之间路由数据，完全绕过共享内存 SRAM，<strong>零 Bank Conflict、零 <code>__syncthreads()</code> 开销、且不隐含内存屏障</strong>。</p>
+<p>以全 Warp 蝶形归约（Butterfly Reduction）为例：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// 5 轮寄存器直连交换，结束后全部 32 条 Lane 均持有完整总和（All-Reduce）</span>
+<span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> offset = <span class="hljs-number">16</span>; offset &gt;= <span class="hljs-number">1</span>; offset &gt;&gt;= <span class="hljs-number">1</span>) { <span class="hljs-comment">// 或 1 -&gt; 2 -&gt; 4 -&gt; 8 -&gt; 16，两者等价</span>
+    val += __shfl_xor_sync(<span class="hljs-number">0xFFFFFFFF</span>, val, offset);
+}
+</code></pre>
+<p>以下 ASCII 拓扑展示了一个 8-Lane 子分区（全 Warp 32 Lane 对应 5 级：<code>laneMask = 1, 2, 4, 8, 16</code>）中 <code>__shfl_xor_sync</code> 的精确硬件数据流：</p>
+<pre><code class="hljs language-text">Lane ID:    L0      L1      L2      L3      L4      L5      L6      L7
+初始值:     v0      v1      v2      v3      v4      v5      v6      v7
+             │╲    ╱│        │╲    ╱│        │╲    ╱│        │╲    ╱│
+Step 1:      │ ╲  ╱ │        │ ╲  ╱ │        │ ╲  ╱ │        │ ╲  ╱ │  laneMask = 1 (bit 0 翻转)
+(XOR 1)      │  ╲╱  │        │  ╲╱  │        │  ╲╱  │        │  ╲╱  │  (L0↔L1, L2↔L3, L4↔L5, L6↔L7)
+             │  ╱╲  │        │  ╱╲  │        │  ╱╲  │        │  ╱╲  │
+状态1:     [0..1]  [0..1]  [2..3]  [2..3]  [4..5]  [4..5]  [6..7]  [6..7]
+             │   ╲    ╱   │  │   ╲    ╱   │  │   ╲    ╱   │  │   ╲    ╱   │
+Step 2:      │    ╲  ╱    │  │    ╲  ╱    │  │    ╲  ╱    │  │    ╲  ╱    │  laneMask = 2 (bit 1 翻转)
+(XOR 2)      │  L0↔L2, L1↔L3 │  (跨度 2 配对) │  L4↔L6, L5↔L7 │              │
+状态2:     [0..3]  [0..3]  [0..3]  [0..3]  [4..7]  [4..7]  [4..7]  [4..7]
+             │               ╲             ╱               │
+Step 3:      │     L0↔L4, L1↔L5, L2↔L6, L3↔L7              │  laneMask = 4 (bit 2 翻转)
+(XOR 4)      │               ╱             ╲               │
+最终态:    [0..7]  [0..7]  [0..7]  [0..7]  [0..7]  [0..7]  [0..7]  [0..7]  ◀── 每条 Lane 均获得全和!
+</code></pre>
+<p><strong>对比三种 Warp 归约实现</strong>：</p>
+<ul>
+<li><strong><code>__shfl_xor_sync</code></strong>：完成 <strong>All-Reduce</strong>（32 条 Lane 全部拿到最终结果，无需额外 broadcast），共 $\log_2 32 = 5$ 条 <code>SHFL.BFLY</code> + 5 条加法指令，支持 <code>float</code>/<code>double</code>/<code>__half</code>/<code>__nv_bfloat16</code>。</li>
+<li><strong><code>__shfl_down_sync</code></strong>：仅 Lane 0 拿到最终结果（Reduce-to-Lane-0），但对 <code>offset = 16, 8, 4, 2, 1</code> 仅需单向传递；注意当 <code>mask</code> 不是全 1 时，高位非活跃 Lane 参与读取会触发 UB，因此部分活跃 Warp 归约应确保源 Lane 在 <code>mask</code> 中活跃。</li>
+<li><strong><code>__reduce_{add,min,max,and,or,xor}_sync</code>（SM80+）</strong>：Ampere 及以上架构提供单条硬件指令 <code>REDUX.SYNC</code>，将 5 轮整数/位归约压缩为单条硬件指令，但<strong>仅支持 32 位整数</strong>（不支持浮点）。</li>
+</ul>
+<h2 id="6-底层-ptx-互操作dpx编译优化与-wmma-工程陷阱">6. 底层 PTX 互操作、DPX、编译优化与 WMMA 工程陷阱</h2>
+<h3 id="61-32-位共享内存指针压缩cvtagenerictoshared">6.1 32 位共享内存指针压缩（<code>__cvta_generic_to_shared</code>）</h3>
+<p>在 64 位 CUDA 中，通用指针 <code>T*</code> 占用 2 个 32 位寄存器（64-bit），每次指针偏移运算需要两条 32 位指令（<code>IADD3</code> + 进位）。然而 SM 共享内存最大仅数百 KB，其空间内偏移绝对小于 32 位。因此，在高性能手写算子（如 CUTLASS、FlashAttention）的流水线环形缓冲区中，常使用：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-type">uint32_t</span> smem_addr = <span class="hljs-keyword">static_cast</span>&lt;<span class="hljs-type">uint32_t</span>&gt;(__cvta_generic_to_shared(smem_ptr));
+</code></pre>
+<p>将共享内存指针压缩为 <code>uint32_t</code> 寄存器表示：</p>
+<ol>
+<li><strong>寄存器减半</strong>：每个共享内存基址/游标省下 1 个 32 位寄存器；</li>
+<li><strong>直接对接 PTX</strong>：<code>cp.async</code>、<code>ldmatrix</code>、<code>stmatrix</code>、<code>mbarrier</code> 等内联 PTX 指令原生要求 <code>.shared</code> 状态空间地址（<code>r</code> 32-bit 约束），避免了反复触发 <code>cvta.to.shared</code> 地址转换指令。</li>
+</ol>
+<h3 id="62-缓存操作符与-dpx-指令">6.2 缓存操作符与 DPX 指令</h3>
+<ul>
+<li><strong>底层访存缓存控制</strong>：<code>__ldca</code>（Cache All，L1+L2）、<code>__ldcg</code>（Cache Global，绕过 L1 仅缓存 L2）、<code>__ldcs</code>（Cache Streaming，流式读，优先驱逐避免污染缓存）、<code>__ldcv</code>（Cache Volatile，强制失效 L1 重新读取）；对应存储有 <code>__stwb</code>（Write-Back）、<code>__stcg</code>（绕过 L1 写 L2）、<code>__stcs</code>（Streaming 写）、<code>__stwt</code>（Write-Through 直写穿透）。对仅读一次的大型流式张量使用 <code>__ldcs</code> / <code>__stcs</code> 可保护 L1/L2 中高频复用的权重或查找表。</li>
+<li><strong>DPX（Dynamic Programming eXtension）</strong>：在 Hopper（SM90）及以上提供硬件单指令三路最值/融合加最值及可选 ReLU（如 <code>__viaddmax_s32_relu(a, b, c)</code> 与双 16 位 SIMD 打包 <code>__vimax3_u16x2</code>），将传统动态规划递推（Smith-Waterman、Floyd-Warshall）中需要 3–4 条比较与选择指令的核心步压缩为单条指令，带来数倍吞吐提升（旧架构自动软件模拟保持代码可移植性）。</li>
+</ul>
+<h3 id="63-编译器提示与分离编译-abi-陷阱">6.3 编译器提示与分离编译 ABI 陷阱</h3>
+<ul>
+<li><strong><code>#pragma unroll</code></strong>：无参表示对编译期常量边界循环完全展开（消除循环分支指令并允许数组索引静态化从而将小局部数组放入寄存器而非 <code>.local</code>）；<code>#pragma unroll 1</code> 显式禁止展开以抑制寄存器膨胀。</li>
+<li><strong><code>#pragma nv_abi preserve_n_data(D) preserve_n_control(C)</code></strong>：分离编译（<code>-dc</code>）下设备函数调用无法跨翻译单元看到被调函数的寄存器需求，默认 ABI 会保守保存大量寄存器引起栈溢出；该 pragma 在声明/定义或间接函数指针调用点显式约定保留寄存器上限，使分离编译逼近全程序编译性能。</li>
+<li><strong><code>__CUDA_ARCH__</code> 分离编译 ODR 污染</strong>：绝不可让 <code>__global__</code> 签名、<code>__device__</code>/<code>__constant__</code> 变量类型、或头文件内联/模板函数的行为依赖 <code>__CUDA_ARCH__</code> 后跨不同 <code>-arch=compute_XX</code> 目标文件链接，否则链接器随机丢弃重复弱符号会造成静默逻辑错误。对于 <code>sm_90a</code> / <code>sm_100a</code> / <code>sm_100f</code> 专属特性，应分别使用 <code>__CUDA_ARCH_SPECIFIC__</code> 与 <code>__CUDA_ARCH_FAMILY_SPECIFIC__</code> 精准守护。</li>
+<li><strong>WMMA Tensor Core 链接与对齐红线</strong>：
+<ul>
+<li><code>mptr</code> 必须 <strong>256-bit（32 字节）对齐</strong>；<code>ldm</code> 必须对应 <strong>16 字节的整数倍</strong>（<code>__half</code> 为 8 的倍数、<code>float</code> 为 4 的倍数、<code>u4</code>/<code>s4</code> 为 32 的倍数、<code>b1</code> 为 128 的倍数）。</li>
+<li><code>wmma::fragment</code> 是<strong>架构强相关的不透明寄存器布局</strong>！即便 <code>sm_70</code> 与 <code>sm_75</code> 链接兼容，二者的 fragment 内部映射截然不同——跨翻译单元传递矩阵时必须先 <code>store_matrix_sync</code> 落盘到内存，再传递原始指针。</li>
+</ul>
+</li>
+</ul>
+<div class="callout"><p><strong>调试与生产切换清单：</strong>设备端 <code>assert()</code> 与 <code>__trap()</code> 一旦触发都会<strong>永久损毁当前 CUDA 上下文</strong>，导致进程内后续所有 CUDA 调用失败（<code>cudaErrorAssert</code>）。生产构建务必传入 <code>-DNDEBUG</code> 关闭断言，并确保断言表达式内部不含任何副作用；如需精细屏蔽特定 <code>nvcc</code> 前端告警，使用 <code>#pragma nv_diagnostic push</code> / <code>#pragma nv_diag_suppress &lt;id&gt;</code> / <code>#pragma nv_diagnostic pop</code> 局部包裹，避免全局静默隐患。</p>
+</div>
+<h2 id="7-深度推导与工程自测题">7. 深度推导与工程自测题</h2>
+<details class="problem-details"><summary>思考题 1：已知某 Hopper（SM90）核函数需要以 <code>blockDim = 256</code> 启动，初始编译（无任何限定）报告每线程使用 74 个寄存器、每块使用 0 字节共享内存。分析分别添加 <code><strong>launch_bounds</strong>(256)</code> 与 <code><strong>launch_bounds</strong>(256, 4)</code> 后，<code>ptxas</code> 的寄存器上限 $L$、SM 理论占用率及可能的局部内存溢出风险。</summary><div class="details-body"><p><strong>硬件参数（SM90 / H100）</strong>：</p>
+<ul>
+<li>每 SM 物理 32 位寄存器总数：$R_{\text{SM}} = 65536$；</li>
+<li>每 SM 最大常驻线程数：$2048$（64 Warps）；</li>
+<li>Warp 寄存器分配粒度：$G_{\text{alloc}} = 256$（即单线程寄存器数向上对齐到 8 的倍数）；</li>
+<li>单块 Warp 数：$W_{\text{block}} = 256 / 32 = 8$ Warps。</li>
+</ul>
+<p><strong>1. 原始状态（74 寄存器/线程）</strong>：</p>
+<ul>
+<li>向上对齐到 8 的倍数：实际分配 $80$ 寄存器/线程，每 Warp 占用 $80 \times 32 = 2560$ 寄存器，每块占用 $8 \times 2560 = 20480$ 寄存器；</li>
+<li>单 SM 最大常驻块数：$\lfloor 65536 / 20480 \rfloor = 3$ 块（实际上按 4 Sub-partition 计算：每块在每 Sub-partition 占 2 Warps $\times 2560 = 5120$ 寄存器，$\lfloor 16384 / 5120 \rfloor = 3$ 块）；</li>
+<li>理论占用率：$(3 \times 256) / 2048 = 768 / 2048 = 37.5\%$。</li>
+</ul>
+<p><strong>2. 仅添加单参数 <code>__launch_bounds__(256)</code></strong>：</p>
+<ul>
+<li>此时 $B_{\min} = 1$，硬上限 $L = \min(255, 8 \times \lfloor 256 / 8 \rfloor) = 255$；</li>
+<li>由于初始 $74 < 255$，编译器不会强制溢写寄存器；同时它知道了 <code>maxThreadsPerBlock = 256</code>，从而能精准算出 $3 \to 4$ 块的跃迁阈值为 <strong>64 寄存器/线程</strong>（4 块需 32 Warps，每线程至多 $65536 / (32 \times 32) = 64$ 个寄存器）；</li>
+<li>编译器会评估从 74 压缩到 64 是否会导致严重溢出——若代价过大则保留 74（维持 3 块、零溢出）；若仅靠指令重排即可降到 $\le 64$，则会主动优化至 4 块（$50\%$ 占用率）。</li>
+</ul>
+<p><strong>3. 添加双参数 <code>__launch_bounds__(256, 4)</code></strong>：</p>
+<ul>
+<li>硬上限被严格锁死为：
+\[L = 8 \times \left\lfloor \frac{256}{4 \times 8} \right\rfloor = 64 \text{ regs/thread}\]</li>
+<li>此时 <code>ptxas</code> <strong>必须</strong>将寄存器从 74 强制压低至 $\le 64$，使常驻块数提升至 4 块（理论占用率 $50\%$）；</li>
+<li><strong>工程权衡</strong>：由于强制砍掉了 10 个寄存器，必须通过 <code>-Xptxas -v</code> 检查 <code>spill stores</code> / <code>spill loads</code>。若无溢出（仅靠缩短活跃区间或重计算实现），性能通常提升；若出现大量 <code>.local</code> 溢出，由于局部内存访问带宽竞争 L1/L2，性能反而可能劣于维持 3 块常驻的 74 寄存器版本。</li>
+</ul>
+</div></details>
+<details class="problem-details"><summary>思考题 2：诊断下面两段 Warp 级代码中的隐蔽 Bug，说明在 Volta（SM70）及以上架构为何会产生死锁或未定义行为，并给出修复方案。</summary><div class="details-body"><pre><code class="hljs language-cpp"><span class="hljs-comment">// Buggy Snippet A</span>
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">buggy_a</span><span class="hljs-params">(<span class="hljs-type">const</span> <span class="hljs-type">int</span>* in, <span class="hljs-type">int</span>* out, <span class="hljs-type">int</span> n)</span> </span>{
+    <span class="hljs-type">int</span> tid = blockIdx.x * blockDim.x + threadIdx.x;
+    <span class="hljs-keyword">if</span> (tid &lt; n) {
+        <span class="hljs-type">int</span> val = in[tid];
+        <span class="hljs-comment">// 假设 n 不是 32 的倍数，最后一个 Warp 中只有部分线程进入此分支</span>
+        <span class="hljs-type">unsigned</span> mask = __activemask();
+        <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> offset = <span class="hljs-number">16</span>; offset &gt; <span class="hljs-number">0</span>; offset &gt;&gt;= <span class="hljs-number">1</span>) {
+            val += __shfl_down_sync(mask, val, offset);
+        }
+        <span class="hljs-keyword">if</span> ((threadIdx.x &amp; <span class="hljs-number">31</span>) == <span class="hljs-number">0</span>) out[tid / <span class="hljs-number">32</span>] = val;
+    }
+}
+
+<span class="hljs-comment">// Buggy Snippet B</span>
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">buggy_b</span><span class="hljs-params">(<span class="hljs-type">int</span>* flag, <span class="hljs-type">int</span>* data)</span> </span>{
+    <span class="hljs-keyword">if</span> (blockIdx.x == <span class="hljs-number">0</span> &amp;&amp; threadIdx.x == <span class="hljs-number">0</span>) {
+        data[<span class="hljs-number">0</span>] = <span class="hljs-number">42</span>;
+        __threadfence();
+        <span class="hljs-built_in">atomicExch</span>(flag, <span class="hljs-number">1</span>);
+    } <span class="hljs-keyword">else</span> <span class="hljs-keyword">if</span> (blockIdx.x == <span class="hljs-number">1</span> &amp;&amp; threadIdx.x == <span class="hljs-number">0</span>) {
+        <span class="hljs-keyword">while</span> (<span class="hljs-built_in">atomicAdd</span>(flag, <span class="hljs-number">0</span>) == <span class="hljs-number">0</span>) {}
+        <span class="hljs-type">int</span> x = data[<span class="hljs-number">0</span>]; <span class="hljs-comment">// 期待读到 42</span>
+        data[<span class="hljs-number">1</span>] = x;
+    }
+}
+</code></pre>
+<p><strong>诊断与修复</strong>：</p>
+<ol>
+<li>
+<p><strong>Snippet A 的双重缺陷</strong>：</p>
+<ul>
+<li><strong>缺陷 1（<code>__activemask()</code> 非收敛快照）</strong>：在 Volta+ ITS 模型下，即使有 $k$ 个线程满足 <code>tid &lt; n</code>，硬件也未必在 <code>__activemask()</code> 处令它们全部收敛，拿到的 <code>mask</code> 可能漏掉部分合法线程；</li>
+<li><strong>缺陷 2（<code>__shfl_down_sync</code> 读取非活跃源 Lane）</strong>：即便 <code>mask</code> 恰好等于低 $k$ 位全 1（例如 $k = 10$，<code>mask = 0x3FF</code>），当 <code>offset = 16</code> 时，Lane 0 试图读取 Lane 16 的值，而 Lane 16 根本不在 <code>mask</code> 中！根据 5.4.6.5 节规范，从非活跃目标 Lane 读取的值是<strong>未定义的（UB）</strong>。</li>
+<li><strong>修复方案</strong>：让整个 Warp 全部执行（移出 <code>if (tid &lt; n)</code> 外），越界线程填充加法幺元 <code>0</code>，并以全掩码 <code>0xFFFFFFFF</code> 归约：<pre><code class="hljs language-cpp"><span class="hljs-type">int</span> val = (tid &lt; n) ? in[tid] : <span class="hljs-number">0</span>;
+<span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> offset = <span class="hljs-number">16</span>; offset &gt; <span class="hljs-number">0</span>; offset &gt;&gt;= <span class="hljs-number">1</span>) {
+    val += __shfl_down_sync(<span class="hljs-number">0xFFFFFFFF</span>, val, offset);
+}
+<span class="hljs-keyword">if</span> ((threadIdx.x &amp; <span class="hljs-number">31</span>) == <span class="hljs-number">0</span> &amp;&amp; tid &lt; n) out[tid / <span class="hljs-number">32</span>] = val;
+</code></pre>
+</li>
+</ul>
+</li>
+<li>
+<p><strong>Snippet B 的缓存可见性与消费者乱序缺陷</strong>：</p>
+<ul>
+<li>生产者侧有 <code>__threadfence()</code>，保证了 <code>data[0] = 42</code> 先于 <code>atomicExch(flag, 1)</code> 到达 L2 一致性点；</li>
+<li><strong>但消费者侧有两个致命问题</strong>：第一，<code>atomicAdd(flag, 0)</code> 是 <code>relaxed</code> 语义，编译器与硬件允许将 <code>int x = data[0]</code> 提前重排到 <code>while</code> 循环之前（投机读取）；第二，普通指针 <code>int* data</code> 默认可走 SM 1 私有 L1 缓存，即使在循环后读取，也可能读到旧的 L1 缓存行；此外，如果 GPU SM 数量不足以同时调度 Block 0 和 Block 1，还会触发跨块自旋死锁（需协作网格或确保调度）。</li>
+<li><strong>修复方案</strong>：使用 <code>libcu++</code> 的 release-acquire 同步语义（既防重排又保证缓存一致性）：<pre><code class="hljs language-cpp"><span class="hljs-comment">// 生产者</span>
+data[<span class="hljs-number">0</span>] = <span class="hljs-number">42</span>;
+<span class="hljs-function">cuda::atomic_ref&lt;<span class="hljs-type">int</span>, cuda::thread_scope_device&gt; <span class="hljs-title">f</span><span class="hljs-params">(*flag)</span></span>;
+f.<span class="hljs-built_in">store</span>(<span class="hljs-number">1</span>, cuda::memory_order_release);
+
+<span class="hljs-comment">// 消费者</span>
+<span class="hljs-function">cuda::atomic_ref&lt;<span class="hljs-type">int</span>, cuda::thread_scope_device&gt; <span class="hljs-title">f</span><span class="hljs-params">(*flag)</span></span>;
+<span class="hljs-keyword">while</span> (f.<span class="hljs-built_in">load</span>(cuda::memory_order_acquire) == <span class="hljs-number">0</span>) {}
+<span class="hljs-type">int</span> x = data[<span class="hljs-number">0</span>]; <span class="hljs-comment">// release-acquire 保证 L1 无过期缓存且严格在 load 之后读取</span>
+</code></pre>
+</li>
+</ul>
+</li>
+</ol>
+</div></details>
+<details class="problem-details"><summary>思考题 3：某算子将包含 256 字节配置信息的 <code>struct KernelParams</code> 按值传入 <code>__global__</code> 核函数，并在循环内部调用了一个位于另一翻译单元（<code>-dc</code> 分离编译）的 <code>__device__</code> 辅助函数 <code>eval(const KernelParams&amp; p, int idx)</code>。Profiler 显示该核函数存在大量 <code>Local Memory</code> 写流量且性能骤降。解释根因并给出两步组合优化方案。</summary><div class="details-body"><p><strong>根因分析</strong>：</p>
+<ol>
+<li>核函数参数 <code>KernelParams p</code> 最初位于只读 <code>.param</code> 常量缓存区；</li>
+<li>由于 <code>eval</code> 位于另一翻译单元且未内联，编译器无法在编译期证明 <code>eval(const KernelParams&amp;)</code> 不会通过 <code>const_cast</code> 或 <code>mutable</code> 修改或暴露指针语义，且 <code>eval</code> 接收的是<strong>通用地址（Generic Address）</strong>引用 <code>const KernelParams&amp;</code>；</li>
+<li>为了给每个线程构造一个合法且可取通用地址的局部变量副本，<code>nvcc</code> 被迫在核函数入口为每个线程分配 256 字节的 <code>.local</code> 栈空间，并在启动后第一时间将 256 字节从 <code>.param</code> 逐字搬运到 <code>.local</code>（产生巨量 <code>STL.E.128</code> 写流量），随后还因未内联函数调用按默认保守 ABI 保存/恢复大量寄存器。</li>
+</ol>
+<p><strong>两步组合优化方案</strong>：</p>
+<ol>
+<li><strong>将核函数参数声明为 <code>const __grid_constant__ KernelParams p</code></strong>：告知编译器全 Grid 共享只读参数空间地址，直接将 <code>.param</code> 地址转换为通用地址传入 <code>eval</code>，<strong>完全消除每线程 256 字节 <code>.local</code> 拷贝</strong>；</li>
+<li><strong>优化跨编译单元调用开销</strong>：
+<ul>
+<li>若条件允许，启用设备链接时优化（<code>-dlto</code>）并给 <code>eval</code> 标注 <code>__inline_hint__</code>，使跨翻译单元调用被彻底内联；</li>
+<li>若必须保持分离编译边界，则在 <code>eval</code> 声明与定义处配合 <code>#pragma nv_abi preserve_n_data(D) preserve_n_control(C)</code> 精确约束需保存的寄存器数，避免调用点产生额外的栈帧溢出。</li>
+</ul>
+</li>
+</ol>
+</div></details>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../05-03-cpp-language-support/"><span class="pager-dir">← 上一节 (5.3)</span><span class="pager-title">5.3 C++ 语言标准支持</span></a>
+        <a class="pager-card next" href="../05-05-compile-time/"><span class="pager-dir">下一节 (5.5) →</span><span class="pager-title">5.5 编译时间优化</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#1-系统定位与全栈映射从-c-限定符到-ptx-状态空间">1. 系统定位与全栈映射：从 C++ 限定符到 PTX 状态空间</a></li><li class="toc-h3"><a href="#执行内存限定符与-ptx-状态空间-硬件指令全景映射表">执行/内存限定符与 PTX 状态空间 / 硬件指令全景映射表</a></li><li class="toc-h2"><a href="#2-gridconstant-与-restrict消除隐式访存开销的两把手术刀">2. __grid_constant__ 与 __restrict__：消除隐式访存开销的两把手术刀</a></li><li class="toc-h3"><a href="#21-gridconstant-如何拯救-cutensormap-与大参数核函数">2.1 __grid_constant__ 如何拯救 CUtensorMap 与大参数核函数</a></li><li class="toc-h3"><a href="#22-restrict-的双重收益与占用率陷阱">2.2 __restrict__ 的双重收益与占用率陷阱</a></li><li class="toc-h2"><a href="#3-launchbounds寄存器预算推导与交互式占用率分析">3. __launch_bounds__、寄存器预算推导与交互式占用率分析</a></li><li class="toc-h3"><a href="#31-ptxas-寄存器上限-l-的硬件级推导">3.1 ptxas 寄存器上限 $L$ 的硬件级推导</a></li><li class="toc-h3"><a href="#32-launchboundsmaxnreg-与-maxrregcount-的工程选型">3.2 __launch_bounds__、__maxnreg__ 与 --maxrregcount 的工程选型</a></li><li class="toc-h2"><a href="#4-同步原语弱序内存模型与五层原子操作体系">4. 同步原语、弱序内存模型与五层原子操作体系</a></li><li class="toc-h3"><a href="#41-syncthreads-与-syncwarp-的硬件语义差异">4.1 __syncthreads* 与 __syncwarp 的硬件语义差异</a></li><li class="toc-h3"><a href="#42-内存栅栏fence保序-neq-绕过缓存可见性">4.2 内存栅栏（Fence）：保序 $\neq$ 绕过缓存可见性</a></li><li class="toc-h3"><a href="#43-cuda-五层原子操作与-cas-浮点陷阱">4.3 CUDA 五层原子操作与 CAS 浮点陷阱</a></li><li class="toc-h2"><a href="#5-volta-warp-sync-原语与蝶形洗牌butterfly-reduction硬件解析">5. Volta+ Warp _sync 原语与蝶形洗牌（Butterfly Reduction）硬件解析</a></li><li class="toc-h3"><a href="#51-active-mask-不变量与-activemask-陷阱">5.1 Active Mask 不变量与 __activemask() 陷阱</a></li><li class="toc-h3"><a href="#52-硬件寄存器直连shflxorsync-蝶形归约树与-width-子分区扫描">5.2 硬件寄存器直连：__shfl_xor_sync 蝶形归约树与 width 子分区扫描</a></li><li class="toc-h2"><a href="#6-底层-ptx-互操作dpx编译优化与-wmma-工程陷阱">6. 底层 PTX 互操作、DPX、编译优化与 WMMA 工程陷阱</a></li><li class="toc-h3"><a href="#61-32-位共享内存指针压缩cvtagenerictoshared">6.1 32 位共享内存指针压缩（__cvta_generic_to_shared）</a></li><li class="toc-h3"><a href="#62-缓存操作符与-dpx-指令">6.2 缓存操作符与 DPX 指令</a></li><li class="toc-h3"><a href="#63-编译器提示与分离编译-abi-陷阱">6.3 编译器提示与分离编译 ABI 陷阱</a></li><li class="toc-h2"><a href="#7-深度推导与工程自测题">7. 深度推导与工程自测题</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../../assets/app.js"></script>
+  <script src="../../assets/widgets.js"></script>
+</body>
+</html>

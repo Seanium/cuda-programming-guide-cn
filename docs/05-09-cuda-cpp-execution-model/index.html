@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>5.9 CUDA C++ 执行与前向进展模型（Execution Model） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="Independent Thread Scheduling、前向进展保证（Forward Progress）与并发调度边界" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/05-09-cuda-cpp-execution-model/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link active" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">5.9 · 完整译文版</div>
+        <h1 class="chapter-title">5.9 CUDA C++ 执行与前向进展模型（Execution Model）</h1>
+        <p class="chapter-subtitle">Independent Thread Scheduling、前向进展保证（Forward Progress）与并发调度边界</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/05-09-cuda-cpp-execution-model/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>CUDA C++ 旨在为所有设备执行线程提供并行前向进展（parallel forward progress，<code>[intro.progress.9]</code>），从而简化将既有 C++ 应用程序并行化迁移至 CUDA C++ 的过程（参见 <code>[intro.progress]</code>）：</p>
+<ul>
+<li><strong><code>[intro.progress.7]</code></strong>：对于提供<strong>并发前向进展保证（concurrent forward progress guarantees）</strong>的执行线程，只要该线程尚未终止，实现必须确保该线程最终能够向前推进。
+<blockquote>
+<p><strong>[注 5]</strong>：无论其他执行线程（若存在）是否已经或正在向前推进，此规则均适用。“最终满足该要求”意味着它将在一段未指定但有限的时间内发生。——注完</p>
+</blockquote>
+</li>
+<li><strong><code>[intro.progress.9]</code></strong>：对于提供<strong>并行前向进展保证（parallel forward progress guarantees）</strong>的执行线程，在该线程尚未执行任何执行步骤之前，实现无须确保该线程最终会向前推进；一旦该线程执行了至少一个步骤，它便提供并发前向进展保证。
+<blockquote>
+<p><strong>[注 6]</strong>：此条款并未规定该执行线程何时开始执行，启动时机通常由创建该执行线程的实体来指定。例如，一个提供并发前向进展保证的执行线程，以任意顺序逐一执行一组任务中的各个任务，即可满足这些任务的并行前向进展要求。——注完</p>
+</blockquote>
+</li>
+</ul>
+<p>CUDA C++ 编程语言是 C++ 编程语言的扩展。本节记录了 CUDA C++ 对当前 ISO 国际标准草案 <em>ISO/IEC 14882 – Programming Language C++</em> 中 <code>[intro.progress]</code> 章节所做的修改与扩展。被修改的段落会明确标出，其差异部分以<strong>粗体</strong>显示；其余所有章节均为新增规范。</p>
+<h2 id="591-主机线程host-threads">5.9.1 主机线程（Host threads）</h2>
+<p>主机实现所创建的、用于执行 <code>main</code>、<code>std::thread</code> 与 <code>std::jthread</code> 的执行线程所提供的前向进展属于主机实现的<strong>实现定义行为（implementation-defined behavior）</strong>（参见 <code>[intro.progress]</code>）。通用主机实现应当提供并发前向进展保证。</p>
+<p>如果主机实现提供了并发前向进展（<code>[intro.progress.7]</code>），则 CUDA C++ 为设备线程提供并行前向进展（<code>[intro.progress.9]</code>）。</p>
+<h2 id="592-设备线程device-threads">5.9.2 设备线程（Device threads）</h2>
+<p>一旦某个设备线程开始向前推进：</p>
+<ul>
+<li>若该线程属于<strong>协同网格（Cooperative Grid）</strong>，则其所在网格中的所有设备线程最终都必须向前推进。</li>
+<li>否则，其所在<strong>线程块簇（thread-block cluster）</strong>中的所有设备线程最终都必须向前推进。</li>
+</ul>
+<blockquote>
+<p><strong>[注]</strong>：其他线程块簇中的线程不保证最终会向前推进。——注完</p>
+<p><strong>[注]</strong>：这意味着该线程所在线程块（thread block）中的所有设备线程最终都必须向前推进。——注完</p>
+</blockquote>
+<p>将 C++ 标准 <code>[intro.progress.1]</code> 修改如下（修改与新增部分以<strong>粗体</strong>标出）：</p>
+<p>实现可以假设任何<strong>主机（host）</strong>线程最终都将执行以下操作之一：</p>
+<ol>
+<li>终止（terminate）；</li>
+<li>调用函数 <code>std::this_thread::yield</code>（<code>[thread.thread.this]</code>）；</li>
+<li>调用库 I/O 函数（library I/O function）；</li>
+<li>通过 <code>volatile</code> 泛左值（glvalue）执行一次访问；</li>
+<li>执行一次同步操作（synchronization operation）或原子操作（atomic operation）；或</li>
+<li>继续执行一个平凡无限循环（trivial infinite loop，<code>[stmt.iter.general]</code>）。</li>
+</ol>
+<p><strong>实现可以假设任何设备（device）线程最终都将执行以下操作之一：</strong></p>
+<ol>
+<li><strong>终止（terminate）；</strong></li>
+<li><strong>调用库 I/O 函数（library I/O function）；</strong></li>
+<li><strong>通过 <code>volatile</code> 泛左值（glvalue）执行一次访问，但被指代对象具有自动存储期（automatic storage duration）的情况除外；或</strong></li>
+<li><strong>执行一次同步操作或原子读操作（atomic read operation），但被指代对象具有自动存储期（automatic storage duration）的情况除外。</strong></li>
+</ol>
+<blockquote>
+<p><strong>[注]</strong>：设备线程相对于主机线程的某些当前限制属于我们已知的实现缺陷，后续可能会逐步修复。例如，当设备线程最终仅对自动存储期对象执行 <code>volatile</code> 或原子操作时所产生的未定义行为（undefined behavior）。然而，设备线程相对于主机线程的其他限制则是刻意为之的设计权衡——它们使编译器与硬件能够实施性能优化，而若严格遵循 C++ 标准则无法进行这些优化。例如，若为最终仅执行原子写操作或内存栅栏（fence）的程序提供前向进展保证，将会降低整体性能，而几乎没有实际收益。——注完</p>
+</blockquote>
+<h3 id="主机线程与设备线程前向进展差异示例">主机线程与设备线程前向进展差异示例</h3>
+<p>以下示例展示了因 <code>[intro.progress.1]</code> 的上述修改而导致的主机线程与设备线程在前向进展保证上的差异。代码中分别使用 <code>host.threads.&lt;id&gt;</code> 与 <code>device.threads.&lt;id&gt;</code> 指代上文主机线程与设备线程实现假设列表中的对应条目。</p>
+<p><strong>示例 <code>Execution.Model.Device.0</code></strong>：原子对象不具有自动存储期，符合 <code>device.threads.4</code>，网格最终终止。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Example: Execution.Model.Device.0</span>
+<span class="hljs-comment">// Outcome: grid eventually terminates per device.threads.4 because the atomic object does not have automatic storage duration.</span>
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">ex0</span><span class="hljs-params">(cuda::atomic_ref&lt;<span class="hljs-type">int</span>, cuda::thread_scope_device&gt; atom)</span> </span>{
+    <span class="hljs-keyword">if</span> (threadIdx.x == <span class="hljs-number">0</span>) {
+        <span class="hljs-keyword">while</span>(atom.<span class="hljs-built_in">load</span>(cuda::memory_order_relaxed) == <span class="hljs-number">0</span>);
+    } <span class="hljs-keyword">else</span> <span class="hljs-keyword">if</span> (threadIdx.x == <span class="hljs-number">1</span>) {
+        atom.<span class="hljs-built_in">store</span>(<span class="hljs-number">1</span>, cuda::memory_order_relaxed);
+    }
+}
+</code></pre>
+<p><strong>示例 <code>Execution.Model.Device.1</code></strong>：设备线程不支持 <code>host.threads.2</code>（<code>yield</code>），因此允许出现没有任何线程向前推进的结果。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Example: Execution.Model.Device.1</span>
+<span class="hljs-comment">// Allowed outcome: No thread makes progress because device threads don&#x27;t support host.threads.2.</span>
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">ex1</span><span class="hljs-params">()</span> </span>{
+    <span class="hljs-keyword">while</span>(<span class="hljs-literal">true</span>) cuda::std::this_thread::<span class="hljs-built_in">yield</span>();
+}
+</code></pre>
+<p><strong>示例 <code>Execution.Model.Device.2</code></strong>：<code>True</code> 为自动存储期对象，触发 <code>device.threads.3</code> 中的例外条款，设备线程不支持对该类对象的 <code>host.threads.4</code> 保证。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Example: Execution.Model.Device.2</span>
+<span class="hljs-comment">// Allowed outcome: No thread makes progress because device threads don&#x27;t support host.threads.4</span>
+<span class="hljs-comment">// for objects with automatic storage duration (see exception in device.threads.3).</span>
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">ex2</span><span class="hljs-params">()</span> </span>{
+    <span class="hljs-keyword">volatile</span> <span class="hljs-type">bool</span> True = <span class="hljs-literal">true</span>;
+    <span class="hljs-keyword">while</span>(True);
+}
+</code></pre>
+<p><strong>示例 <code>Execution.Model.Device.3</code></strong>：<code>True</code> 为自动存储期原子对象，触发 <code>device.threads.4</code> 中的例外条款，设备线程不支持对该类对象的 <code>host.threads.5</code> 保证。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Example: Execution.Model.Device.3</span>
+<span class="hljs-comment">// Allowed outcome: No thread makes progress because device threads don&#x27;t support host.threads.5</span>
+<span class="hljs-comment">// for objects with automatic storage duration (see exception in device.threads.4).</span>
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">ex3</span><span class="hljs-params">()</span> </span>{
+    cuda::atomic&lt;<span class="hljs-type">bool</span>, cuda::thread_scope_thread&gt; True = <span class="hljs-literal">true</span>;
+    <span class="hljs-keyword">while</span>(True.<span class="hljs-built_in">load</span>());
+}
+</code></pre>
+<p><strong>示例 <code>Execution.Model.Device.4</code></strong>：设备线程不支持 <code>host.threads.6</code>（平凡无限循环），因此允许出现没有任何线程向前推进的结果。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Example: Execution.Model.Device.4</span>
+<span class="hljs-comment">// Allowed outcome: No thread makes progress because device threads don&#x27;t support host.thread.6.</span>
+<span class="hljs-function">__global <span class="hljs-type">void</span> <span class="hljs-title">ex4</span><span class="hljs-params">()</span> </span>{
+    <span class="hljs-keyword">while</span>(<span class="hljs-literal">true</span>) { <span class="hljs-comment">/* empty */</span> }
+}
+</code></pre>
+<blockquote>
+<p><strong>译注</strong>：原官方文档示例代码此处写作 <code>__global void ex4()</code>，实际 CUDA C++ 编译时限定符应为 <code>__global__</code>。</p>
+</blockquote>
+<h2 id="593-cuda-apicuda-apis">5.9.3 CUDA API（CUDA APIs）</h2>
+<p>任何 CUDA API 调用最终都必须要么返回，要么确保至少有一个设备线程向前推进。</p>
+<p>CUDA 查询函数（例如 <code>cudaStreamQuery</code>、<code>cudaEventQuery</code> 等）不得在没有任何设备线程向前推进的情况下持续返回 <code>cudaErrorNotReady</code>。</p>
+<blockquote>
+<p><strong>[注]</strong>：向前推进的设备线程不一定与该 API 调用“相关”。例如，作用于某一个流（stream）或进程（process）的 API 调用，可能确保的是另一个流或另一个进程中某个设备线程的前向进展。——注完</p>
+<p><strong>[注]</strong>：检验程序是否符合 CUDA API 前向进展规范的一种简单（但非充分）方法是，在设置环境变量 <code>CUDA_DEVICE_MAX_CONNECTIONS=1 CUDA_LAUNCH_BLOCKING=1</code> 的条件下运行程序，并验证程序是否仍能正常终止。如果程序无法终止，则该程序必然存在缺陷（bug）。该方法之所以并非充分条件，是因为它无法捕获所有的前向进展缺陷，但确实能够暴露出其中相当大的一部分。——注完</p>
+</blockquote>
+<h3 id="cuda-api-前向进展保证示例">CUDA API 前向进展保证示例</h3>
+<p><strong>示例 <code>Execution.Model.API.1</code></strong>：在设备空闲且无其他进程干扰的情况下，通过 <code>cudaDeviceSynchronize()</code> 保证网格启动并完成同步退出。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Example: Execution.Model.API.1</span>
+<span class="hljs-comment">// Outcome: if no other device threads (e.g., from other processes) are making progress,</span>
+<span class="hljs-comment">// this program terminates and returns cudaSuccess.</span>
+<span class="hljs-comment">// Rationale: CUDA guarantees that if the device is empty:</span>
+<span class="hljs-comment">// - `cudaDeviceSynchronize` eventually ensures that at least one device-thread makes progress, which implies that eventually `hello_world` grid and one of its device-threads start.</span>
+<span class="hljs-comment">// - All thread-block threads eventually start (due to &quot;if a device thread makes progress, all other threads in its thread-block cluster eventually make progress&quot;).</span>
+<span class="hljs-comment">// - Once all threads in thread-block arrive at `__syncthreads` barrier, all waiting threads are unblocked.</span>
+<span class="hljs-comment">// - Therefore all device threads eventually exit the `hello_world`` grid.</span>
+<span class="hljs-comment">// - And `cudaDeviceSynchronize`` eventually unblocks.</span>
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">hello_world</span><span class="hljs-params">()</span> </span>{ __syncthreads(); }
+<span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">main</span><span class="hljs-params">()</span> </span>{
+    hello_world&lt;&lt;&lt;<span class="hljs-number">1</span>,<span class="hljs-number">2</span>&gt;&gt;&gt;();
+    <span class="hljs-keyword">return</span> (<span class="hljs-type">int</span>)<span class="hljs-built_in">cudaDeviceSynchronize</span>();
+}
+</code></pre>
+<p><strong>示例 <code>Execution.Model.API.2</code></strong>：主机线程在调用任何同步 API 之前先在原子标志位上自旋，可能永远阻塞。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Example: Execution.Model.API.2</span>
+<span class="hljs-comment">// Allowed outcome: eventually, no thread makes progress.</span>
+<span class="hljs-comment">// Rationale: the `cudaDeviceSynchronize` API below is only called if a device thread eventually makes progress and sets the flag.</span>
+<span class="hljs-comment">// However, CUDA only guarantees that `producer` device thread eventually starts if the synchronization API is called.</span>
+<span class="hljs-comment">// Therefore, the host thread may never be unblocked from the flag spin-loop.</span>
+cuda::atomic&lt;<span class="hljs-type">int</span>, cuda::thread_scope_system&gt; flag = <span class="hljs-number">0</span>;
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">producer</span><span class="hljs-params">()</span> </span>{ flag.<span class="hljs-built_in">store</span>(<span class="hljs-number">1</span>); }
+<span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">main</span><span class="hljs-params">()</span> </span>{
+    <span class="hljs-built_in">cudaHostRegister</span>(&amp;flag, <span class="hljs-keyword">sizeof</span>(flag));
+    producer&lt;&lt;&lt;<span class="hljs-number">1</span>,<span class="hljs-number">1</span>&gt;&gt;&gt;();
+    <span class="hljs-keyword">while</span> (flag.<span class="hljs-built_in">load</span>() == <span class="hljs-number">0</span>);
+    <span class="hljs-keyword">return</span> <span class="hljs-built_in">cudaDeviceSynchronize</span>();
+}
+</code></pre>
+<p><strong>示例 <code>Execution.Model.API.3</code></strong>：在自旋循环前仅调用一次 <code>cudaStreamQuery(0)</code> 仍不足以保证设备线程最终启动。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Example: Execution.Model.API.3</span>
+<span class="hljs-comment">// Allowed outcome: eventually, no thread makes progress.</span>
+<span class="hljs-comment">// Rationale: same as Example.Model.API.2, with the addition that a single CUDA query API call does not guarantee</span>
+<span class="hljs-comment">// the device thread eventually starts, only repeated CUDA query API calls do (see Execution.Model.API.4).</span>
+cuda::atomic&lt;<span class="hljs-type">int</span>, cuda::thread_scope_system&gt; flag = <span class="hljs-number">0</span>;
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">producer</span><span class="hljs-params">()</span> </span>{ flag.<span class="hljs-built_in">store</span>(<span class="hljs-number">1</span>); }
+<span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">main</span><span class="hljs-params">()</span> </span>{
+    <span class="hljs-built_in">cudaHostRegister</span>(&amp;flag, <span class="hljs-keyword">sizeof</span>(flag));
+    producer&lt;&lt;&lt;<span class="hljs-number">1</span>,<span class="hljs-number">1</span>&gt;&gt;&gt;();
+    (<span class="hljs-type">void</span>)<span class="hljs-built_in">cudaStreamQuery</span>(<span class="hljs-number">0</span>);
+    <span class="hljs-keyword">while</span> (flag.<span class="hljs-built_in">load</span>() == <span class="hljs-number">0</span>);
+    <span class="hljs-keyword">return</span> <span class="hljs-built_in">cudaDeviceSynchronize</span>();
+}
+</code></pre>
+<p><strong>示例 <code>Execution.Model.API.4</code></strong>：在自旋循环内部重复调用 <code>cudaStreamQuery(0)</code>，从而保证设备线程最终向前推进并令程序终止。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Example: Execution.Model.API.4</span>
+<span class="hljs-comment">// Outcome: terminates.</span>
+<span class="hljs-comment">// Rationale: same as Execution.Model.API.3, but this example repeatedly calls</span>
+<span class="hljs-comment">// a CUDA query API in within the flag spin-loop, which guarantees that the device thread</span>
+<span class="hljs-comment">// eventually makes progress.</span>
+cuda::atomic&lt;<span class="hljs-type">int</span>, cuda::thread_scope_system&gt; flag = <span class="hljs-number">0</span>;
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">producer</span><span class="hljs-params">()</span> </span>{ flag.<span class="hljs-built_in">store</span>(<span class="hljs-number">1</span>); }
+<span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">main</span><span class="hljs-params">()</span> </span>{
+    <span class="hljs-built_in">cudaHostRegister</span>(&amp;flag, <span class="hljs-keyword">sizeof</span>(flag));
+    producer&lt;&lt;&lt;<span class="hljs-number">1</span>,<span class="hljs-number">1</span>&gt;&gt;&gt;();
+    <span class="hljs-keyword">while</span> (flag.<span class="hljs-built_in">load</span>() == <span class="hljs-number">0</span>) {
+        (<span class="hljs-type">void</span>)<span class="hljs-built_in">cudaStreamQuery</span>(<span class="hljs-number">0</span>);
+    }
+    <span class="hljs-keyword">return</span> <span class="hljs-built_in">cudaDeviceSynchronize</span>();
+}
+</code></pre>
+<h3 id="5931-依赖关系dependencies">5.9.3.1 依赖关系（Dependencies）</h3>
+<p>设备线程在其所有依赖关系（dependencies）均完成之前不得启动。</p>
+<blockquote>
+<p><strong>[注]</strong>：阻止设备线程开始向前推进的依赖关系可以通过例如 CUDA 流命令（CUDA Stream Commands）创建。这些依赖关系可能包括但不限于对 CUDA 事件（CUDA Events）和 CUDA 核函数（CUDA Kernels）完成的依赖。——注完</p>
+</blockquote>
+<h4>由依赖关系决定的 CUDA API 前向进展保证示例</h4>
+<p><strong>示例 <code>Execution.Model.Stream.0</code></strong>：<code>first</code> 与 <code>second</code> 分别提交至两个无依赖关系的独立流 <code>s0</code>、<code>s1</code>，<code>second</code> 可能先被调度并持续自旋，从而饿死（starve）<code>first</code>。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Example: Execution.Model.Stream.0</span>
+<span class="hljs-comment">// Allowed outcome: eventually, no thread makes progress.</span>
+<span class="hljs-comment">// Rationale: while CUDA guarantees that one device thread makes progress, since there</span>
+<span class="hljs-comment">// is no dependency between `first` and `second`, it does not guarantee which thread,</span>
+<span class="hljs-comment">// and therefore it could always pick the device thread from `second`, which then never</span>
+<span class="hljs-comment">// unblocks from the spin-loop.</span>
+<span class="hljs-comment">// That is, `second` may starve `first`.</span>
+cuda::atomic&lt;<span class="hljs-type">int</span>, cuda::thread_scope_system&gt; flag = <span class="hljs-number">0</span>;
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">first</span><span class="hljs-params">()</span> </span>{ flag.<span class="hljs-built_in">store</span>(<span class="hljs-number">1</span>, cuda::memory_order_relaxed); }
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">second</span><span class="hljs-params">()</span> </span>{ <span class="hljs-keyword">while</span>(flag.<span class="hljs-built_in">load</span>(cuda::memory_order_relaxed) == <span class="hljs-number">0</span>) {} }
+<span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">main</span><span class="hljs-params">()</span> </span>{
+    <span class="hljs-built_in">cudaHostRegister</span>(&amp;flag, <span class="hljs-keyword">sizeof</span>(flag));
+    cudaStream_t s0, s1;
+    <span class="hljs-built_in">cudaStreamCreate</span>(&amp;s0);
+    <span class="hljs-built_in">cudaStreamCreate</span>(&amp;s1);
+    first&lt;&lt;&lt;<span class="hljs-number">1</span>,<span class="hljs-number">1</span>,<span class="hljs-number">0</span>,s0&gt;&gt;&gt;();
+    second&lt;&lt;&lt;<span class="hljs-number">1</span>,<span class="hljs-number">1</span>,<span class="hljs-number">0</span>,s1&gt;&gt;&gt;();
+    <span class="hljs-keyword">return</span> <span class="hljs-built_in">cudaDeviceSynchronize</span>();
+}
+</code></pre>
+<p><strong>示例 <code>Execution.Model.Stream.1</code></strong>：将 <code>first</code> 与 <code>second</code> 提交至同一流 <code>s0</code>，建立显式流依赖关系，强制 CUDA 按序执行网格，从而确保程序终止。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Example: Execution.Model.Stream.1</span>
+<span class="hljs-comment">// Outcome: terminates.</span>
+<span class="hljs-comment">// Rationale: same as Execution.Model.Stream.0, but this example has a stream dependency</span>
+<span class="hljs-comment">// between first and second, which requires CUDA to run the grids in order.</span>
+cuda::atomic&lt;<span class="hljs-type">int</span>, cuda::thread_scope_system&gt; flag = <span class="hljs-number">0</span>;
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">first</span><span class="hljs-params">()</span> </span>{ flag.<span class="hljs-built_in">store</span>(<span class="hljs-number">1</span>, cuda::memory_order_relaxed); }
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">second</span><span class="hljs-params">()</span> </span>{ <span class="hljs-keyword">while</span>(flag.<span class="hljs-built_in">load</span>(cuda::memory_order_relaxed) == <span class="hljs-number">0</span>) {} }
+<span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">main</span><span class="hljs-params">()</span> </span>{
+    <span class="hljs-built_in">cudaHostRegister</span>(&amp;flag, <span class="hljs-keyword">sizeof</span>(flag));
+    cudaStream_t s0;
+    <span class="hljs-built_in">cudaStreamCreate</span>(&amp;s0);
+    first&lt;&lt;&lt;<span class="hljs-number">1</span>,<span class="hljs-number">1</span>,<span class="hljs-number">0</span>,s0&gt;&gt;&gt;();
+    second&lt;&lt;&lt;<span class="hljs-number">1</span>,<span class="hljs-number">1</span>,<span class="hljs-number">0</span>,s0&gt;&gt;&gt;();
+    <span class="hljs-keyword">return</span> <span class="hljs-built_in">cudaDeviceSynchronize</span>();
+}
+</code></pre>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../05-08-cuda-cpp-memory-model/"><span class="pager-dir">← 上一节 (5.8)</span><span class="pager-title">5.8 CUDA C++ 内存模型</span></a>
+        <div></div>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#591-主机线程host-threads">5.9.1 主机线程（Host threads）</a></li><li class="toc-h2"><a href="#592-设备线程device-threads">5.9.2 设备线程（Device threads）</a></li><li class="toc-h3"><a href="#主机线程与设备线程前向进展差异示例">主机线程与设备线程前向进展差异示例</a></li><li class="toc-h2"><a href="#593-cuda-apicuda-apis">5.9.3 CUDA API（CUDA APIs）</a></li><li class="toc-h3"><a href="#cuda-api-前向进展保证示例">CUDA API 前向进展保证示例</a></li><li class="toc-h3"><a href="#5931-依赖关系dependencies">5.9.3.1 依赖关系（Dependencies）</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

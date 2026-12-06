@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4.10 错误日志管理（Error Log Management） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="CUDA 异步错误回调、结构化日志捕获与生产级故障诊断" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/04-10-error-log-management/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link active" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">4.10 · 完整译文版</div>
+        <h1 class="chapter-title">4.10 错误日志管理（Error Log Management）</h1>
+        <p class="chapter-subtitle">CUDA 异步错误回调、结构化日志捕获与生产级故障诊断</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/04-10-error-log-management/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>错误日志管理（Error Log Management）机制允许以通俗易懂的英文纯文本形式报告 CUDA API 错误，相比单纯依靠 API 返回值，能够提供关于错误根因的更丰富诊断信息。</p>
+<h2 id="4101-背景background">4.10.1 背景（Background）</h2>
+<p>传统上，CUDA API 调用失败时的唯一指示是一个非零返回码。许多 CUDA 错误码仅描述了故障的大致类别，而无法指明究竟是哪一个参数或哪一条约束条件触发了该错误。错误日志管理通过附带描述性消息来补充这些返回码，旨在帮助开发者快速定位和诊断 API 使用错误。</p>
+<h2 id="4102-启用方式activation">4.10.2 启用方式（Activation）</h2>
+<p>将环境变量 <code>CUDA_LOG_FILE</code> 设置为 <code>stdout</code>、<code>stderr</code> 或某个可写文件的路径后，CUDA 会将生成的每一条日志消息写入指定目标。</p>
+<p>此外，CUDA 还会将近期生成的消息保存在一个内部缓冲区中。即便在应用程序启动之前未设置 <code>CUDA_LOG_FILE</code>，应用程序仍然可以通过错误日志管理 API 注册回调函数或转储该内部缓冲区。未发生错误的正常执行过程可能不会产生任何日志消息。</p>
+<h2 id="4103-输出格式output">4.10.3 输出格式（Output）</h2>
+<p>写入 <code>CUDA_LOG_FILE</code> 或通过转储（Dump）API 返回的日志消息采用以下格式：</p>
+<pre><code class="hljs language-text">[Time][TID][Source][Severity] Message
+</code></pre>
+<p>例如，使用空指针缓冲区调用 <code>cuLogsDumpToMemory</code> 可能会生成类似如下的消息：</p>
+<pre><code class="hljs language-text">[22:21:32.099][25642][CUDA][E] buffer cannot be NULL
+[22:21:32.099][25642][CUDA][E] Returning 1 (CUDA_ERROR_INVALID_VALUE) from cuLogsDumpToMemory
+</code></pre>
+<p>如果不使用错误日志管理，该调用只会返回 <code>CUDA_ERROR_INVALID_VALUE</code>。调用 <code>cuGetErrorString</code> 也仅能获得通用的描述 <code>invalid argument</code>，而无法得知具体是哪一个参数无效。</p>
+<h2 id="4104-api-说明api-description">4.10.4 API 说明（API Description）</h2>
+<p>错误日志管理同时通过 CUDA 驱动 API（Driver API）和运行时 API（Runtime API）提供。运行时接口可作用于由运行时 API 和驱动 API 共同生成的全部日志消息；两套接口底层共享同一个日志缓冲区。</p>
+<h3 id="41041-回调注册callback-registration">4.10.4.1 回调注册（Callback Registration）</h3>
+<p>驱动 API 的回调类型及注册/注销函数如下：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function"><span class="hljs-keyword">typedef</span> <span class="hljs-title">void</span> <span class="hljs-params">(CUDA_CB *CUlogsCallback)</span><span class="hljs-params">(
+    <span class="hljs-type">void</span> *data, CUlogLevel logLevel, <span class="hljs-type">char</span> *message, <span class="hljs-type">size_t</span> length)</span></span>;
+
+<span class="hljs-function">CUresult CUDAAPI <span class="hljs-title">cuLogsRegisterCallback</span><span class="hljs-params">(
+    CUlogsCallback callbackFunc,
+    <span class="hljs-type">void</span> *userData,
+    CUlogsCallbackHandle *callback_out)</span></span>;
+
+<span class="hljs-function">CUresult CUDAAPI <span class="hljs-title">cuLogsUnregisterCallback</span><span class="hljs-params">(
+    CUlogsCallbackHandle callback)</span></span>;
+</code></pre>
+<p>对应的运行时 API 回调类型及注册/注销函数如下：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function"><span class="hljs-keyword">typedef</span> <span class="hljs-title">void</span> <span class="hljs-params">(CUDART_CB *cudaLogsCallback_t)</span><span class="hljs-params">(
+    <span class="hljs-type">void</span> *data, cudaLogLevel logLevel, <span class="hljs-type">char</span> *message, <span class="hljs-type">size_t</span> length)</span></span>;
+
+<span class="hljs-function">cudaError_t CUDARTAPI <span class="hljs-title">cudaLogsRegisterCallback</span><span class="hljs-params">(
+    cudaLogsCallback_t callbackFunc,
+    <span class="hljs-type">void</span> *userData,
+    cudaLogsCallbackHandle *callback_out)</span></span>;
+
+<span class="hljs-function">cudaError_t CUDARTAPI <span class="hljs-title">cudaLogsUnregisterCallback</span><span class="hljs-params">(
+    cudaLogsCallbackHandle callback)</span></span>;
+</code></pre>
+<p>驱动 API 回调使用 <code>CU_LOG_LEVEL_ERROR</code> 表示错误，使用 <code>CU_LOG_LEVEL_WARNING</code> 表示警告；对应的运行时 API 枚举值分别为 <code>cudaLogLevelError</code> 和 <code>cudaLogLevelWarning</code>。在格式化输出中，这两个严重级别分别显示为 <code>E</code> 和 <code>W</code>。</p>
+<p>CUDA 会将 <code>userData</code> 原样传递给回调函数而不做任何修改。<code>callback_out</code> 参数为可选项，但如果应用程序后续需要注销该回调，则必须保留返回的句柄。</p>
+<p>回调函数会接收到消息正文及其显式字节长度 <code>length</code>。回调接收到的消息<strong>不包含</strong>格式化文件输出与转储输出中附加的时间戳（<code>Time</code>）、线程 ID（<code>TID</code>）、来源（<code>Source</code>）及严重级别（<code>Severity</code>）前缀。除非 API 参考文档明确作出保证，否则应用程序不应依赖特定的回调执行线程或调用时机。</p>
+<h3 id="41042-迭代器与日志转储iterators-and-log-dumps">4.10.4.2 迭代器与日志转储（Iterators and Log Dumps）</h3>
+<p>日志迭代器（Log Iterator）用于标识内部缓冲区中的某个位置。调用 <code>cuLogsCurrent</code> 或 <code>cudaLogsCurrent</code> 会将迭代器设置为缓冲区的当前末尾位置，因此后续使用该迭代器执行转储时，只会返回在该时间点之后新生成的消息。</p>
+<p>驱动 API 函数如下：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">CUresult CUDAAPI <span class="hljs-title">cuLogsCurrent</span><span class="hljs-params">(
+    CUlogIterator *iterator_out, <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> flags)</span></span>;
+
+<span class="hljs-function">CUresult CUDAAPI <span class="hljs-title">cuLogsDumpToFile</span><span class="hljs-params">(
+    CUlogIterator *iterator,
+    <span class="hljs-type">const</span> <span class="hljs-type">char</span> *pathToFile,
+    <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> flags)</span></span>;
+
+<span class="hljs-function">CUresult CUDAAPI <span class="hljs-title">cuLogsDumpToMemory</span><span class="hljs-params">(
+    CUlogIterator *iterator,
+    <span class="hljs-type">char</span> *buffer,
+    <span class="hljs-type">size_t</span> *size,
+    <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> flags)</span></span>;
+</code></pre>
+<p>对应的运行时 API 函数如下：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">cudaError_t CUDARTAPI <span class="hljs-title">cudaLogsCurrent</span><span class="hljs-params">(
+    cudaLogIterator *iterator_out, <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> flags)</span></span>;
+
+<span class="hljs-function">cudaError_t CUDARTAPI <span class="hljs-title">cudaLogsDumpToFile</span><span class="hljs-params">(
+    cudaLogIterator *iterator,
+    <span class="hljs-type">const</span> <span class="hljs-type">char</span> *pathToFile,
+    <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> flags)</span></span>;
+
+<span class="hljs-function">cudaError_t CUDARTAPI <span class="hljs-title">cudaLogsDumpToMemory</span><span class="hljs-params">(
+    cudaLogIterator *iterator,
+    <span class="hljs-type">char</span> *buffer,
+    <span class="hljs-type">size_t</span> *size,
+    <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> flags)</span></span>;
+</code></pre>
+<p>所有获取当前位置（<code>Current</code>）和转储（<code>Dump</code>）函数中的 <code>flags</code> 参数均为将来扩展保留，目前必须传入 <code>0</code>。</p>
+<p>下面的运行时 API 示例先标记当前日志末尾，随后仅转储在该标记点之后生成的新消息：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cstdio&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda_runtime_api.h&gt;</span></span>
+
+<span class="hljs-function">cudaError_t <span class="hljs-title">printNewCudaLogs</span><span class="hljs-params">()</span>
+</span>{
+    cudaLogIterator iterator;
+    cudaError_t status = <span class="hljs-built_in">cudaLogsCurrent</span>(&amp;iterator, <span class="hljs-number">0</span>);
+    <span class="hljs-keyword">if</span> (status != cudaSuccess) {
+        <span class="hljs-keyword">return</span> status;
+    }
+
+    <span class="hljs-type">int</span> deviceCount;
+    status = <span class="hljs-built_in">cudaGetDeviceCount</span>(&amp;deviceCount);
+    cudaError_t deviceCountStatus = status;
+
+    <span class="hljs-type">char</span> buffer[<span class="hljs-number">25600</span>];
+    <span class="hljs-type">size_t</span> size = <span class="hljs-keyword">sizeof</span>(buffer);
+    status = <span class="hljs-built_in">cudaLogsDumpToMemory</span>(&amp;iterator, buffer, &amp;size, <span class="hljs-number">0</span>);
+    <span class="hljs-keyword">if</span> (status != cudaSuccess) {
+        <span class="hljs-keyword">return</span> status;
+    }
+    <span class="hljs-keyword">if</span> (size != <span class="hljs-number">0</span>) {
+        std::<span class="hljs-built_in">fwrite</span>(buffer, <span class="hljs-number">1</span>, size, stderr);
+    }
+    <span class="hljs-keyword">return</span> deviceCountStatus;
+}
+</code></pre>
+<p>中间夹杂的 CUDA 调用依然需要按照常规方式检查和处理其返回码。该示例旨在演示如何利用迭代器划定一段日志消息窗口，并不要求刻意构造非法的 CUDA 调用。示例中的定长数组采用了文档规定的最大转储容量 25,600 字节。</p>
+<h3 id="41043-转储行为dump-behavior">4.10.4.3 转储行为（Dump Behavior）</h3>
+<p>如果传入的 <code>iterator</code> 为空指针（<code>NULL</code>），转储操作会请求当前内部缓冲区中保留的全部条目。如果提供了有效的迭代器，转储将从该迭代器指向的位置开始。一次成功的转储完成后，CUDA 会自动将传入的迭代器推进至当前日志末尾。</p>
+<p>内部缓冲区最多保留 100 条日志条目。如果请求的消息已被覆盖而不再保留，CUDA 会在输出中添加一条提示截断的通知，并返回缓冲区中仍然可用的条目。</p>
+<p><code>cuLogsDumpToMemory</code> 和 <code>cudaLogsDumpToMemory</code> 还遵循以下附加约定：</p>
+<ul>
+<li>调用前，<code>size</code> 指定 <code>buffer</code> 的总容量。</li>
+<li>CUDA 会对输出缓冲区添加空字符（<code>\0</code>）终止。各条日志记录之间以换行符（<code>\n</code>）分隔，而非以空字符分隔。</li>
+<li>一个 25,600 字节的输出缓冲区足以容纳内部缓冲区中保留的全部日志数据。</li>
+<li>调用成功时，<code>size</code> 被更新为实际写入的字节数，<strong>不包含</strong>末尾的空终止字符（<code>\0</code>）。</li>
+<li>如果没有可转储的消息，函数返回成功，并将 <code>size</code> 设为 <code>0</code>。</li>
+<li>如果缓冲区只能容纳部分而非全部请求的消息，CUDA 会在开头附加一条截断通知，丢弃放不下的最旧消息，并在输出中保留最新的消息。</li>
+<li>如果缓冲区连任何一条消息都无法容纳，函数返回 <code>CUDA_ERROR_INVALID_VALUE</code> 或 <code>cudaErrorInvalidValue</code>，并将 <code>size</code> 设为 <code>0</code>。</li>
+</ul>
+<h2 id="4105-局限性与已知问题limitations-and-known-issues">4.10.5 局限性与已知问题（Limitations and Known Issues）</h2>
+<ul>
+<li>当内部缓冲区达到 100 条记录的上限时，CUDA 会覆盖最旧的条目。</li>
+<li>目前并非所有 CUDA API 都已支持生成描述性日志消息，覆盖范围仍在持续扩展中。</li>
+<li>在实际生成第一条日志消息之前，CUDA 不会校验 <code>CUDA_LOG_FILE</code> 指定的目标路径是否有效。</li>
+<li>日志消息未做本地化翻译；CUDA 仅以美式英语（US English）提供日志文本。</li>
+</ul>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../04-09-lazy-loading/"><span class="pager-dir">← 上一节 (4.9)</span><span class="pager-title">4.9 内核延迟加载 (Lazy Loading)</span></a>
+        <a class="pager-card next" href="../04-11-async-barriers/"><span class="pager-dir">下一节 (4.11) →</span><span class="pager-title">4.11 异步屏障 (Async Barriers)</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#4101-背景background">4.10.1 背景（Background）</a></li><li class="toc-h2"><a href="#4102-启用方式activation">4.10.2 启用方式（Activation）</a></li><li class="toc-h2"><a href="#4103-输出格式output">4.10.3 输出格式（Output）</a></li><li class="toc-h2"><a href="#4104-api-说明api-description">4.10.4 API 说明（API Description）</a></li><li class="toc-h3"><a href="#41041-回调注册callback-registration">4.10.4.1 回调注册（Callback Registration）</a></li><li class="toc-h3"><a href="#41042-迭代器与日志转储iterators-and-log-dumps">4.10.4.2 迭代器与日志转储（Iterators and Log Dumps）</a></li><li class="toc-h3"><a href="#41043-转储行为dump-behavior">4.10.4.3 转储行为（Dump Behavior）</a></li><li class="toc-h2"><a href="#4105-局限性与已知问题limitations-and-known-issues">4.10.5 局限性与已知问题（Limitations and Known Issues）</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

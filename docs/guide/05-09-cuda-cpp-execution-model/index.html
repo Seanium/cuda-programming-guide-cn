@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>5.9 CUDA C++ 执行与前向进展模型（Execution Model） · 交互精学版 · CUDA Programming Guide</title>
+  <meta name="description" content="Independent Thread Scheduling、前向进展保证（Forward Progress）与并发调度边界" />
+  <link rel="stylesheet" href="../../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>交互精学版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="./" class="active">交互精学版</a>
+        <a href="../../05-09-cuda-cpp-execution-model/" class="">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link active" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">5.9 · 交互精学版</div>
+        <h1 class="chapter-title">5.9 CUDA C++ 执行与前向进展模型（Execution Model）</h1>
+        <p class="chapter-subtitle">Independent Thread Scheduling、前向进展保证（Forward Progress）与并发调度边界</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../../05-09-cuda-cpp-execution-model/">切换至完整译文版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>在多核 CPU 编程中，开发者习惯于依赖操作系统的抢占式时间片调度：只要创建一个线程，内核调度器就会在有限时间内分配 CPU 周期，因此“线程 A 等待线程 B 释放自旋锁或写出标志位”天然成立。但在 GPU 上，这一隐含假设会在多个硬件层级轰然崩塌——同一 Warp 内的分支发散、同一 Grid 内的跨 CTA 波次调度、同一 GPU 上的跨 Stream 队列仲裁，以及主机与设备驱动之间的延迟命令刷出，都可能让“在 CPU 上完全正确”的同步代码陷入永久死锁（Deadlock）或活锁（Livelock）。CUDA 编程指南第 5.9 节正是用 ISO C++ <code>[intro.progress]</code> 形式化语言，为 GPU 硬件调度器与编译器划定<strong>精确的前向进展契约（Forward Progress Contract）</strong>。</p>
+<p>本精学指南从形式化并发理论与 NVIDIA GPU 微架构出发，系统拆解并发/并行/弱并行前向进展的本质差异、Pre-Volta SIMT 锁步栈与 Volta+ 独立线程调度（ITS）的微架构变革、跨 CTA 波次饱和死锁的数学边界、<code>[intro.progress.1]</code> 编译器优化陷阱、主机-设备 API 推进协议，以及工业级持久化核函数（Persistent Kernel）、无锁队列与跨块屏障的无死锁构造条件。</p>
+<h2 id="一全局定位形式化前向进展谱系与算法活性分类">一、全局定位：形式化前向进展谱系与算法活性分类</h2>
+<p>在 C++ 标准 <code>[intro.progress]</code> 与并发系统理论中，必须严格区分两层概念：<strong>执行代理的前向进展保证（Execution Agent Forward Progress）</strong>——由硬件与运行时提供；以及<strong>并发算法的活性属性（Algorithmic Liveness Properties）</strong>——由同步协议本身决定。</p>
+<h3 id="11-iso-c-三级执行代理前向进展模型">1.1 ISO C++ 三级执行代理前向进展模型</h3>
+<p>设执行线程（Execution Agent）$t$ 尚未终止，定义“执行一步（execution step）”为一次可观测的进展操作（终止、I/O、非自动存储期的 <code>volatile</code>/同步/原子读等）：</p>
+<ol>
+<li><strong>并发前向进展（Concurrent Forward Progress，<code>[intro.progress.7]</code>）</strong>：
+无论系统中其他线程是否正在阻塞或推进，$t$ 都必然在有限时间内执行下一步。典型实现为具备抢占式调度器的通用 OS 线程（如 Linux <code>pthread</code> / <code>std::thread</code>）。</li>
+<li><strong>并行前向进展（Parallel Forward Progress，<code>[intro.progress.9]</code>）</strong>：
+在 $t$ 执行<strong>第 1 个步骤之前</strong>，实现没有任何时间保证（$t$ 可以无限期滞留在就绪队列中不被启动）；但<strong>一旦 $t$ 执行了至少 1 个步骤</strong>，其保证立即升级为并发前向进展。这精确刻画了 GPU 上非抢占式 CTA（Thread Block）波次调度的行为——尚未被 GigaThread Engine 派发到 SM 上的 CTA 不保证启动，但已驻留 SM 的 CTA 内部线程获得持续调度。</li>
+<li><strong>弱并行前向进展（Weakly Parallel Forward Progress，<code>[intro.progress.10]</code>）</strong>：
+即使 $t$ 已经开始执行，实现也不保证它在其他线程阻塞时继续推进。典型对应 Pre-Volta（<code>sm &lt; 70</code>）架构下共享单一 PC 的 SIMT 发散 Warp，或非抢占式协程池。</li>
+</ol>
+<h3 id="12-并发算法活性无阻塞non-blocking与无饥饿starvation-freedom">1.2 并发算法活性：无阻塞（Non-blocking）与无饥饿（Starvation-freedom）</h3>
+<p>执行代理的前向进展层级直接决定了哪些并发算法在 GPU 上合法：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>算法活性层级</th>
+<th>严格定义</th>
+<th>对执行代理前向进展的要求</th>
+<th>在标准 GPU Grid（跨 CTA）中的合法性</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>无等待（Wait-Free）</strong></td>
+<td>每个活跃线程都在<strong>有界步数</strong>内完成自身操作（如单条 <code>atomicAdd</code>）</td>
+<td>仅需并行前向进展（甚至弱并行）</td>
+<td><strong>完全合法且最优</strong>：不依赖其他 CTA 是否已启动</td>
+</tr>
+<tr>
+<td><strong>无锁（Lock-Free）</strong></td>
+<td>任意时刻系统整体<strong>至少有一个线程</strong>在有限步内完成操作（如 CAS 重试循环更新无锁栈）</td>
+<td>至少需并行前向进展（若被干扰，必然是另一已启动线程推进了状态）</td>
+<td><strong>合法</strong>：但高争用下需配合退避抑制 L2 原子队列拥塞</td>
+</tr>
+<tr>
+<td><strong>无妨碍（Obstruction-Free）</strong></td>
+<td>仅当线程孤立执行（无并发争用）时保证有限步完成</td>
+<td>需额外冲突仲裁机制避免活锁</td>
+<td>需配合退避（Backoff），否则极易在 GPU 同步节拍下活锁</td>
+</tr>
+<tr>
+<td><strong>基于锁 / 无饥饿（Blocking / Starvation-Free）</strong></td>
+<td>持锁线程终将释放锁，等待线程终将获得锁（如自旋锁、全局屏障、有界阻塞队列）</td>
+<td><strong>强依赖参与线程之间的并发前向进展（同时驻留 + 公平调度）</strong></td>
+<td><strong>跨 CTA 非法（死锁）</strong>；仅在同 Warp（Volta+）、同 CTA、同 Cluster 或协同网格内合法</td>
+</tr>
+</tbody>
+</table></div>
+<div class="callout"><p><strong>核心第一性原理：为什么 Blocking 算法在跨 CTA 场景下必然面临死锁风险？</strong>
+任何阻塞式同步原语（Mutex、Barrier、有界 Producer-Consumer 队列）都隐含一条<strong>跨线程因果依赖</strong>：线程 $A$ 必须等待线程 $B$ 抵达某个状态才能继续执行。若 $A$ 与 $B$ 之间仅具备<strong>并行前向进展</strong>（而非彼此间的<strong>并发前向进展</strong>），调度器完全可以先启动 $A$ 并占满所有 SM 硬件槽位，导致 $B$ 永远无法执行第 1 步。此时循环等待闭环成立，形成硬件级死锁。</p>
+</div>
+<h2 id="二全栈硬件映射gpu-跨层级前向进展保证矩阵">二、全栈硬件映射：GPU 跨层级前向进展保证矩阵</h2>
+<p>CUDA 5.9 节的核心条款将 GPU 硬件调度拓扑抽象为一组清晰的层级保证。下表完整汇总了从主机线程到 Warp 内各 Lane 的全部前向进展契约：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>执行层级 / 交互范围</th>
+<th>对应硬件调度单元</th>
+<th>一旦某线程推进后的保证</th>
+<th>是否支持相互自旋等待 / 阻塞同步</th>
+<th>典型合法原语</th>
+<th>典型死锁反模式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>主机线程</strong>（<code>main</code> / <code>std::thread</code>）</td>
+<td>OS 抢占式内核调度器</td>
+<td>并发前向进展（实现定义，通用 OS 满足 <code>[intro.progress.7]</code>）</td>
+<td>是（主机线程之间）</td>
+<td><code>std::mutex</code>, <code>std::barrier</code></td>
+<td>—</td>
+</tr>
+<tr>
+<td><strong>Warp 内线程（Pre-Volta，<code>sm &lt; 70</code>）</strong></td>
+<td>单 PC + 硬件 SIMT 重汇聚栈</td>
+<td><strong>弱并行</strong>：发散分支按栈序串行执行，无并发保证</td>
+<td><strong>否</strong>（持锁 Lane 被压栈阻塞）</td>
+<td><code>__syncwarp</code> 前代锁步隐式同步</td>
+<td>同 Warp 内线程互斥锁自旋</td>
+</tr>
+<tr>
+<td><strong>Warp 内线程（Volta+，<code>sm &gt;= 70</code>）</strong></td>
+<td>每线程独立 PC &amp; 调用栈 + 收敛优化器（ITS）</td>
+<td><strong>并发</strong>：同 Warp 内所有线程最终向前推进</td>
+<td><strong>是</strong>（建议配合 <code>__nanosleep</code> 防活锁）</td>
+<td>细粒度锁、<code>cuda::atomic</code>、显式 <code>__syncwarp(mask)</code></td>
+<td>假设发散后自动隐式重汇聚（无 <code>__syncwarp</code>）</td>
+</tr>
+<tr>
+<td><strong>CTA / 线程块内跨 Warp</strong></td>
+<td>同一 SM 内多个 Warp Scheduler</td>
+<td><strong>并发</strong>：CTA 一旦驻留 SM，其全部 Warp 常驻直至退出</td>
+<td><strong>是</strong></td>
+<td><code>__syncthreads()</code>, <code>mbarrier</code>, <code>cuda::barrier&lt;block&gt;</code></td>
+<td>条件分支中部分线程跳过 <code>__syncthreads()</code></td>
+</tr>
+<tr>
+<td><strong>Cluster 内跨 CTA（Hopper+，<code>sm &gt;= 90</code>）</strong></td>
+<td>同一 GPC 内多 SM 协同派发（Co-scheduling）</td>
+<td><strong>并发</strong>：一旦 Cluster 内任一线程推进，同 Cluster 全部线程最终推进</td>
+<td><strong>是</strong></td>
+<td><code>cg::cluster_group::sync()</code>, DSMEM 原子同步</td>
+<td>跨不同 Cluster 的 CTA 相互等待</td>
+</tr>
+<tr>
+<td><strong>标准 Grid 跨 CTA / 跨 Cluster</strong></td>
+<td>GigaThread Engine 波次队列（非抢占）</td>
+<td><strong>无跨块并发保证</strong>：仅并行前向进展（<code>[intro.progress.9]</code>）</td>
+<td><strong>否</strong>（<code>gridDim &gt; N_resident_max</code> 必死锁）</td>
+<td>无锁原子计数（<code>atomicAdd</code>）、任务窃取</td>
+<td>手写全局自旋屏障、跨块生产者-消费者自旋锁</td>
+</tr>
+<tr>
+<td><strong>协同网格（Cooperative Grid）</strong></td>
+<td><code>cudaLaunchCooperativeKernel</code> 强制全 Grid 同时驻留</td>
+<td><strong>并发</strong>：一旦 Grid 内任一线程推进，全 Grid 所有线程最终推进</td>
+<td><strong>是</strong>（前提：<code>gridDim &lt;= N_resident_max</code>）</td>
+<td><code>cg::grid_group::sync()</code>, 全局自旋锁</td>
+<td>启动规模超过 <code>N_resident_max</code>（API 返回 <code>cudaErrorCooperativeLaunchTooLarge</code>）</td>
+</tr>
+<tr>
+<td><strong>跨 Stream 独立核函数</strong></td>
+<td>GPU 硬件工作队列（Hyper-Q / Work Distributor）</td>
+<td><strong>无相互并发保证</strong>：允许任意单流饥饿另一流</td>
+<td><strong>否</strong>（<code>Stream.0</code> 饥饿死锁）</td>
+<td>显式 <code>cudaEventRecord</code> + <code>cudaStreamWaitEvent</code> 或同流串行</td>
+<td><code>s0</code> 核函数写 Flag、<code>s1</code> 核函数自旋读 Flag</td>
+</tr>
+<tr>
+<td><strong>主机 ↔ 设备跨端轮询</strong></td>
+<td>Host Driver Push-Buffer + GPU Command Processor</td>
+<td>需主机调用同步 API 或<strong>循环调用</strong>查询 API</td>
+<td>仅当循环内调用 <code>cudaStreamQuery</code> / <code>cudaEventQuery</code> 时成立</td>
+<td><code>API.4</code> 轮询模式 / <code>cudaStreamSynchronize</code></td>
+<td><code>API.2</code> 裸自旋 / <code>API.3</code> 单次 Query 后裸自旋</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="三硬件深潜一pre-volta-simt-锁步栈-vs-volta-独立线程调度its">三、硬件深潜一：Pre-Volta SIMT 锁步栈 vs Volta+ 独立线程调度（ITS）</h2>
+<p>理解 5.9.2 节中“同一线程块内所有线程最终都会向前推进”在 Warp 内部的物理实现，必须对比 Volta（<code>sm_70</code>）前后两代 SM 微架构的根本变革。</p>
+<h3 id="31-为什么-pre-voltasm3xsm6x同-warp-自旋锁必然死锁">3.1 为什么 Pre-Volta（<code>sm_3x</code>–<code>sm_6x</code>）同 Warp 自旋锁必然死锁？</h3>
+<p>考虑如下经典的细粒度链表或哈希桶加锁代码：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// 同 Warp 中 Lane 0 与 Lane 1 争抢同一把锁 *lock</span>
+<span class="hljs-function">__device__ <span class="hljs-type">void</span> <span class="hljs-title">critical_section</span><span class="hljs-params">(cuda::atomic&lt;<span class="hljs-type">int</span>, cuda::thread_scope_device&gt;* lock, <span class="hljs-type">int</span>* shared_val)</span> </span>{
+    <span class="hljs-type">bool</span> done = <span class="hljs-literal">false</span>;
+    <span class="hljs-keyword">while</span> (!done) {
+        <span class="hljs-keyword">if</span> (lock-&gt;<span class="hljs-built_in">exchange</span>(<span class="hljs-number">1</span>, cuda::memory_order_acquire) == <span class="hljs-number">0</span>) {
+            <span class="hljs-comment">// 临界区：修改共享状态</span>
+            *shared_val += <span class="hljs-number">1</span>;
+            lock-&gt;<span class="hljs-built_in">store</span>(<span class="hljs-number">0</span>, cuda::memory_order_release);
+            done = <span class="hljs-literal">true</span>;
+        }
+    }
+}
+</code></pre>
+<p>在 <strong>Pre-Volta</strong> 架构上，整个 32 线程 Warp 共享<strong>唯一一个程序计数器（PC）</strong>和一张硬件 <strong>SIMT 重汇聚栈（Reconvergence Stack）</strong>，栈条目为三元组 <code>(Reconvergence_PC, Active_Mask, Next_PC)</code>。当 Warp 进入 <code>while (!done)</code> 循环后：</p>
+<ol>
+<li><strong>周期 $T_1$</strong>：Lane 0 与 Lane 1 同时执行 <code>atomicExch(lock, 1)</code>。硬件串行化两次原子操作：Lane 0 返回 <code>0</code>（<strong>成功获锁</strong>），Lane 1 返回 <code>1</code>（<strong>获锁失败</strong>）。</li>
+<li><strong>周期 $T_2$（分支发散）</strong>：<code>if (acquired)</code> 产生分支发散。硬件将 <code>then</code> 分支（临界区 + 解锁，Active Mask = <code>{Lane 0}</code>）压入 SIMT 栈或优先执行 <code>else</code> 路径——更致命的是，即使编译器将 <code>while</code> 循环结构编译为 <code>while (atomicCAS(lock, 0, 1) != 0) {}</code> 形式：
+<ul>
+<li>硬件将“跳出循环进入临界区”的 <code>Lane 0</code>（Active Mask = <code>0b0001</code>）留在循环出口的<strong>重汇聚点（IPDOM, Immediate Post-Dominator）</strong>等待；</li>
+<li>硬件继续留在循环体内调度尚未退出的 <code>Lane 1</code>（Active Mask = <code>0b0010</code>）执行下一次迭代！</li>
+</ul>
+</li>
+<li><strong>周期 $T_3 \dots \infty$（永久死锁）</strong>：由于只有一个 PC，只要 <code>Lane 1</code> 还在循环体内自旋，Warp PC 就永远无法弹出栈帧去执行 IPDOM 之后的临界区与 <code>lock-&gt;store(0)</code>。于是 <code>Lane 0</code> 拿着锁永远等 <code>Lane 1</code> 退出循环，而 <code>Lane 1</code> 永远等 <code>Lane 0</code> 释放锁——<strong>单 Warp 内自锁</strong>！</li>
+</ol>
+<h3 id="32-volta-独立线程调度its如何打破死锁">3.2 Volta+ 独立线程调度（ITS）如何打破死锁？</h3>
+<p>从 <strong>Volta（<code>sm_70</code>）</strong> 起（延续至 Turing、Ampere、Ada、Hopper、Blackwell），NVIDIA 重构了 Warp 执行模型，引入<strong>独立线程调度（Independent Thread Scheduling, ITS）</strong>：</p>
+<ul>
+<li>每个线程拥有<strong>独立的程序计数器（Per-Thread PC：<code>PC[0..31]</code>）</strong>与<strong>独立的调用栈（Per-Thread Call Stack）</strong>，彻底废弃了强制锁步重汇聚的单一 PC 栈。</li>
+<li>SM 内部引入<strong>调度优化器（Schedule / Convergence Optimizer）</strong>：在正常无同步依赖的代码中，仍自动将同 PC 的活跃线程聚合成宽 SIMT 向量执行以维持高吞吐；但当部分线程停留在自旋循环、另一些线程位于不同 PC 路径时，调度器能够在指令级<strong>交替发射（Interleave）</strong>不同 PC 分组的线程子集！</li>
+<li>因此，在上例中，即使 <code>Lane 1</code> 仍在 <code>while (atomicCAS(...))</code> 循环 PC 处自旋，Warp 调度器也会在有限周期内切换至 <code>Lane 0</code> 的临界区 PC，令 <code>Lane 0</code> 完成计算并执行 <code>lock-&gt;store(0, release)</code>，随即 <code>Lane 1</code> 获锁退出循环——满足 5.9.2 节对同块线程的并发前向进展保证。</li>
+</ul>
+<h3 id="33-微架构对照图解pre-volta-simt-栈死锁-vs-volta-its-交替调度">3.3 微架构对照图解：Pre-Volta SIMT 栈死锁 vs Volta+ ITS 交替调度</h3>
+<pre><code class="hljs language-text">==================================================================================================
+  [左] Pre-Volta (sm &lt;= 62): 单 PC + SIMT 重汇聚栈死锁     [右] Volta+ (sm &gt;= 70): ITS 独立 PC 交替推进
+==================================================================================================
+
+  Warp 共享唯一 PC 寄存器:  PC = 0x1040 (while 自旋体)     每线程独立状态表 (Thread State Table):
+  +----------------------------------------------+       +--------+----------+---------+---------+
+  | SIMT Reconvergence Stack (硬件固定出栈顺序)    |       | Lane   | PC       | Stack   | State   |
+  +----------------------------------------------+       +--------+----------+---------+---------+
+  | Top -&gt; [Mask: 0010 (Lane 1) | PC: 0x1040]    |       | Lane 0 | 0x1060   | SP_0    | READY   |
+  |        (执行 atomicCAS 失败 -&gt; 永不跳出循环)  |       |        | (临界区)  |         |         |
+  | -------------------------------------------- |       | Lane 1 | 0x1040   | SP_1    | READY / |
+  | Bot -&gt; [Mask: 0001 (Lane 0) | IPDOM: 0x1060] |       |        | (CAS自旋) |         | SLEEP   |
+  |        (持有 lock=1, 被压在栈底等待重汇聚!)   |       +--------+----------+---------+---------+
+  +----------------------------------------------+                          |
+                         |                                                  v
+                         v                                  +----------------------------------+
+       +------------------------------------+               | SM Schedule Optimizer (仲裁器)    |
+       |  循环等待闭环 (Deadlock!):          |               |  T1: 发射 Lane 1 @ 0x1040 (失败)  |
+       |  Lane 1 等 Lane 0 执行 store(0)    |               |  T2: 切换发射 Lane 0 @ 0x1060     |
+       |  Lane 0 等 Lane 1 离开 0x1040 重汇聚|               |      -&gt; 修改数据 + store(0, rel)  |
+       +------------------------------------+               |  T3: 发射 Lane 1 @ 0x1040 (成功!) |
+                                                            |  T4: 两线程在显式 __syncwarp 重汇  |
+                                                            +----------------------------------+
+</code></pre>
+<h3 id="34-为什么仅有-its-仍不够nanosleep-与指数退避防活锁">3.4 为什么仅有 ITS 仍不够？<code>__nanosleep()</code> 与指数退避防活锁</h3>
+<p>虽然 Volta+ ITS 在语义上消除了同 Warp 自旋锁的<strong>死锁</strong>，但裸自旋循环（Tight Spin-Loop）在真实硬件上会引发严重的性能退化甚至<strong>类活锁（Livelock-like Throughput Collapse）</strong>：</p>
+<ol>
+<li><strong>SM 发射槽位竞争</strong>：假设 1 个 Warp 持有锁、31 个其他 Warp（或同 Warp 内 31 个 Lane）疯狂执行 <code>atomicCAS</code>，Warp 调度器按轮询/贪心策略将绝大部分指令发射周期分配给无效的 <code>CAS</code> 重试，严重拖慢持锁者的临界区执行。</li>
+<li><strong>L1/L2 原子管线拥塞与缓存行乒乓</strong>：大量失败的 <code>atomicCAS</code>（写型原子操作）强制所有请求的事务串行进入 L2 原子单元（AMO），堵塞持锁者发出的 <code>store(0, release)</code> 解锁指令！</li>
+</ol>
+<p><strong>硬件级标准解法：TTAS（Test-and-Test-and-Set）+ <code>__nanosleep(ns)</code> 截断指数退避</strong>。</p>
+<ul>
+<li>首先用只读 <code>load(memory_order_relaxed)</code> 轮询锁状态（命中 L1/L2 读路径，不触发写入型原子锁总线），仅在观测到 <code>lock == 0</code> 时才发射 <code>exchange(1, acquire)</code>；</li>
+<li>若失败，调用 <code>__nanosleep(ns)</code>（PTX <code>nanosleep.u32</code>，<code>sm_70+</code> 支持）。该指令将当前自旋 Warp 标记为硬件 <code>SLEEP</code> 状态，<strong>立即让出 SM 发射槽位与内存请求队列</strong>，直至片上定时器经过约 <code>ns</code> 纳秒（上限通常钳位在约 $1\text{ ms}$）后再唤醒，配合指数退避 $t_{k+1} = \min(2 t_k, t_{\max})$ 消除多 Warp 同步惊群效应（Thundering Herd）。</li>
+</ul>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Volta+ (sm_70+) 工业级低争用自旋锁：TTAS + __nanosleep 指数退避</span>
+<span class="hljs-keyword">struct</span> <span class="hljs-title class_">DeviceSpinLock</span> {
+    cuda::atomic&lt;<span class="hljs-type">uint32_t</span>, cuda::thread_scope_device&gt; state{<span class="hljs-number">0</span>};
+
+    <span class="hljs-function">__device__ <span class="hljs-type">void</span> <span class="hljs-title">lock</span><span class="hljs-params">()</span> </span>{
+        <span class="hljs-type">uint32_t</span> ns = <span class="hljs-number">8</span>; <span class="hljs-comment">// 初始退避 8 ns</span>
+        <span class="hljs-keyword">while</span> (<span class="hljs-literal">true</span>) {
+            <span class="hljs-comment">// 阶段 1：只读探测（TTAS），避免无效写型原子指令冲击 L2 原子单元</span>
+            <span class="hljs-keyword">if</span> (state.<span class="hljs-built_in">load</span>(cuda::memory_order_relaxed) == <span class="hljs-number">0</span>) {
+                <span class="hljs-comment">// 阶段 2：尝试获取锁，采用 acquire 语义建立 happens-before</span>
+                <span class="hljs-keyword">if</span> (state.<span class="hljs-built_in">exchange</span>(<span class="hljs-number">1</span>, cuda::memory_order_acquire) == <span class="hljs-number">0</span>) {
+                    <span class="hljs-keyword">return</span>;
+                }
+            }
+            <span class="hljs-comment">// 阶段 3：硬件休眠让出 SM 发射槽与 L2 带宽</span>
+            __nanosleep(ns);
+            ns = (ns &lt; <span class="hljs-number">1024</span>) ? (ns &lt;&lt; <span class="hljs-number">1</span>) : <span class="hljs-number">1024</span>;
+        }
+    }
+
+    <span class="hljs-function">__device__ <span class="hljs-type">void</span> <span class="hljs-title">unlock</span><span class="hljs-params">()</span> </span>{
+        <span class="hljs-comment">// release 语义确保临界区内所有全局/共享内存写入对下一获锁者可见</span>
+        state.<span class="hljs-built_in">store</span>(<span class="hljs-number">0</span>, cuda::memory_order_release);
+    }
+};
+</code></pre>
+<blockquote>
+<p><strong>注意</strong>：即便有了上述 <code>DeviceSpinLock</code>，也<strong>严禁在非协同网格的跨 CTA 之间无条件加锁并相互依赖</strong>（例如 CTA $A$ 持锁等待 CTA $B$ 投递数据），因为其死锁根源不在 Warp 内调度，而在下文即将推导的<strong>跨 Block 波次饱和</strong>！</p>
+</blockquote>
+<h2 id="四硬件深潜二跨-block-波次饱和死锁与协同驻留公式推导">四、硬件深潜二：跨 Block 波次饱和死锁与协同驻留公式推导</h2>
+<p>CUDA 5.9.2 节中那条看似平淡的标注——<em>“其他线程块簇中的线程不保证最终会向前推进”</em>——是整个 GPU 并发编程中最容易导致“开发机能跑通、线上换张卡就永久卡死”的头号杀手。</p>
+<h3 id="41-最大同时驻留-cta-数量-ntextresidentmax-的精确推导">4.1 最大同时驻留 CTA 数量 $N_{\text{resident}}^{\max}$ 的精确推导</h3>
+<p>在 NVIDIA GPU 中，一旦一个 CTA 被 GigaThread Engine 派发到某个 SM 上，它将<strong>独占其所分配的寄存器文件、共享内存和线程槽位直至该 CTA 内全部线程执行完毕并退出</strong>（硬件不支持像 CPU OS 那样的透明 CTA 换出/抢占来解决软件自旋死锁）。</p>
+<p>设 GPU 共有 $N_{\text{SM}}$ 个物理 SM，单个 SM 的四维硬件资源上限分别为：</p>
+<ul>
+<li>最大驻留 CTA 槽位数：$B_{\max,\text{hw}}$（例如 Hopper H100 为 32，Ampere A100 为 32，Ada Lovelace 为 24）；</li>
+<li>最大驻留线程数：$T_{\max,\text{SM}}$（例如 2048 或 1536）；</li>
+<li>寄存器文件总量：$R_{\max,\text{SM}}$（通常 65536 个 32-bit 寄存器）；</li>
+<li>最大可配置共享内存容量：$S_{\max,\text{SM}}$（例如 H100 为 228 KiB）。</li>
+</ul>
+<p>对于单个 CTA 需求 $(T_{\text{CTA}}, R_{\text{CTA}}, S_{\text{CTA}})$（其中 $R_{\text{CTA}}$ 需按硬件 Warp 分配粒度向上取整），单 SM 最大同时活跃 CTA 数为：</p>
+<p>\[
+B_{\text{active/SM}} = \min\!\left(
+B_{\max,\text{hw}},\;
+\left\lfloor\frac{T_{\max,\text{SM}}}{T_{\text{CTA}}}\right\rfloor,\;
+\left\lfloor\frac{R_{\max,\text{SM}}}{R_{\text{CTA}}}\right\rfloor,\;
+\left\lfloor\frac{S_{\max,\text{SM}}}{S_{\text{CTA}}}\right\rfloor
+\right)
+\]</p>
+<p>全卡最大同时驻留 CTA 数量（即<strong>单波次容量，Wave Capacity</strong>）为：</p>
+<p>\[
+N_{\text{resident}}^{\max} = N_{\text{SM}} \times B_{\text{active/SM}}
+\]</p>
+<p>你可以使用下方交互式占用率计算器，直观调节 <code>blockDim</code>、单线程寄存器数与每块共享内存用量，实时观察不同 SM 配置下 $B_{\text{active/SM}}$ 与单波次容量的剧烈变化：</p>
+<div data-widget="cuda-occupancy-calc"></div>
+<h3 id="42-波次饱和死锁wave-saturation-deadlock的充要条件">4.2 波次饱和死锁（Wave-Saturation Deadlock）的充要条件</h3>
+<p>当标准核函数以 <code>gridDim</code> $= G$ 启动，且 $G > N_{\text{resident}}^{\max}$ 时，GigaThread Engine 会将第 $0 \dots K-1$ 号 CTA（其中 $K = N_{\text{resident}}^{\max}$）派发至各 SM 执行（构成 <strong>Wave 1</strong>），而剩余的 $G - K$ 个 CTA（<strong>Wave 2+</strong>）被阻塞在硬件待派发队列中，必须等待 Wave 1 中有 CTA <strong>完全退出并释放 SM 资源</strong>后才能启动。</p>
+<p>现在假设核函数中存在一个手写全局屏障（Global Barrier）：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// 危险反模式：标准 &lt;&lt;&lt;G, B&gt;&gt;&gt; 启动下的手写全局屏障</span>
+__device__ cuda::atomic&lt;<span class="hljs-type">int</span>, cuda::thread_scope_device&gt; arrived{<span class="hljs-number">0</span>};
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">broken_global_barrier</span><span class="hljs-params">(<span class="hljs-type">int</span> total_blocks)</span> </span>{
+    <span class="hljs-keyword">if</span> (threadIdx.x == <span class="hljs-number">0</span>) {
+        arrived.<span class="hljs-built_in">fetch_add</span>(<span class="hljs-number">1</span>, cuda::memory_order_acq_rel);
+        <span class="hljs-comment">// 等待全部 total_blocks 个 CTA 到达！</span>
+        <span class="hljs-keyword">while</span> (arrived.<span class="hljs-built_in">load</span>(cuda::memory_order_acquire) &lt; total_blocks) {}
+    }
+    __syncthreads();
+}
+</code></pre>
+<p>一旦 $G > N_{\text{resident}}^{\max}$，硬件即刻进入不可打破的死锁状态：</p>
+<pre><code class="hljs language-text">==================================================================================================
+                跨 Block 波次饱和死锁 (Inter-Block Wave-Saturation Deadlock)
+                条件: Grid 规模 G &gt; 全卡最大同时驻留块数 K (= N_SM * B_active/SM)
+==================================================================================================
+
+   +-----------------------------------------------------------------------+
+   |          GigaThread Engine: 待派发 CTA FIFO 队列 (Wave 2+)             |
+   |  +---------+  +---------+  +---------+          +---------+           |
+   |  |  CTA K  |  | CTA K+1 |  | CTA K+2 |   ...    | CTA G-1 |           |
+   |  +----+----+  +---------+  +---------+          +---------+           |
+   +-------|---------------------------------------------------------------+
+           |  [硬件阻塞]: 需等待至少 1 个已驻留 CTA 彻底退出并释放 SM 槽位!
+           |  (尚未执行任何指令 -&gt; 仅满足并行前向进展 [intro.progress.9], 无启动保证)
+           v
+  ~~~~~~~~~X~~~~~~~~~~~~~~~~~~ SM 物理资源已 100% 占满 ~~~~~~~~~~~~~~~~~~X~~~~~~~~~
+           ^                                                            ^
+   +-------+------------------------+          +------------------------+-------+
+   |       SM 0 (已满载)             |          |       SM (N-1) (已满载)        |
+   |  +------------+ +------------+ |          |  +------------+ +------------+ |
+   |  |   CTA 0    | |   CTA 1    | |   ...    |  |  CTA K-2   | |  CTA K-1   | |
+   |  | arrived++  | | arrived++  | |          |  | arrived++  | | arrived++  | |
+   |  | while(&lt; G) | | while(&lt; G) | |          |  | while(&lt; G) | | while(&lt; G) | |
+   |  +-----+------+ +-----+------+ |          |  +-----+------+ +-----+------+ |
+   +--------|--------------|--------+          +--------|--------------|--------+
+            +--------------+----------------------------+--------------+
+                           |
+                           v
+       +---------------------------------------------------------------+
+       |  L2 PoC: arrived == K &lt; G  (永远无法抵达 G!)                   |
+       |  Wave 1 的 K 个 CTA 永不退出 -&gt; Wave 2 的 CTA K 永不启动        |
+       +---------------------------------------------------------------+
+</code></pre>
+<p><strong>形式化死锁判定</strong>：</p>
+<ul>
+<li>若标准核函数 <code>&lt;&lt;&lt;G, B&gt;&gt;&gt;</code> 中存在跨 CTA/跨 Cluster 的有向等待边 $c_i \to c_j$（即 $c_i$ 阻塞等待 $c_j$ 产生副作用），且 $G > N_{\text{resident}}^{\max}$（甚至即使 $G \le N_{\text{resident}}^{\max}$，只要未通过 Cooperative Grid 或 Cluster 契约约束，其他并发 Stream 或进程占用 SM 仍可令实际可用槽位 $K_{\text{eff}} < G$），则系统违反前向进展保证，必然存在死锁调度轨迹！</li>
+</ul>
+<h3 id="43-两条硬件合法通路cluster-协同调度-vs-cooperative-grid">4.3 两条硬件合法通路：Cluster 协同调度 vs Cooperative Grid</h3>
+<p>CUDA 5.9.2 节明确指出了仅有的两种具备跨 CTA 并发前向进展保证的合法机制：</p>
+<ol>
+<li><strong>线程块簇（Thread-Block Cluster，<code>sm_90+</code> Hopper/Blackwell）</strong>：
+<ul>
+<li>通过 <code>__cluster_dims__(X, Y, Z)</code> 或 <code>cudaLaunchAttributeClusterDimension</code> 启动（通常 2、4、8 或 16 个 CTA 组成一个 Cluster）。</li>
+<li>硬件调度器以 <strong>Cluster 为原子派发单位</strong>，确保同一 Cluster 内的所有 CTA <strong>同时驻留</strong>在同一 GPC（Graphics Processing Cluster）的多个 SM 上。</li>
+<li><strong>前向进展保证</strong>：一旦 Cluster 内任一线程开始执行，该 Cluster 内所有 CTA 的所有线程最终都必向前推进，因此 <code>cluster.sync()</code> 与经由分布式共享内存（DSMEM）的跨 CTA 细粒度同步完全合法且无死锁，同时<strong>不限制整个 Grid 的总规模</strong>（Grid 仍可包含成千上万个 Cluster 按波次执行）。</li>
+</ul>
+</li>
+<li><strong>协同网格（Cooperative Grid，<code>sm_60+</code>）</strong>：
+<ul>
+<li>必须通过 <code>cudaLaunchCooperativeKernel</code>（或带 <code>cudaLaunchAttributeCooperative</code> 的 <code>cudaLaunchKernelEx</code>）启动，且运行时强制校验：
+\[G \le N_{\text{SM}} \times B_{\text{active/SM}}\]</li>
+<li>若超过上限，启动 API 直接返回错误 <code>cudaErrorCooperativeLaunchTooLarge</code>，从接口层杜绝波次饱和死锁。</li>
+<li><strong>前向进展保证</strong>：全 Grid 所有 CTA 同时驻留，支持 <code>cooperative_groups::this_grid().sync()</code> 与全局生产者-消费者通信。</li>
+</ul>
+</li>
+</ol>
+<h2 id="五语言与编译器规则深度破译-introprogress1-差异ex0ex4">五、语言与编译器规则：深度破译 <code>[intro.progress.1]</code> 差异（<code>ex0</code>–<code>ex4</code>）</h2>
+<p>许多资深 CUDA 工程师熟知硬件死锁，却常被<strong>编译器优化导致的“神秘无限挂起或代码消失”</strong>击中。5.9.2 节中那段对 ISO C++ <code>[intro.progress.1]</code> 的加粗修订，直接定义了 NVCC/PTXAS 优化器的合法变换边界。</p>
+<h3 id="51-introprogress1-的本质为什么无限循环会成为未定义行为">5.1 <code>[intro.progress.1]</code> 的本质：为什么无限循环会成为未定义行为？</h3>
+<p>在 C++ 标准中，<code>[intro.progress.1]</code> 允许编译器<strong>假设</strong>任何线程最终都会执行列出的“可观测进展操作”之一（终止、I/O、<code>volatile</code>、同步/原子操作等）。如果一个循环体内<strong>完全不包含上述操作</strong>且编译器无法证明其终止，那么假设“线程最终会执行上述操作之一”就意味着“该循环必然在有限次迭代内退出”——如果运行时它实际永不退出，程序即触发 <strong>未定义行为（UB）</strong>！编译器借此可以合法地：</p>
+<ul>
+<li>将该循环彻底删除（Dead Loop Elimination）；</li>
+<li>将循环外后面的代码提升到循环之前执行；</li>
+<li>在硬件调度层面不再为该线程分配保证的进展配额。</li>
+</ul>
+<h3 id="52-主机线程-vs-设备线程条款逐项对比与-5-个官方示例拆解">5.2 主机线程 vs 设备线程条款逐项对比与 5 个官方示例拆解</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th><code>[intro.progress.1]</code> 子条款</th>
+<th>主机线程（<code>host.threads</code>）</th>
+<th>设备线程（<code>device.threads</code>）</th>
+<th>工程根因与官方示例解析</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. 终止（<code>terminate</code>）</td>
+<td>支持（<code>host.threads.1</code>）</td>
+<td><strong>支持（<code>device.threads.1</code>）</strong></td>
+<td>正常有限循环或退出核函数</td>
+</tr>
+<tr>
+<td>2. <code>std::this_thread::yield()</code></td>
+<td>支持（<code>host.threads.2</code>）</td>
+<td><strong>不支持</strong></td>
+<td><strong><code>ex1</code></strong>：GPU 无 OS 级抢占式 <code>yield</code> 语义，纯 <code>while(true) yield();</code> 无法保证推进</td>
+</tr>
+<tr>
+<td>3. 库 I/O 函数（如 <code>printf</code>）</td>
+<td>支持（<code>host.threads.3</code>）</td>
+<td><strong>支持（<code>device.threads.2</code>）</strong></td>
+<td>触发设备端 I/O 缓冲副作用</td>
+</tr>
+<tr>
+<td>4. <code>volatile</code> 泛左值访问</td>
+<td>支持全部对象（<code>host.threads.4</code>）</td>
+<td><strong>仅支持非自动存储期对象（<code>device.threads.3</code>）</strong></td>
+<td><strong><code>ex2</code></strong>：<code>volatile bool True = true;</code> 位于线程栈/寄存器（自动存储期），无法被他线程修改；已知编译器实现缺陷可能触发 UB</td>
+</tr>
+<tr>
+<td>5. 同步或原子操作</td>
+<td>同步 + 全部原子读/写/RMW/Fence（<code>host.threads.5</code>）</td>
+<td><strong>仅支持非自动存储期对象的同步操作或原子读（<code>device.threads.4</code>）</strong></td>
+<td><strong><code>ex0</code></strong>（全局 <code>atomic_ref</code> 读）合法终止；<strong><code>ex3</code></strong>（栈上局部 <code>atomic</code> 读）非法；<strong>刻意排除“纯原子写”和“纯 Fence”</strong>，避免为只写不读的退化死循环牺牲写合并与指令重排优化</td>
+</tr>
+<tr>
+<td>6. 平凡无限循环（<code>while(true){}</code>）</td>
+<td>支持（C++26 P2809，<code>host.threads.6</code>）</td>
+<td><strong>不支持</strong></td>
+<td><strong><code>ex4</code></strong>：空死循环在设备端仍是 UB，编译器可完全优化掉或导致全 Warp 挂死</td>
+</tr>
+</tbody>
+</table></div>
+<div class="callout"><p><strong>编译器实战排坑：为什么“只做原子写 / Fence”的循环不被赋予前向进展保证？</strong>
+注意 <code>device.threads.4</code> 的措辞是 <strong>“atomic read operation”（原子读操作，包含 RMW 的读部分）</strong> 而非笼统的 “atomic operation”。在 GPU 上，如果一个线程在循环中只做 <code>atom.store(1)</code> 而不读取任何外部状态，它根本不可能在等待其他线程的协作信号；若强行要求编译器和硬件为这类纯写循环提供进度保障，会禁用大量寄存器提升、写合并（Write-Combining）与循环不变式外提优化，徒增性能损耗而无任何并发同步价值。因此，<strong>任何设备端自旋等待循环必须包含对全局/共享内存（非自动存储期）对象的原子读（或 RMW）或同步原语</strong>。</p>
+</div>
+<h2 id="六主机-设备-api-推进契约与流依赖防饥饿api1api4-amp-stream0stream1">六、主机-设备 API 推进契约与流依赖防饥饿（<code>API.1</code>–<code>API.4</code> &amp; <code>Stream.0</code>–<code>Stream.1</code>）</h2>
+<p>GPU 与 CPU 通过 PCIe / NVLink-C2C 异步解耦。CUDA 运行时和驱动为了将微秒级核函数启动开销摊薄到最低，采用了<strong>命令缓冲区批处理（Push-Buffer Batching / Lazy Flushing）</strong>机制：当你执行 <code>producer&lt;&lt;&lt;1, 1&gt;&gt;&gt;();</code> 时，主机线程仅仅是把一段启动描述符写入内存中的命令缓冲，<strong>驱动并不保证在启动调用返回的那一刻就把门铃（Doorbell）按下去让 GPU 立刻开始执行！</strong></p>
+<h3 id="61-拆解-executionmodelapi1api4主机轮询的正确姿势">6.1 拆解 <code>Execution.Model.API.1</code>–<code>API.4</code>：主机轮询的正确姿势</h3>
+<p>5.9.3 节制定了两条铁律来约束主机驱动与 GPU 的交互：</p>
+<ol>
+<li><strong>API 推进律</strong>：任何 CUDA API 调用，最终要么返回，要么保证至少有一个设备线程向前推进。</li>
+<li><strong>查询防假死律</strong>：CUDA 查询函数（<code>cudaStreamQuery</code>、<code>cudaEventQuery</code>）不得在没有任何设备线程向前推进的前提下无限次返回 <code>cudaErrorNotReady</code>。</li>
+</ol>
+<p>用这两条铁律审视四个官方示例，差异立判：</p>
+<ul>
+<li><strong><code>API.1</code>（合法终止）</strong>：启动 <code>hello_world&lt;&lt;&lt;1,2&gt;&gt;&gt;()</code> 后立即调用 <code>cudaDeviceSynchronize()</code>。阻塞同步 API 必然冲刷命令队列并确保至少一个设备线程推进；同块内两线程协同抵达 <code>__syncthreads()</code> 后退出，同步返回 <code>cudaSuccess</code>。</li>
+<li><strong><code>API.2</code>（潜在永久死锁）</strong>：<pre><code class="hljs language-cpp">producer&lt;&lt;&lt;<span class="hljs-number">1</span>,<span class="hljs-number">1</span>&gt;&gt;&gt;();
+<span class="hljs-keyword">while</span> (flag.<span class="hljs-built_in">load</span>() == <span class="hljs-number">0</span>);   <span class="hljs-comment">// 陷阱：主机在调用任何同步/查询 API 之前就进入裸自旋！</span>
+<span class="hljs-keyword">return</span> <span class="hljs-built_in">cudaDeviceSynchronize</span>();
+</code></pre>
+驱动可能一直把 <code>producer</code> 扣留在主机侧未刷出的 Push-Buffer 中，等待后续 API 调用或缓冲区满再提交；而主机线程被卡在 <code>while</code> 循环里永远到不了 <code>cudaDeviceSynchronize()</code>——典型的<strong>主机-设备死锁</strong>！</li>
+<li><strong><code>API.3</code>（仍可能永久死锁）</strong>：在 <code>while</code> 循环前只调用了<strong>一次</strong> <code>cudaStreamQuery(0)</code>。单次查询调用可以合法地直接返回 <code>cudaErrorNotReady</code>（满足“要么返回、要么推进”的前半句），而不保证 <code>producer</code> 已经开始执行甚至完成。随后进入裸自旋，依然可能死锁。</li>
+<li><strong><code>API.4</code>（合法终止）</strong>：在 <code>while</code> 循环<strong>内部</strong>反复调用 <code>cudaStreamQuery(0)</code>。依据<strong>查询防假死律</strong>，它不能永远返回 <code>cudaErrorNotReady</code> 而不推进设备线程，因此驱动被迫刷出队列并推动 <code>producer</code> 执行 <code>flag.store(1)</code>，最终安全退出！</li>
+</ul>
+<h3 id="62-拆解-executionmodelstream0-vs-stream1跨流饥饿死锁">6.2 拆解 <code>Execution.Model.Stream.0</code> vs <code>Stream.1</code>：跨流饥饿死锁</h3>
+<p>在 <code>Stream.0</code> 中，<code>first</code>（写 <code>flag = 1</code>）提交到流 <code>s0</code>，<code>second</code>（自旋等 <code>flag == 1</code>）提交到独立流 <code>s1</code>。许多开发者误以为“两个流在 GPU 上会自动并发执行（Concurrent Kernel Execution）”，但实际上：</p>
+<ul>
+<li><strong>Hyper-Q 硬件队列有限</strong>：硬件连接数由 <code>CUDA_DEVICE_MAX_CONNECTIONS</code> 控制（默认通常为 8，可被设为 1）。当多个逻辑 Stream 映射到同一条硬件队列时，会出现假性串行化（False Serialization）。</li>
+<li><strong>无依赖即无顺序承诺</strong>：即使有两条硬件队列，GPU 工作分发器也没有任何义务优先调度 <code>s0</code> 而非 <code>s1</code>，或者在 <code>s1</code> 的 <code>second</code> 占满 SM 后抢占它去跑 <code>s0</code>。若硬件恰好先调度 <code>second</code> 且其永不退出，就会彻底<strong>饿死（Starve）</strong> <code>first</code>。</li>
+<li><strong>修复方式</strong>：如 <code>Stream.1</code> 所示，放入同一流 <code>s0</code>（或跨流通过 <code>cudaEventRecord</code> + <code>cudaStreamWaitEvent</code> 建立显式依赖边，或在 Hopper+ 上使用 <strong>Programmatic Dependent Launch, PDL</strong>）。依据 5.9.3.1 节“设备线程在所有依赖完成之前不得启动”，硬件严格保证 <code>first</code> 先运行并产出 <code>flag = 1</code>。</li>
+</ul>
+<h3 id="63-诊断黄金命令的威力与盲区cudadevicemaxconnections1-cudalaunchblocking1">6.3 诊断黄金命令的威力与盲区：<code>CUDA_DEVICE_MAX_CONNECTIONS=1 CUDA_LAUNCH_BLOCKING=1</code></h3>
+<p>5.9.3 节专门推荐了一组环境变量用于前向进展合规性检测：</p>
+<pre><code class="hljs language-bash">CUDA_DEVICE_MAX_CONNECTIONS=1 CUDA_LAUNCH_BLOCKING=1 ./my_cuda_app
+</code></pre>
+<p>理解它为何是<strong>“挂死则必有 Bug（充分证伪），通过却不保证无 Bug（非充分验证）”</strong>：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>环境变量</th>
+<th>底层强制行为</th>
+<th>能精准引爆的隐藏缺陷</th>
+<th>无法覆盖的盲区（为何不充分）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>CUDA_DEVICE_MAX_CONNECTIONS=1</code></td>
+<td>将 GPU 硬件工作队列强制折叠为 1 条</td>
+<td>瞬间引爆所有<strong>跨流隐式并发依赖</strong>（如 <code>Stream.0</code>）</td>
+<td>无法引爆同一核函数内部的跨 Block 死锁</td>
+</tr>
+<tr>
+<td><code>CUDA_LAUNCH_BLOCKING=1</code></td>
+<td>强制每次核函数启动后主机同步等待其彻底完成</td>
+<td>瞬间引爆所有<strong>主机-设备并发自旋</strong>（如主机发完核函数后不调同步就去写/读主机共享标志位供核函数轮询）</td>
+<td>1. 无法捕获小网格在大 SM 显卡上侥幸逃过、换小卡即挂死的 <strong>Wave-Saturation 死锁</strong>；<br>2. 无法捕获依赖特定编译器优化级别才触发的 <strong><code>[intro.progress.1]</code> UB</strong>；<br>3. 无法捕获多进程 MPS 争抢 SM 导致的非协同网格死锁</td>
+</tr>
+</tbody>
+</table></div>
+<div class="callout"><p><strong>工程测试规范：构建完整的 GPU 前向进展 CI 防线</strong>
+除运行 <code>CUDA_DEVICE_MAX_CONNECTIONS=1 CUDA_LAUNCH_BLOCKING=1</code> 外，生产级 CUDA 库（如 CUTLASS、FlashAttention、NCCL）还应补充两项检查：(1) 在<strong>小 SM 数量 GPU（或启用 MIG 切分实例 / Green Context 限缩 SM 数量）</strong>上跑回归测试，专杀未声明 Cooperative Grid 的跨 CTA 波次饱和死锁；(2) 开启 <code>compute-sanitizer --tool synccheck</code> 捕获 Warp/CTA 级同步错位。</p>
+</div>
+<h2 id="七工业级无死锁模式设计规范persistent-kernel-队列-屏障">七、工业级无死锁模式设计规范（Persistent Kernel / 队列 / 屏障）</h2>
+<p>将 5.9 节全部形式化条款落地到 LLM 推理引擎、Mega-Kernel 与 GPU 通信库中，三种最常见的高级并发模式必须严格满足以下充分条件：</p>
+<h3 id="71-模式一持久化核函数persistent-kernel-work-stealing-mega-kernel">7.1 模式一：持久化核函数（Persistent Kernel / Work-Stealing Mega-Kernel）</h3>
+<p>持久化核函数常用于把数十个小算子（GEMM、Attention、MoE Dispatch）融合进单次核函数启动以消除启动延迟。其无死锁的 <strong>4 条刚性约束</strong> 如下：</p>
+<ol>
+<li><strong>严格单波次驻留</strong>：启动块数必须通过 <code>cudaOccupancyMaxActiveBlocksPerMultiprocessor</code> 动态查询并钳位至 $G \le N_{\text{SM}} \times B_{\text{active/SM}}$；若存在跨块交互，必须使用 <code>cudaLaunchCooperativeKernel</code>。</li>
+<li><strong>动态任务派发采用无锁单调递增</strong>：各持久化 CTA 通过 <code>atomicAdd(&amp;global_task_idx, 1)</code> 领取 Tile 索引（Wait-Free），绝不让 CTA $i$ 阻塞等待尚未分配的 CTA $j$。</li>
+<li><strong>跨任务依赖遵循 DAG 拓扑序或显式单向释放</strong>：若 Task B 依赖 Task A 的输出，必须确保 Task A 的生产者已经获得并发前向进展（即与 Task B 同时驻留在协同网格中，或已由同一/更早波次完成），并用 <code>cuda::atomic</code>（<code>thread_scope_device</code>, <code>release</code>/<code>acquire</code>）传递就绪信号。</li>
+<li><strong>主机动态投递任务时的推进闭环</strong>：若持久化核函数运行期间由 Host 动态往环形队列追加任务，Host 端在等待 GPU 消费完成时<strong>必须在循环中周期性调用 <code>cudaStreamQuery(stream)</code></strong>（遵循 <code>API.4</code>），并在结束时写入“毒丸（Poison Pill）”终止标记，最后调用 <code>cudaStreamSynchronize(stream)</code>。</li>
+</ol>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// 工业级安全协同持久化核函数启动模板</span>
+<span class="hljs-keyword">template</span> &lt;<span class="hljs-keyword">typename</span> KernelFunc, <span class="hljs-keyword">typename</span>... Args&gt;
+<span class="hljs-function">cudaError_t <span class="hljs-title">launch_safe_cooperative_persistent</span><span class="hljs-params">(
+    KernelFunc kernel, dim3 block_dim, <span class="hljs-type">size_t</span> smem_bytes, cudaStream_t stream, Args... args)</span>
+</span>{
+    <span class="hljs-type">int</span> device = <span class="hljs-number">0</span>;
+    <span class="hljs-built_in">cudaGetDevice</span>(&amp;device);
+
+    <span class="hljs-type">int</span> num_sms = <span class="hljs-number">0</span>;
+    <span class="hljs-type">int</span> coop_supported = <span class="hljs-number">0</span>;
+    <span class="hljs-built_in">cudaDeviceGetAttribute</span>(&amp;num_sms, cudaDevAttrMultiProcessorCount, device);
+    <span class="hljs-built_in">cudaDeviceGetAttribute</span>(&amp;coop_supported, cudaDevAttrCooperativeLaunch, device);
+    <span class="hljs-keyword">if</span> (!coop_supported) <span class="hljs-keyword">return</span> cudaErrorNotSupported;
+
+    <span class="hljs-type">int</span> max_blocks_per_sm = <span class="hljs-number">0</span>;
+    cudaError_t err = <span class="hljs-built_in">cudaOccupancyMaxActiveBlocksPerMultiprocessor</span>(
+        &amp;max_blocks_per_sm, kernel, block_dim.x * block_dim.y * block_dim.z, smem_bytes);
+    <span class="hljs-keyword">if</span> (err != cudaSuccess || max_blocks_per_sm == <span class="hljs-number">0</span>) <span class="hljs-keyword">return</span> cudaErrorInvalidConfiguration;
+
+    <span class="hljs-comment">// 关键约束：gridDim 严格不超过 N_resident_max，杜绝波次饱和死锁</span>
+    <span class="hljs-function">dim3 <span class="hljs-title">grid_dim</span><span class="hljs-params">(num_sms * max_blocks_per_sm, <span class="hljs-number">1</span>, <span class="hljs-number">1</span>)</span></span>;
+
+    <span class="hljs-type">void</span>* kernel_args[] = { (<span class="hljs-type">void</span>*)&amp;args... };
+    <span class="hljs-keyword">return</span> <span class="hljs-built_in">cudaLaunchCooperativeKernel</span>(
+        (<span class="hljs-type">void</span>*)kernel, grid_dim, block_dim, kernel_args, smem_bytes, stream);
+}
+</code></pre>
+<h3 id="72-模式二gpu-端有界生产者-消费者环形队列mpmc-ring-buffer">7.2 模式二：GPU 端有界生产者-消费者环形队列（MPMC Ring Buffer）</h3>
+<p>在 GPU 上实现容量为 $C$ 的有界队列时，若生产者看到队列满就自旋等待、消费者看到队列空就自旋等待，则存在双向等待闭环。其无死锁的<strong>充分必要条件</strong>是：</p>
+<ul>
+<li><strong>同驻留域约束</strong>：至少有 1 个生产者与 1 个消费者处于<strong>同一并发前向进展域</strong>内（三选一：① 同一 CTA 内的 Warp 专职化（Warp Specialization，如 Hopper Producer Warp + Consumer Tensor Core Warp）；② 同一 Thread-Block Cluster 内跨 CTA；③ 同一 Cooperative Grid 内跨 CTA）。</li>
+<li><strong>作用域与内存序约束</strong>：
+<ul>
+<li>同一 CTA 内用 <code>cuda::thread_scope_block</code>（或直接用硬件 <code>mbarrier</code>）；</li>
+<li>同一 Cluster 内跨 CTA 访问 DSMEM 用 <code>cuda::thread_scope_cluster</code>；</li>
+<li>跨普通 SM 经 L2 PoC 通信用 <code>cuda::thread_scope_device</code>；</li>
+<li>指针/槽位状态发布用 <code>memory_order_release</code>，消费观测用 <code>memory_order_acquire</code>，自旋等待配合 <code>__nanosleep</code> 退避。</li>
+</ul>
+</li>
+</ul>
+<h3 id="73-模式三跨层屏障选型速查">7.3 模式三：跨层屏障选型速查</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>同步范围</th>
+<th>推荐原语</th>
+<th>底层前向进展依据</th>
+<th>常见致命陷阱</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Warp 内子集</td>
+<td><code>__syncwarp(member_mask)</code></td>
+<td>Volta+ ITS 每线程独立 PC</td>
+<td>忘记传精确 <code>member_mask</code>；或误以为 Volta+ 分支后会自动隐式重汇聚</td>
+</tr>
+<tr>
+<td>CTA 内部</td>
+<td><code>__syncthreads()</code> / <code>cuda::barrier&lt;block&gt;</code> / <code>mbarrier</code></td>
+<td>同 CTA 全部 Warp 常驻同一 SM</td>
+<td>处于发散条件分支内，部分线程提前 <code>return</code> 导致其余线程永悬屏障</td>
+</tr>
+<tr>
+<td>Cluster 内部（<code>sm_90+</code>）</td>
+<td><code>cg::cluster_group::sync()</code> / <code>barrier.arrive()</code> + <code>wait()</code></td>
+<td>Cluster 原子共调度至同一 GPC</td>
+<td><code>cluster_size &gt; 8</code> 时未查询非便携集群支持，或访问远端 DSMEM 前未 <code>cluster.sync()</code></td>
+</tr>
+<tr>
+<td>全 Grid 范围</td>
+<td><code>cg::grid_group::sync()</code></td>
+<td><code>cudaLaunchCooperativeKernel</code> 强制 $G \le N_{\text{resident}}^{\max}$</td>
+<td>用普通 <code>&lt;&lt;&lt;G, B&gt;&gt;&gt;</code> 手写全局自旋计数器屏障，在小卡或高占用率配置下直接死锁</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="八深度推导与自测思考题">八、深度推导与自测思考题</h2>
+<details class="problem-details"><summary>思考题 1：定量推演——为什么同一个 256-CTA 全局屏障核函数在 H100 上运行正常，换到 RTX 4060 上却永久死锁？</summary><div class="details-body"><p><strong>题目背景</strong>：
+某开发者编写了一个手写全局反转屏障（Sense-Reversing Global Barrier）核函数，采用普通启动语法 <code>my_kernel&lt;&lt;&lt;256, 256&gt;&gt;&gt;()</code>（每 CTA 256 线程）。经 <code>nvcc --ptxas-options=-v</code> 编译显示：每线程使用 64 个寄存器，每 CTA 使用 32 KiB 共享内存。</p>
+<p>给定两款 GPU 的 SM 硬件参数：</p>
+<ul>
+<li><strong>GPU A（H100 SXM5）</strong>：$N_{\text{SM}} = 132$，$B_{\max,\text{hw}} = 32$，$T_{\max,\text{SM}} = 2048$，$R_{\max,\text{SM}} = 65536$，$S_{\max,\text{SM}} = 228\text{ KiB}$。</li>
+<li><strong>GPU B（RTX 4060）</strong>：$N_{\text{SM}} = 24$，$B_{\max,\text{hw}} = 24$，$T_{\max,\text{SM}} = 1536$，$R_{\max,\text{SM}} = 65536$，$S_{\max,\text{SM}} = 100\text{ KiB}$。</li>
+</ul>
+<p>请分别计算两款 GPU 的最大同时驻留 CTA 数量 $N_{\text{resident}}^{\max}$，并解释行为差异及彻底修复方案。</p>
+<hr>
+<p><strong>完整推导与解答</strong>：</p>
+<ol>
+<li>
+<p><strong>单 CTA 资源需求</strong>：</p>
+<ul>
+<li>线程数：$T_{\text{CTA}} = 256$；</li>
+<li>寄存器数：$R_{\text{CTA}} = 256 \times 64 = 16384$（256 线程 = 8 个 Warp，每 Warp $32 \times 64 = 2048$ 寄存器，已对齐硬件 256 寄存器分配粒度）；</li>
+<li>共享内存：$S_{\text{CTA}} = 32\text{ KiB}$。</li>
+</ul>
+</li>
+<li>
+<p><strong>GPU A（H100 SXM5）单波次容量</strong>：
+\[
+   B_{\text{active/SM}}^{\text{A}} = \min\!\left(32,\; \left\lfloor\frac{2048}{256}\right\rfloor,\; \left\lfloor\frac{65536}{16384}\right\rfloor,\; \left\lfloor\frac{228}{32}\right\rfloor\right) = \min(32, 8, 4, 7) = 4
+   \]
+（瓶颈为寄存器文件！）全卡单波次容量：
+\[
+   N_{\text{resident}}^{\max,\text{A}} = 132 \times 4 = 528 \ge 256
+   \]
+因此，256 个 CTA 在空闲的 H100 上<strong>恰好能在单个波次内全部同时驻留</strong>，程序碰巧不会死锁（注意：若此时同一张 H100 上恰好有其他进程或 MIG 切分占走了超过半数 SM，依然会死锁！）。</p>
+</li>
+<li>
+<p><strong>GPU B（RTX 4060）单波次容量</strong>：
+\[
+   B_{\text{active/SM}}^{\text{B}} = \min\!\left(24,\; \left\lfloor\frac{1536}{256}\right\rfloor,\; \left\lfloor\frac{65536}{16384}\right\rfloor,\; \left\lfloor\frac{100}{32}\right\rfloor\right) = \min(24, 6, 4, 3) = 3
+   \]
+（瓶颈为共享内存！）全卡单波次容量：
+\[
+   N_{\text{resident}}^{\max,\text{B}} = 24 \times 3 = 72 < 256
+   \]
+RTX 4060 最多只能同时驻留 72 个 CTA。前 72 个 CTA 抵达全局屏障后将原子计数器累加至 72 并开始无限自旋等待计数器达到 256；而其余 184 个 CTA 滞留在 GigaThread 队列中等待前 72 个 CTA 释放 SM 槽位，<strong>形成 100% 必现的波次饱和死锁</strong>。</p>
+</li>
+<li>
+<p><strong>工程修复方案</strong>：</p>
+<ul>
+<li><strong>方案 1（协同网格 + 持久化循环）</strong>：动态查询 <code>num_sms * max_blocks_per_sm</code>，将 <code>gridDim</code> 钳位为 $\min(256, N_{\text{resident}}^{\max})$，改用 <code>cudaLaunchCooperativeKernel</code> 与 <code>cg::grid_group::sync()</code>，原 256 个逻辑分块通过 Grid-Stride 循环映射到物理驻留 CTA 上。</li>
+<li><strong>方案 2（拆分核函数 / PDL）</strong>：若屏障两侧仅为两阶段归约，拆分为两个同流核函数（彻底消除跨块驻留依赖），在 Hopper+ 上配合 PDL 隐藏启动开销。</li>
+</ul>
+</li>
+</ol>
+</div></details>
+<details class="problem-details"><summary>思考题 2：微架构与内存模型复合陷阱——Volta+ ITS 消除了同 Warp 自旋锁死锁，这段代码就一定正确吗？</summary><div class="details-body"><p><strong>题目代码</strong>（运行于 RTX 4090 / <code>sm_89</code>，开启 ITS）：</p>
+<pre><code class="hljs language-cpp">__device__ <span class="hljs-type">int</span> g_lock = <span class="hljs-number">0</span>;
+__device__ <span class="hljs-type">int</span> g_data = <span class="hljs-number">0</span>;
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">warp_mutex_bug</span><span class="hljs-params">()</span> </span>{
+    <span class="hljs-keyword">if</span> (threadIdx.x &lt; <span class="hljs-number">32</span>) {
+        <span class="hljs-keyword">while</span> (<span class="hljs-built_in">atomicCAS</span>(&amp;g_lock, <span class="hljs-number">0</span>, <span class="hljs-number">1</span>) != <span class="hljs-number">0</span>) {}
+        g_data = g_data + <span class="hljs-number">1</span>;
+        g_lock = <span class="hljs-number">0</span>;
+    }
+}
+</code></pre>
+<p>请分析：(1) 该核函数在 <code>sm_60</code>（Pascal）与 <code>sm_89</code>（Ada）上的前向进展行为有何不同？(2) 在 <code>sm_89</code> 上即使<strong>没有死锁</strong>，最终 <code>g_data</code> 是否一定等于 <code>32</code>？请从编译器优化与 GPU 缓存/内存序两个层面给出严格证明并写出修复代码。</p>
+<hr>
+<p><strong>完整推导与解答</strong>：</p>
+<ol>
+<li>
+<p><strong>前向进展行为对比</strong>：</p>
+<ul>
+<li><strong><code>sm_60</code>（Pascal，Pre-Volta）</strong>：单 PC + SIMT 锁步栈导致 <strong>100% 死锁</strong>。Lane 0 成功将 <code>g_lock</code> 从 0 改为 1 跳出 <code>while</code>，但被硬件压在循环出口 IPDOM 等待其余 31 个仍在 <code>while</code> 体内失败重试的 Lane，永远无法执行 <code>g_lock = 0</code>。</li>
+<li><strong><code>sm_89</code>（Ada，Volta+ ITS）</strong>：具备每线程独立 PC 与调度优化器，<strong>不会死锁</strong>，但极易产生严重的 SM 发射槽争用与性能抖动（缺少 <code>__nanosleep</code> 退避）。</li>
+</ul>
+</li>
+<li>
+<p><strong>正确性致命缺陷（即使在 <code>sm_89</code> 上也会产生错误结果 <code>g_data &lt; 32</code> 甚至死锁！）</strong>：
+存在三大并发缺陷：</p>
+<ul>
+<li><strong>缺陷 A（无 Release 语义与编译器重排）</strong>：<code>g_lock = 0;</code> 是普通非原子写！NVCC/PTXAS 既可能把它重排到 <code>g_data = g_data + 1</code> 之前，也可能将 <code>g_data</code> 缓存于寄存器或私有 L1 写入缓冲区而尚未刷出；即使硬件顺序发射，普通写也不带 <code>release</code> 语义，另一线程通过 <code>atomicCAS</code> 获锁后可能读到旧的 <code>g_data</code> 值（尤其当扩展到跨 SM 时，普通写停留在私有 L1 而不保证在 <code>g_lock = 0</code> 前对其他 SM 可见）。</li>
+<li><strong>缺陷 B（无 Acquire 语义）</strong>：传统 <code>atomicCAS</code> 在 CUDA C++ 内存模型中默认是 <strong>Relaxed</strong> 语义，不阻止编译器或硬件把 <code>g_data</code> 的读操作投机提前到获锁之前！</li>
+<li><strong>缺陷 C（普通写 <code>g_lock = 0</code> 的可见性与数据竞争）</strong>：<code>g_lock = 0</code> 与其他线程的 <code>atomicCAS(&amp;g_lock, 0, 1)</code> 构成 C++ 数据竞争（Data Race，UB），编译器甚至可能将 <code>g_lock = 0</code> 缓存进本地 L1，导致其他 SM 上的自旋线程（走 L2 原子路径）永远读到 <code>g_lock == 1</code> 而假死！</li>
+</ul>
+</li>
+<li>
+<p><strong>严格修复方案</strong>（libcu++ <code>cuda::atomic</code> + <code>acquire</code>/<code>release</code> + <code>__nanosleep</code>）：</p>
+<pre><code class="hljs language-cpp">__device__ cuda::atomic&lt;<span class="hljs-type">int</span>, cuda::thread_scope_device&gt; g_lock{<span class="hljs-number">0</span>};
+__device__ <span class="hljs-type">int</span> g_data = <span class="hljs-number">0</span>;
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">warp_mutex_fixed</span><span class="hljs-params">()</span> </span>{
+    <span class="hljs-keyword">if</span> (threadIdx.x &lt; <span class="hljs-number">32</span>) {
+        <span class="hljs-type">uint32_t</span> ns = <span class="hljs-number">8</span>;
+        <span class="hljs-keyword">while</span> (g_lock.<span class="hljs-built_in">exchange</span>(<span class="hljs-number">1</span>, cuda::memory_order_acquire) != <span class="hljs-number">0</span>) {
+            __nanosleep(ns);
+            ns = (ns &lt; <span class="hljs-number">512</span>) ? (ns &lt;&lt; <span class="hljs-number">1</span>) : <span class="hljs-number">512</span>;
+        }
+        g_data = g_data + <span class="hljs-number">1</span>;
+        g_lock.<span class="hljs-built_in">store</span>(<span class="hljs-number">0</span>, cuda::memory_order_release);
+    }
+}
+</code></pre>
+<p>这里 <code>store(0, release)</code> 与下一获锁者的 <code>exchange(1, acquire)</code> 构成完整的 <strong>Release-Acquire Synchronizes-With</strong> 关系，保证临界区内 <code>g_data</code> 的读写严格全序且对同作用域内所有线程立即可见。</p>
+</li>
+</ol>
+</div></details>
+<details class="problem-details"><summary>思考题 3：混合系统排障——为什么以下“看似高并发”的双流 + 主机控制程序在 <code>CUDA_DEVICE_MAX_CONNECTIONS=1 CUDA_LAUNCH_BLOCKING=1</code> 下立刻卡死？</summary><div class="details-body"><p><strong>题目代码</strong>：</p>
+<pre><code class="hljs language-cpp">cuda::atomic&lt;<span class="hljs-type">int</span>, cuda::thread_scope_system&gt; h2d_go{<span class="hljs-number">0</span>};
+cuda::atomic&lt;<span class="hljs-type">int</span>, cuda::thread_scope_system&gt; d2d_ready{<span class="hljs-number">0</span>};
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">producer</span><span class="hljs-params">()</span> </span>{
+    <span class="hljs-keyword">while</span> (h2d_go.<span class="hljs-built_in">load</span>(cuda::memory_order_acquire) == <span class="hljs-number">0</span>) {}
+    d2d_ready.<span class="hljs-built_in">store</span>(<span class="hljs-number">1</span>, cuda::memory_order_release);
+}
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">consumer</span><span class="hljs-params">()</span> </span>{
+    <span class="hljs-keyword">while</span> (d2d_ready.<span class="hljs-built_in">load</span>(cuda::memory_order_acquire) == <span class="hljs-number">0</span>) {}
+}
+
+<span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">main</span><span class="hljs-params">()</span> </span>{
+    <span class="hljs-built_in">cudaHostRegister</span>(&amp;h2d_go, <span class="hljs-keyword">sizeof</span>(h2d_go), <span class="hljs-number">0</span>);
+    <span class="hljs-built_in">cudaHostRegister</span>(&amp;d2d_ready, <span class="hljs-keyword">sizeof</span>(d2d_ready), <span class="hljs-number">0</span>);
+    cudaStream_t s0, s1;
+    <span class="hljs-built_in">cudaStreamCreate</span>(&amp;s0);
+    <span class="hljs-built_in">cudaStreamCreate</span>(&amp;s1);
+
+    producer&lt;&lt;&lt;<span class="hljs-number">1</span>, <span class="hljs-number">1</span>, <span class="hljs-number">0</span>, s0&gt;&gt;&gt;();
+    consumer&lt;&lt;&lt;<span class="hljs-number">1</span>, <span class="hljs-number">1</span>, <span class="hljs-number">0</span>, s1&gt;&gt;&gt;();
+
+    <span class="hljs-comment">// 主机完成某些预处理后放行 producer</span>
+    h2d_go.<span class="hljs-built_in">store</span>(<span class="hljs-number">1</span>, cuda::memory_order_release);
+
+    <span class="hljs-built_in">cudaDeviceSynchronize</span>();
+    <span class="hljs-keyword">return</span> <span class="hljs-number">0</span>;
+}
+</code></pre>
+<p>请逐一指出该程序违反了 CUDA 5.9 节的哪两条核心前向进展契约，说明两个环境变量分别会在哪一行引爆死锁，并给出两种符合 5.9 节规范的工程重构方案。</p>
+<hr>
+<p><strong>完整推导与解答</strong>：</p>
+<ol>
+<li>
+<p><strong>违反的两条 5.9 节核心契约</strong>：</p>
+<ul>
+<li><strong>违约 1（主机-设备发射阻塞死锁，违反 5.9.3 节）</strong>：<code>producer</code> 已被提交至 <code>s0</code>，却阻塞等待主机在启动调用<strong>之后</strong>才执行的 <code>h2d_go.store(1)</code>。CUDA 5.9.3 节允许任意 CUDA API（包括核函数启动本身）在返回前同步推进设备线程；当设置 <code>CUDA_LAUNCH_BLOCKING=1</code> 时，<code>producer&lt;&lt;&lt;1, 1, 0, s0&gt;&gt;&gt;();</code> <strong>这一行就会直接阻塞等待 <code>producer</code> 退出</strong>，导致主机永远无法执行到 <code>h2d_go.store(1)</code>，即刻死锁！</li>
+<li><strong>违约 2（跨流无依赖饥饿死锁，违反 5.9.3.1 节 / <code>Stream.0</code>）</strong>：<code>producer</code> 在 <code>s0</code>、<code>consumer</code> 在 <code>s1</code>，两流之间无任何显式事件依赖。当设置 <code>CUDA_DEVICE_MAX_CONNECTIONS=1</code>（或硬件优先调度 <code>s1</code>）时，两流折叠到同一硬件队列，若 <code>consumer</code> 先被派发上卡，就会永远自旋等待 <code>d2d_ready == 1</code> 而饿死排在后面的 <code>producer</code>。</li>
+</ul>
+</li>
+<li>
+<p><strong>两种合规工程重构方案</strong>：</p>
+<ul>
+<li><strong>方案 A（彻底消除双向隐式并发，采用单向流事件依赖）</strong>：
+主机先完成预处理（若预处理可与 GPU 其他无关任务重叠，利用流排队机制），完成后再将 <code>producer</code> 与 <code>consumer</code> 放入<strong>同一流 <code>s0</code></strong>（或通过 <code>cudaEventRecord(ev, s0)</code> + <code>cudaStreamWaitEvent(s1, ev)</code> 建立显式 <code>s0 → s1</code> 依赖），移除 <code>h2d_go</code> 与 <code>d2d_ready</code> 两个阻塞自旋标志位。完全符合 5.9.3.1 节规范。</li>
+<li><strong>方案 B（低延迟延迟触发：CUDA Stream Memory Operations / 独立主机线程 + 显式依赖）</strong>：
+若业务确需提前把计算图/核函数下发至 GPU 队列并等待主机信号触发，应使用驱动级 <code>cuStreamWaitValue32</code>（等待主机写入 <code>h2d_go == 1</code> 后由 GPU 命令处理器放行后续核函数，而非让 SM 上的核函数空转占坑！），并在 <code>producer</code> 与 <code>consumer</code> 之间使用同流串行（或 Hopper+ PDL <code>cudaTriggerProgrammaticLaunchCompletion</code>）建立严格依赖。这样即使在 <code>CUDA_DEVICE_MAX_CONNECTIONS=1</code> 下也不会饥饿，且零浪费 SM 算力。</li>
+</ul>
+</li>
+</ol>
+</div></details>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../05-08-cuda-cpp-memory-model/"><span class="pager-dir">← 上一节 (5.8)</span><span class="pager-title">5.8 CUDA C++ 内存模型</span></a>
+        <div></div>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#一全局定位形式化前向进展谱系与算法活性分类">一、全局定位：形式化前向进展谱系与算法活性分类</a></li><li class="toc-h3"><a href="#11-iso-c-三级执行代理前向进展模型">1.1 ISO C++ 三级执行代理前向进展模型</a></li><li class="toc-h3"><a href="#12-并发算法活性无阻塞non-blocking与无饥饿starvation-freedom">1.2 并发算法活性：无阻塞（Non-blocking）与无饥饿（Starvation-freedom）</a></li><li class="toc-h2"><a href="#二全栈硬件映射gpu-跨层级前向进展保证矩阵">二、全栈硬件映射：GPU 跨层级前向进展保证矩阵</a></li><li class="toc-h2"><a href="#三硬件深潜一pre-volta-simt-锁步栈-vs-volta-独立线程调度its">三、硬件深潜一：Pre-Volta SIMT 锁步栈 vs Volta+ 独立线程调度（ITS）</a></li><li class="toc-h3"><a href="#31-为什么-pre-voltasm3xsm6x同-warp-自旋锁必然死锁">3.1 为什么 Pre-Volta（sm_3x–sm_6x）同 Warp 自旋锁必然死锁？</a></li><li class="toc-h3"><a href="#32-volta-独立线程调度its如何打破死锁">3.2 Volta+ 独立线程调度（ITS）如何打破死锁？</a></li><li class="toc-h3"><a href="#33-微架构对照图解pre-volta-simt-栈死锁-vs-volta-its-交替调度">3.3 微架构对照图解：Pre-Volta SIMT 栈死锁 vs Volta+ ITS 交替调度</a></li><li class="toc-h3"><a href="#34-为什么仅有-its-仍不够nanosleep-与指数退避防活锁">3.4 为什么仅有 ITS 仍不够？__nanosleep() 与指数退避防活锁</a></li><li class="toc-h2"><a href="#四硬件深潜二跨-block-波次饱和死锁与协同驻留公式推导">四、硬件深潜二：跨 Block 波次饱和死锁与协同驻留公式推导</a></li><li class="toc-h3"><a href="#41-最大同时驻留-cta-数量-ntextresidentmax-的精确推导">4.1 最大同时驻留 CTA 数量 $N_{\text{resident}}^{\max}$ 的精确推导</a></li><li class="toc-h3"><a href="#42-波次饱和死锁wave-saturation-deadlock的充要条件">4.2 波次饱和死锁（Wave-Saturation Deadlock）的充要条件</a></li><li class="toc-h3"><a href="#43-两条硬件合法通路cluster-协同调度-vs-cooperative-grid">4.3 两条硬件合法通路：Cluster 协同调度 vs Cooperative Grid</a></li><li class="toc-h2"><a href="#五语言与编译器规则深度破译-introprogress1-差异ex0ex4">五、语言与编译器规则：深度破译 [intro.progress.1] 差异（ex0–ex4）</a></li><li class="toc-h3"><a href="#51-introprogress1-的本质为什么无限循环会成为未定义行为">5.1 [intro.progress.1] 的本质：为什么无限循环会成为未定义行为？</a></li><li class="toc-h3"><a href="#52-主机线程-vs-设备线程条款逐项对比与-5-个官方示例拆解">5.2 主机线程 vs 设备线程条款逐项对比与 5 个官方示例拆解</a></li><li class="toc-h2"><a href="#六主机-设备-api-推进契约与流依赖防饥饿api1api4-amp-stream0stream1">六、主机-设备 API 推进契约与流依赖防饥饿（API.1–API.4 &amp;amp; Stream.0–Stream.1）</a></li><li class="toc-h3"><a href="#61-拆解-executionmodelapi1api4主机轮询的正确姿势">6.1 拆解 Execution.Model.API.1–API.4：主机轮询的正确姿势</a></li><li class="toc-h3"><a href="#62-拆解-executionmodelstream0-vs-stream1跨流饥饿死锁">6.2 拆解 Execution.Model.Stream.0 vs Stream.1：跨流饥饿死锁</a></li><li class="toc-h3"><a href="#63-诊断黄金命令的威力与盲区cudadevicemaxconnections1-cudalaunchblocking1">6.3 诊断黄金命令的威力与盲区：CUDA_DEVICE_MAX_CONNECTIONS=1 CUDA_LAUNCH_BLOCKING=1</a></li><li class="toc-h2"><a href="#七工业级无死锁模式设计规范persistent-kernel-队列-屏障">七、工业级无死锁模式设计规范（Persistent Kernel / 队列 / 屏障）</a></li><li class="toc-h3"><a href="#71-模式一持久化核函数persistent-kernel-work-stealing-mega-kernel">7.1 模式一：持久化核函数（Persistent Kernel / Work-Stealing Mega-Kernel）</a></li><li class="toc-h3"><a href="#72-模式二gpu-端有界生产者-消费者环形队列mpmc-ring-buffer">7.2 模式二：GPU 端有界生产者-消费者环形队列（MPMC Ring Buffer）</a></li><li class="toc-h3"><a href="#73-模式三跨层屏障选型速查">7.3 模式三：跨层屏障选型速查</a></li><li class="toc-h2"><a href="#八深度推导与自测思考题">八、深度推导与自测思考题</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../../assets/app.js"></script>
+  <script src="../../assets/widgets.js"></script>
+</body>
+</html>

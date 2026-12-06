@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2.3 编写高性能 SIMT 内核（Writing SIMT Kernels） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="线程索引映射、Grid-Stride 循环、合并访存、Shared Memory 分块与 Warp 原语" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/02-03-writing-cuda-kernels/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link active" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">2.3 · 完整译文版</div>
+        <h1 class="chapter-title">2.3 编写高性能 SIMT 内核（Writing SIMT Kernels）</h1>
+        <p class="chapter-subtitle">线程索引映射、Grid-Stride 循环、合并访存、Shared Memory 分块与 Warp 原语</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/02-03-writing-cuda-kernels/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>编写 CUDA 核函数（Kernel）在很大程度上与为同一问题编写传统 CPU 代码的方式相同。然而，GPU 具备一些可用于提升性能的独特特性。此外，深入理解 GPU 上线程如何调度、如何访问内存以及指令如何执行，能够帮助开发者编写出充分利用可用计算资源的核函数。</p>
+<p>本章进一步介绍在 C++ 和 Python 中使用 SIMT 编程模型编写核函数的相关细节。</p>
+<h2 id="231-simt-基础">2.3.1. SIMT 基础</h2>
+<p>从开发者的视角来看，CUDA 线程（Thread）是并行的基本单元。第 1.2.2.2 节介绍了 GPU 执行的基本 SIMT 模型，SIMT 执行模型章节则提供了关于该模型的更多细节。SIMT 模型允许每个线程维护各自独立的状态与控制流。从功能正确性的角度而言，每个线程都可以执行各自独立的代码路径。然而，在编写核函数代码时，若能尽量减少同一线程束（Warp）内的线程走入分歧（Divergent）代码路径的情况，即可获得显著的性能提升。</p>
+<h2 id="232-线程层次结构">2.3.2. 线程层次结构</h2>
+<p>线程被组织为线程块（Thread Block），线程块进一步被组织为网格（Grid）。网格可以是一维、二维或三维的，在核函数内部可通过内置变量 <code>gridDim</code> 查询网格尺寸。线程块同样可以是一维、二维或三维的，其尺寸可通过内置变量 <code>blockDim</code> 查询。线程块在网格中的索引可通过内置变量 <code>blockIdx</code> 获取，而线程在所属线程块内的索引可通过内置变量 <code>threadIdx</code> 获取。这些内置变量用于为每个线程计算唯一的全局线程索引，从而使每个线程能够从全局内存中加载或存储特定数据，并按需执行各自的代码路径。</p>
+<p><strong>C++</strong></p>
+<ul>
+<li><code>gridDim.[x|y|z]</code>：网格分别在 <code>x</code>、<code>y</code> 和 <code>z</code> 维度上的尺寸。这些值对所有线程相同，属于核函数启动时设置的执行配置的一部分。</li>
+<li><code>blockDim.[x|y|z]</code>：线程块分别在 <code>x</code>、<code>y</code> 和 <code>z</code> 维度上的尺寸。这些值对所有线程相同，属于核函数启动时设置的执行配置的一部分。</li>
+<li><code>blockIdx.[x|y|z]</code>：线程块分别在 <code>x</code>、<code>y</code> 和 <code>z</code> 维度上的索引。这些值在不同线程块之间各不相同，用于标识当前正在执行的是哪一个线程块。</li>
+<li><code>threadIdx.[x|y|z]</code>：线程分别在 <code>x</code>、<code>y</code> 和 <code>z</code> 维度上的索引。这些值在线程块内的不同线程之间各不相同，用于标识当前正在执行的是哪一个线程。</li>
+</ul>
+<p><strong>Python</strong></p>
+<ul>
+<li><code>cuda.gridDim.[xyz]</code>：网格分别在 <code>x</code>、<code>y</code> 和 <code>z</code> 维度上的尺寸。这些值对所有线程相同，属于核函数启动时设置的执行配置的一部分。</li>
+<li><code>cuda.blockDim.[xyz]</code>：线程块分别在 <code>x</code>、<code>y</code> 和 <code>z</code> 维度上的尺寸。这些值对所有线程相同，属于核函数启动时设置的执行配置的一部分。</li>
+<li><code>cuda.blockIdx.[xyz]</code>：线程块分别在 <code>x</code>、<code>y</code> 和 <code>z</code> 维度上的索引。这些值在不同线程块之间各不相同，用于标识当前正在执行的是哪一个线程块。</li>
+<li><code>cuda.threadIdx.[xyz]</code>：线程分别在 <code>x</code>、<code>y</code> 和 <code>z</code> 维度上的索引。这些值在线程块内的不同线程之间各不相同，用于标识当前正在执行的是哪一个线程。</li>
+</ul>
+<p>使用多维线程块和多维网格仅是为了编程便利，本身并不会影响性能。线程块内的线程会以可预测的方式线性化（Linearized）：第一个索引 <code>x</code> 变化最快，其次是 <code>y</code>，最后是 <code>z</code>。这意味着在线性化线程索引时，连续的 <code>threadIdx.x</code> 值对应连续的线程，<code>threadIdx.y</code> 的步幅为 <code>blockDim.x</code>，而 <code>threadIdx.z</code> 的步幅为 <code>blockDim.x * blockDim.y</code>。这一线性化顺序直接影响线程如何被分配到各个 Warp 中（详见硬件多线程章节）。</p>
+<p>图 11 展示了一个由二维网格与一维线程块构成的简单示例。</p>
+<figure class="book-figure"><img src="../assets/images/grid-of-thread-blocks.png" alt="图 11：由二维网格与线程块组成的 CUDA 线程层次结构示意图" loading="lazy" /><figcaption>图 11：由二维网格与线程块组成的 CUDA 线程层次结构示意图</figcaption></figure>
+<p><em>图 11：线程块网格（Grid of Thread Blocks）</em></p>
+<h3 id="2321-线程块同步">2.3.2.1. 线程块同步</h3>
+<p>在先前展示的简单示例中，线程块内的线程之间并不需要同步。但当同一线程块内的线程需要协作或访问相同的内存地址（尤其是下文将介绍的共享内存）时，必须进行同步，以避免数据竞争（Race Condition）和内存冒险（Memory Hazard）。</p>
+<p>线程块内最基本的同步形式称为 <code>syncthreads</code>。</p>
+<h2 id="233-gpu-设备内存空间">2.3.3. GPU 设备内存空间</h2>
+<p>CUDA 设备提供了多种可供核函数内 CUDA 线程访问的内存空间。表 1 汇总了常见内存类型及其线程作用域、生命周期和物理位置。随后的各小节将对每种内存类型展开详细说明。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>内存类型</th>
+<th>作用域（Scope）</th>
+<th>生命周期（Lifetime）</th>
+<th>物理位置（Location）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>全局内存（Global）</td>
+<td>网格（Grid）</td>
+<td>应用程序（Application）</td>
+<td>设备端（Device）</td>
+</tr>
+<tr>
+<td>常量内存（Constant）</td>
+<td>网格（Grid）</td>
+<td>应用程序（Application）</td>
+<td>设备端（Device）</td>
+</tr>
+<tr>
+<td>共享内存（Shared）</td>
+<td>线程块（Block）</td>
+<td>核函数（Kernel）</td>
+<td>流式多处理器（SM）</td>
+</tr>
+<tr>
+<td>局部内存（Local）</td>
+<td>线程（Thread）</td>
+<td>核函数（Kernel）</td>
+<td>设备端（Device）</td>
+</tr>
+<tr>
+<td>寄存器（Register）</td>
+<td>线程（Thread）</td>
+<td>核函数（Kernel）</td>
+<td>流式多处理器（SM）</td>
+</tr>
+</tbody>
+</table></div>
+<p><em>表 1：CUDA 设备常见内存空间特性汇总</em></p>
+<h3 id="2331-全局内存">2.3.3.1. 全局内存</h3>
+<p>全局内存（Global Memory，亦称设备内存 / Device Memory）是用于存储可供核函数中所有线程访问的数据的主要内存空间，其角色类似于 CPU 系统中的系统内存（RAM）。运行在 GPU 上的核函数可直接访问全局内存，正如 CPU 代码可直接访问系统内存一样。</p>
+<p>全局内存具有持久性（Persistent）。也就是说，在全局内存中进行的内存分配及其存储的数据会一直保留，直到该分配被显式释放或应用程序终止为止；调用 <code>cudaDeviceReset</code> 也会释放所有分配。</p>
+<p>全局内存通过 <code>cudaMalloc</code> 和 <code>cudaMallocManaged</code> 等 CUDA API 调用进行分配，可使用 <code>cudaMemcpy</code> 等 CUDA Runtime API 将数据从 CPU 内存拷贝到全局内存，并使用 <code>cudaFree</code> 释放通过 CUDA API 分配的全局内存。</p>
+<p>在核函数启动之前，全局内存由 CUDA API 负责分配与初始化。在核函数执行期间，CUDA 线程可以从全局内存读取数据，并将计算结果写回全局内存。核函数执行完毕后，其写入全局内存的结果可被拷贝回主机端，或供 GPU 上的其他核函数继续使用。</p>
+<p>由于全局内存对网格中的所有线程可见，开发者必须注意避免线程间的数据竞争。又因为从主机端启动的 CUDA 核函数返回类型为 <code>void</code>，核函数计算出的数值结果返回给主机端的唯一途径，就是将这些结果写入全局内存。</p>
+<p>下面展示了一个演示全局内存使用的简单示例——向量加法核函数，其中三个数组 <code>A</code>、<code>B</code> 和 <code>C</code> 均位于全局内存中并由该核函数访问。</p>
+<p><strong>C++</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">vecAdd</span><span class="hljs-params">(<span class="hljs-type">float</span>* A, <span class="hljs-type">float</span>* B, <span class="hljs-type">float</span>* C, <span class="hljs-type">int</span> vectorLength)</span>
+</span>{
+    <span class="hljs-type">int</span> workIndex = threadIdx.x + blockIdx.x*blockDim.x;
+    <span class="hljs-keyword">if</span>(workIndex &lt; vectorLength)
+    {
+        C[workIndex] = A[workIndex] + B[workIndex];
+    }
+}
+</code></pre>
+<p><strong>Python</strong></p>
+<pre><code class="hljs language-python"><span class="hljs-meta">@cuda.jit</span>
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">vecadd</span>(<span class="hljs-params">A, B, C</span>):
+    work_index = cuda.grid(<span class="hljs-number">1</span>)
+    C[work_index] = A[work_index] + B[work_index]
+</code></pre>
+<h3 id="2332-共享内存">2.3.3.2. 共享内存</h3>
+<p>共享内存（Shared Memory）是可供同一线程块内所有线程访问的内存空间。它物理上位于每个 SM 内部，与 L1 缓存共享同一片物理存储资源——统一数据缓存（Unified Data Cache）。共享内存中的数据在整个核函数（该线程块）执行期间持续有效。可以将共享内存视为核函数执行期间由用户显式管理的片上暂存器（Scratchpad）。虽然与全局内存相比其容量较小，但由于位于 SM 片上，共享内存具备远高于全局内存的带宽和远低于全局内存的延迟。</p>
+<p>由于共享内存对同一线程块内的所有线程可见，必须小心避免块内线程之间的数据竞争。同一线程块内的线程同步在 C++ 中通过 <code>__syncthreads()</code> 实现，在 Python 中则通过 <code>cuda.syncthreads()</code> 实现。该函数会阻塞线程块中的所有线程，直到块内所有线程均执行到 <code>__syncthreads()</code> 或 <code>cuda.syncthreads()</code> 调用处为止。</p>
+<p><strong>C++</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// assuming blockDim.x is 128</span>
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">example_syncthreads</span><span class="hljs-params">(<span class="hljs-type">int</span>* input_data, <span class="hljs-type">int</span>* output_data)</span> 
+</span>{
+    __shared__ <span class="hljs-type">int</span> shared_data[<span class="hljs-number">128</span>];
+    shared_data[threadIdx.x] = input_data[blockDim.x*blockIdx.x + threadIdx.x];
+
+    <span class="hljs-comment">// All threads synchronize, guaranteeing all writes to &#x27;shared_data&#x27; are ordered </span>
+    <span class="hljs-comment">// before any thread is unblocked from &#x27;__syncthreads()&#x27;:</span>
+    __syncthreads();
+
+    <span class="hljs-comment">// A single thread safely reads &#x27;shared_data&#x27;:</span>
+    <span class="hljs-keyword">if</span> (threadIdx.x == <span class="hljs-number">0</span>) {
+        <span class="hljs-type">float</span> sum = <span class="hljs-number">0</span>;
+        <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; blockDim.x; ++i) {
+            sum += shared_data[i];
+        }
+        output_data[blockIdx.x] = sum;
+    }
+}
+</code></pre>
+<p><strong>Python</strong></p>
+<pre><code class="hljs language-python"><span class="hljs-keyword">import</span> numpy <span class="hljs-keyword">as</span> np
+<span class="hljs-keyword">from</span> numba <span class="hljs-keyword">import</span> cuda
+<span class="hljs-keyword">import</span> cupy <span class="hljs-keyword">as</span> cp
+</code></pre>
+<pre><code class="hljs language-python"><span class="hljs-meta">@cuda.jit</span>
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">example_syncthreads</span>(<span class="hljs-params">input_data, output_data</span>):
+    shared_data = cuda.shared.array(shape=<span class="hljs-number">128</span>, dtype=np.int32)
+    
+    shared_data[cuda.threadIdx.x] = input_data[cuda.blockIdx.x*cuda.blockDim.x + cuda.threadIdx.x]
+    cuda.syncthreads()
+
+    <span class="hljs-keyword">if</span> cuda.threadIdx.x == <span class="hljs-number">0</span>:
+        <span class="hljs-built_in">sum</span> = <span class="hljs-number">0.0</span>
+        <span class="hljs-keyword">for</span> x <span class="hljs-keyword">in</span> shared_data: 
+            <span class="hljs-built_in">sum</span> = <span class="hljs-built_in">sum</span> + x
+        output_data[cuda.blockIdx.x] = <span class="hljs-built_in">sum</span>
+</code></pre>
+<p>共享内存的容量因 GPU 架构而异。由于共享内存和 L1 缓存共用同一物理存储空间，核函数使用共享内存会减少可用的 L1 缓存容量；反之，若核函数不使用任何共享内存，全部物理空间都将分配给 L1 缓存。CUDA Runtime API 提供了 <code>cudaGetDeviceProperties</code> 函数，可通过查询设备属性结构体中的 <code>cudaDeviceProp.sharedMemPerMultiprocessor</code> 和 <code>cudaDeviceProp.sharedMemPerBlock</code> 字段，分别获取单个 SM 和单个线程块可用的共享内存大小。</p>
+<p>CUDA Runtime API 还提供了 <code>cudaFuncSetCacheConfig</code> 函数，用于向运行时表明偏好将更多物理空间分配给共享内存还是分配给 L1 缓存。该函数仅向运行时传递偏好提示，并不保证一定会被采纳；运行时有权根据可用硬件资源与核函数需求自行决定划分方案。</p>
+<p>共享内存既可以静态分配，也可以动态分配。</p>
+<h4>2.3.3.2.1. 共享内存的静态分配</h4>
+<p>要静态分配共享内存，程序员必须在核函数内部使用 <code>__shared__</code> 说明符（C++）或 <code>cuda.shared.array()</code>（Python）声明变量。该数组将分配在共享内存中，并在核函数执行期间持续存在。以此方式声明的共享内存尺寸必须在编译期确定。例如，以下代码片段位于核函数体内部，声明了一个包含 1024 个 <code>float</code> 元素的共享内存数组：</p>
+<p><strong>C++</strong></p>
+<pre><code class="hljs language-cpp">__shared__ <span class="hljs-type">float</span> sharedArray[<span class="hljs-number">1024</span>];
+</code></pre>
+<p><strong>Python</strong></p>
+<pre><code class="hljs language-python"><span class="hljs-keyword">from</span> numba <span class="hljs-keyword">import</span> cuda
+<span class="hljs-keyword">import</span> numpy <span class="hljs-keyword">as</span> np
+
+shared_array = cuda.shared.array(shape=<span class="hljs-number">1024</span>, dtype=np.float32)
+</code></pre>
+<p>完成上述声明后，线程块内的所有线程均可访问该共享内存数组。</p>
+<h4>2.3.3.2.2. 共享内存的动态分配</h4>
+<p>在 C++ 中动态分配共享内存时，程序员可以在三尖括号核函数启动语法的第三个（可选）参数中指定每个线程块所需的共享内存字节数，形式为 <code>functionName&lt;&lt;&lt;grid, block, sharedMemoryBytes&gt;&gt;&gt;()</code>。若未指定该参数，其默认值为 <code>0</code>。</p>
+<p>在 Python 中，则必须使用 <code>cuda.core.launch()</code> 启动核函数。其 <code>LaunchConfig</code> 参数接收一个 <code>cuda.core.LaunchConfig</code> 对象，其中的 <code>shmem_size</code> 字段与 C++ 三尖括号语法中的第三个参数功能相同。</p>
+<p>在核函数内部，C++ 程序员使用带空方括号 <code>[]</code> 的 <code>extern __shared__</code> 说明符声明在核函数启动时动态分配的数组；在 Python 中，则使用与静态分配相同的 <code>cuda.shared.array</code> 方法，并将 <code>shape</code> 参数设为 <code>0</code>。</p>
+<p><strong>C++</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">extern</span> __shared__ <span class="hljs-type">float</span> sharedArray[];
+</code></pre>
+<p><strong>Python</strong></p>
+<pre><code class="hljs language-python"><span class="hljs-keyword">from</span> numba <span class="hljs-keyword">import</span> cuda
+<span class="hljs-keyword">import</span> numpy <span class="hljs-keyword">as</span> np
+
+<span class="hljs-comment">## setting shape=0 indicates that this array will be dynamically sized by the kernel launch&#x27;s execution configuration</span>
+shared_array = cuda.shared.array(shape=<span class="hljs-number">0</span>, <span class="hljs-built_in">type</span>=np.float32)
+</code></pre>
+<p>需要注意的一点是：一个核函数只能声明<strong>一个</strong>动态分配的共享内存数组。如果希望使用多个动态分配的共享内存数组，必须先分配一块足够容纳所有目标数组的单一动态共享内存数组，再在核函数内部手动划分。例如在 C++ 中，若想在动态共享内存中实现如下三个数组的效果：</p>
+<p><strong>C++</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-type">short</span> array0[<span class="hljs-number">128</span>];
+<span class="hljs-type">float</span> array1[<span class="hljs-number">64</span>];
+<span class="hljs-type">int</span>   array2[<span class="hljs-number">256</span>];
+</code></pre>
+<p>可以采用如下方式声明并初始化指针：</p>
+<p><strong>C++</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">extern</span> __shared__ <span class="hljs-type">float</span> array[];
+
+<span class="hljs-type">short</span>* array0 = (<span class="hljs-type">short</span>*)array;
+<span class="hljs-type">float</span>* array1 = (<span class="hljs-type">float</span>*)&amp;array0[<span class="hljs-number">128</span>];
+<span class="hljs-type">int</span>*   array2 =   (<span class="hljs-type">int</span>*)&amp;array1[<span class="hljs-number">64</span>];
+</code></pre>
+<p>务必注意，每个指针都必须满足其所指向数据类型的对齐要求。例如下面这段代码无法正常工作，因为 <code>array1</code> 没有按 4 字节对齐（<code>&amp;array0[127]</code> 的字节偏移为 $127 \times 2 = 254$ 字节，不能被 4 整除）：</p>
+<p><strong>C++</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">extern</span> __shared__ <span class="hljs-type">float</span> array[];
+<span class="hljs-type">short</span>* array0 = (<span class="hljs-type">short</span>*)array;
+<span class="hljs-type">float</span>* array1 = (<span class="hljs-type">float</span>*)&amp;array0[<span class="hljs-number">127</span>];
+</code></pre>
+<p>在 Python 中，由于语言本身不支持指针操作，因此无法使用此类指针类型双关（Type Punning）方式进行手动划分。</p>
+<h3 id="2333-寄存器">2.3.3.3. 寄存器</h3>
+<p>寄存器（Registers）位于 SM 片上，具有线程局部作用域（Thread Local Scope）。寄存器的分配与使用由编译器自动管理，用于在核函数执行期间保存线程私有数据。每个 SM 和每个线程块可用的 32 位寄存器数量可通过 GPU 设备属性 <code>regsPerMultiprocessor</code> 和 <code>regsPerBlock</code> 查询。</p>
+<p>编译 C++ 代码时，NVCC 允许开发者通过 <code>-maxrregcount</code> 编译选项指定单个核函数所能使用的最大寄存器数。使用该选项限制核函数的寄存器用量，可能会让更多线程块得以在同一 SM 上并发调度，但也可能导致更多的<strong>寄存器溢出（Register Spilling）</strong>。寄存器溢出是指原本保存在片上寄存器中的数值不得不被写出到全局内存（即局部内存空间），随后在需要时再读回，以腾出寄存器供其他变量使用。</p>
+<h3 id="2334-局部内存">2.3.3.4. 局部内存</h3>
+<p>局部内存（Local Memory）与寄存器类似，是受 NVCC 管理的线程局部存储，但局部内存的<strong>物理位置位于全局内存空间中</strong>。“局部（Local）”一词指的是其<strong>逻辑作用域</strong>（仅对单个线程可见），而非其物理位置。局部内存用于在核函数执行期间存放线程私有数据。编译器通常会将以下自动变量放置到局部内存中：</p>
+<ul>
+<li>编译器无法确定是否仅用编译期常量下标索引的数组；</li>
+<li>会消耗过多寄存器空间的大型结构体或数组；</li>
+<li>当核函数所需寄存器超过硬件可用上限时发生的寄存器溢出变量。</li>
+</ul>
+<p>由于局部内存驻留在设备内存中，局部内存访问与全局内存访问具有相同的延迟与带宽特性，并同样受限于“合并全局内存访问”一节所述的合并访问要求。不过，局部内存的物理布局经过特殊交错组织，使得连续的 32 位字对应连续的线程 ID。因此，只要同一 Warp 中的所有线程访问相同的相对地址（例如数组变量中的相同下标，或结构体变量中的同一成员），局部内存访问就是完全合并的。</p>
+<h3 id="2335-常量内存">2.3.3.5. 常量内存</h3>
+<p>常量内存（Constant Memory）具有网格作用域，在整个应用程序生命周期内可访问。常量内存位于设备端，对核函数而言是只读的。</p>
+<p>在 C++ 中，常量变量或数组需在任何核函数和函数外部使用 <code>__constant__</code> 说明符声明。</p>
+<p>在 Python 中，则需<strong>在核函数代码内部</strong>调用 <code>const_array = numba.cuda.const.array_like(ary)</code>，以创建一个包含主机数组 <code>ary</code> 数据的常量内存数组。</p>
+<p>声明为常量内存意味着该变量：</p>
+<ul>
+<li>驻留在常量内存空间中；</li>
+<li>在每个 GPU 设备上拥有独立的对象实例；</li>
+<li>对网格中的所有线程可见，且在 C++ 中主机端可通过运行时库函数（<code>cudaGetSymbolAddress()</code>、<code>cudaGetSymbolSize()</code>、<code>cudaMemcpyToSymbol()</code>、<code>cudaMemcpyFromSymbol()</code>）对其进行访问。</li>
+</ul>
+<p>在 C++ 中，常量内存的生命周期与创建它的 CUDA 上下文（Context）一致；在 Python 中，常量内存的生命周期与声明它的核函数一致。</p>
+<p>设备常量内存的总容量可通过设备属性 <code>totalConstMem</code> 查询。</p>
+<p>常量内存适用于容量较小、且会被每个线程以只读方式访问的数据。与其他内存相比，常量内存容量较小，通常每台设备为 64 KB。</p>
+<p>下面给出了声明和使用常量内存的示例代码：</p>
+<p><strong>C++</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// In your .cu file</span>
+__constant__ <span class="hljs-type">float</span> coeffs[<span class="hljs-number">4</span>];
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">compute</span><span class="hljs-params">(<span class="hljs-type">float</span> *out)</span> </span>{
+    <span class="hljs-type">int</span> idx = threadIdx.x;
+    out[idx] = coeffs[<span class="hljs-number">0</span>] * idx + coeffs[<span class="hljs-number">1</span>];
+}
+
+<span class="hljs-comment">// In your host code</span>
+<span class="hljs-type">float</span> h_coeffs[<span class="hljs-number">4</span>] = {<span class="hljs-number">1.0f</span>, <span class="hljs-number">2.0f</span>, <span class="hljs-number">3.0f</span>, <span class="hljs-number">4.0f</span>};
+<span class="hljs-built_in">cudaMemcpyToSymbol</span>(coeffs, h_coeffs, <span class="hljs-keyword">sizeof</span>(h_coeffs));
+compute&lt;&lt;&lt;<span class="hljs-number">1</span>, <span class="hljs-number">10</span>&gt;&gt;&gt;(device_out);
+</code></pre>
+<p><strong>Python</strong></p>
+<pre><code class="hljs language-python"><span class="hljs-keyword">from</span> numba <span class="hljs-keyword">import</span> cuda
+<span class="hljs-keyword">import</span> numpy <span class="hljs-keyword">as</span> np
+
+host_array = np.zeros(<span class="hljs-number">128</span>, dtype=np.float32)
+<span class="hljs-comment">## fill host_array with other data</span>
+
+<span class="hljs-meta">@cuda.jit</span>
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">kernel</span>(<span class="hljs-params">args</span>):
+    ...
+
+    const_array = cuda.const.array_like(a)
+
+    <span class="hljs-comment"># this access now goes through constant memory</span>
+    a = const_array[cuda.threadIdx.x]
+</code></pre>
+<h3 id="2336-缓存">2.3.3.6. 缓存</h3>
+<p>GPU 设备具备包含 L2 缓存和 L1 缓存在内的多级缓存层次结构。</p>
+<p>L2 缓存位于设备端并由所有 SM 共享，其容量可通过 <code>cudaGetDeviceProperties</code> 返回的 <code>l2CacheSize</code> 字段查询。</p>
+<p>如上文“共享内存”一节所述，L1 缓存物理上位于每个 SM 内部，并与共享内存共用同一片物理存储空间。如果核函数未使用共享内存，整片物理空间都将用作 L1 缓存。</p>
+<p>开发者可以通过特定函数对 L2 和 L1 缓存行为进行控制与提示，相关细节可参阅“配置 L1/共享内存配比”、“L2 缓存控制”以及“底层加载与存储函数”章节。</p>
+<p>如果未显式提供这些提示，编译器和运行时会自动尽可能高效地利用各级缓存。</p>
+<h3 id="2337-纹理内存与表面内存">2.3.3.7. 纹理内存与表面内存</h3>
+<div class="callout"><p><strong>注：</strong> 部分较老的 CUDA 代码可能会使用纹理内存（Texture Memory），因为在早期的 NVIDIA GPU 上这样做在某些场景下能带来性能优势。在当前所有受支持的 GPU 上，这些场景均可直接使用普通的加载（Load）和存储（Store）指令处理，对非纹理数据使用纹理和表面内存指令已不再提供任何性能收益。</p>
+</div>
+<p>GPU 可能配备用于从图像中加载 3D 渲染纹理数据的专用指令。CUDA 通过纹理对象 API（Texture Object API）和表面对象 API（Surface Object API）向开发者暴露了这些指令及相关机制。</p>
+<p>在当前所有受支持的 NVIDIA GPU 上，纹理和表面内存不会为非图形类 CUDA 应用带来性能优势。不过，当需要读取纹理或表面数据进行图形渲染时（例如为以 CUDA 作为着色器语言的 NVIDIA OptiX 编写命中着色器 Hit Shader），这些 API 依然非常有用。</p>
+<p>对于仍在维护使用此类 API 处理非纹理加载的存量代码库的开发者，仍可在旧版《CUDA C++ Programming Guide》中查阅这些 API 的详细说明。</p>
+<h3 id="2338-分布式共享内存">2.3.3.8. 分布式共享内存</h3>
+<div class="callout"><p><strong>注：</strong> 分布式共享内存（Distributed Shared Memory）是在使用线程块簇（Thread Block Cluster）时可用的特性。线程块簇依赖于 <code>cooperative_groups</code> API，目前仅在 C++ 中提供支持。</p>
+</div>
+<p>计算能力 9.0（Compute Capability 9.0）引入了线程块簇（Thread Block Clusters），并借助协作组（Cooperative Groups）提供支持，使同一簇内的线程能够访问该簇中所有参与线程块的共享内存。这种分区式的共享内存称为<strong>分布式共享内存（Distributed Shared Memory）</strong>，其对应的地址空间称为分布式共享内存地址空间。设备是否支持线程块簇可通过 <code>cuda::arch_traits</code> 中的 <code>cluster_supported</code> 字段查询。属于同一线程块簇的线程可以在分布式地址空间中执行读、写或原子操作，无论目标地址位于本地线程块还是远程线程块。无论核函数是否使用分布式共享内存，静态或动态共享内存大小的指定依然是以<strong>单个线程块</strong>为单位的；整个分布式共享内存的总容量等于簇内线程块数量乘以每个线程块的共享内存大小。</p>
+<p>访问分布式共享内存中的数据要求簇内的所有线程块都处于存活状态。用户可通过 <code>cluster_group</code> 类的 <code>cluster.sync()</code> 来保证簇内所有线程块均已开始执行。此外，用户还必须确保所有分布式共享内存操作均在任何线程块退出之前完成——例如，若远程线程块正在读取某个线程块的共享内存，程序必须保证远程读取完全结束后，被读取的线程块才能退出。</p>
+<p>下面以一个简单的直方图（Histogram）计算为例，说明如何利用线程块簇在 GPU 上进行优化。计算直方图的标准做法是在每个线程块的共享内存中先累加局部直方图，最后再向全局内存执行原子操作汇总。该方法的局限在于单个线程块的共享内存容量有限；一旦直方图的桶（Bin）数量超出单块共享内存容量，开发者就不得不退回直接在全局内存中执行原子累加。借助分布式共享内存，CUDA 提供了一个中间层级：根据直方图桶的数量，直方图可以灵活地在单块共享内存、分布式共享内存或全局内存中计算。</p>
+<p>下面的 CUDA 核函数示例展示了如何根据直方图桶的数量在共享内存或分布式共享内存中计算直方图：</p>
+<p><strong>C++</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups.h&gt;</span></span>
+
+<span class="hljs-comment">// Distributed Shared memory histogram kernel</span>
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">clusterHist_kernel</span><span class="hljs-params">(<span class="hljs-type">int</span> *bins, <span class="hljs-type">const</span> <span class="hljs-type">int</span> nbins, <span class="hljs-type">const</span> <span class="hljs-type">int</span> bins_per_block, <span class="hljs-type">const</span> <span class="hljs-type">int</span> *__restrict__ input,
+                                    <span class="hljs-type">size_t</span> array_size)</span>
+</span>{
+    <span class="hljs-keyword">extern</span> __shared__ <span class="hljs-type">int</span> smem[];
+    <span class="hljs-keyword">namespace</span> cg = cooperative_groups;
+    <span class="hljs-type">int</span> tid = cg::this_grid().<span class="hljs-built_in">thread_rank</span>();
+
+    <span class="hljs-comment">// Cluster initialization, size and calculating local bin offsets.</span>
+    cg::cluster_group cluster = cg::this_cluster();
+    <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> clusterBlockRank = cluster.<span class="hljs-built_in">block_rank</span>();
+    <span class="hljs-type">int</span> cluster_size = cluster.<span class="hljs-built_in">dim_blocks</span>().x;
+
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = threadIdx.x; i &lt; bins_per_block; i += blockDim.x)
+    {
+    smem[i] = <span class="hljs-number">0</span>; <span class="hljs-comment">//Initialize shared memory histogram to zeros</span>
+    }
+
+    <span class="hljs-comment">// cluster synchronization ensures that shared memory is initialized to zero in</span>
+    <span class="hljs-comment">// all thread blocks in the cluster. It also ensures that all thread blocks</span>
+    <span class="hljs-comment">// have started executing and they exist concurrently.</span>
+    cluster.<span class="hljs-built_in">sync</span>();
+
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = tid; i &lt; array_size; i += blockDim.x * gridDim.x)
+    {
+    <span class="hljs-type">int</span> ldata = input[i];
+
+    <span class="hljs-comment">//Find the right histogram bin.</span>
+    <span class="hljs-type">int</span> binid = ldata;
+    <span class="hljs-keyword">if</span> (ldata &lt; <span class="hljs-number">0</span>)
+        binid = <span class="hljs-number">0</span>;
+    <span class="hljs-keyword">else</span> <span class="hljs-keyword">if</span> (ldata &gt;= nbins)
+        binid = nbins - <span class="hljs-number">1</span>;
+
+    <span class="hljs-comment">//Find destination block rank and offset for computing</span>
+    <span class="hljs-comment">//distributed shared memory histogram</span>
+    <span class="hljs-type">int</span> dst_block_rank = (<span class="hljs-type">int</span>)(binid / bins_per_block);
+    <span class="hljs-type">int</span> dst_offset = binid % bins_per_block;
+
+    <span class="hljs-comment">//Pointer to target block shared memory</span>
+    <span class="hljs-type">int</span> *dst_smem = cluster.<span class="hljs-built_in">map_shared_rank</span>(smem, dst_block_rank);
+
+    <span class="hljs-comment">//Perform atomic update of the histogram bin</span>
+    <span class="hljs-built_in">atomicAdd</span>(dst_smem + dst_offset, <span class="hljs-number">1</span>);
+    }
+
+    <span class="hljs-comment">// cluster synchronization is required to ensure all distributed shared</span>
+    <span class="hljs-comment">// memory operations are completed and no thread block exits while</span>
+    <span class="hljs-comment">// other thread blocks are still accessing distributed shared memory</span>
+    cluster.<span class="hljs-built_in">sync</span>();
+
+    <span class="hljs-comment">// Perform global memory histogram, using the local distributed memory histogram</span>
+    <span class="hljs-type">int</span> *lbins = bins + cluster.<span class="hljs-built_in">block_rank</span>() * bins_per_block;
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = threadIdx.x; i &lt; bins_per_block; i += blockDim.x)
+    {
+    <span class="hljs-built_in">atomicAdd</span>(&amp;lbins[i], smem[i]);
+    }
+}
+</code></pre>
+<p>上述核函数可在运行时根据所需的分布式共享内存大小动态指定簇尺寸来启动。如果整个直方图小到足以放入单个线程块的共享内存中，用户只需将簇尺寸设为 <code>1</code> 启动即可。下面两段代码展示了如何依据共享内存需求动态启动簇核函数。</p>
+<p>第二个示例使用了 CUDA C++ 标准库中的 <code>cuda::arch_traits</code>（参阅“查询特性与技术规格”章节）来检查当前架构是否支持线程块簇（<code>cluster_supported</code>）以及单块所需的共享内存是否不超过可选上限（<code>max_shared_memory_per_block_optin</code>），接着调用 <code>cudaFuncSetAttribute</code> 显式申请超过 48 KB 的动态共享内存配额，最后通过 <code>cudaLaunchKernelEx</code> 携带簇维度属性启动核函数。</p>
+<p><strong>C++（可扩展启动接口）</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Launch via extensible launch</span>
+{
+    cudaLaunchConfig_t config = {<span class="hljs-number">0</span>};
+    config.gridDim = array_size / threads_per_block;
+    config.blockDim = threads_per_block;
+
+    <span class="hljs-comment">// cluster_size depends on the histogram size.</span>
+    <span class="hljs-comment">// ( cluster_size == 1 ) implies no distributed shared memory, just thread block local shared memory</span>
+    <span class="hljs-type">int</span> cluster_size = <span class="hljs-number">2</span>; <span class="hljs-comment">// size 2 is an example here</span>
+    <span class="hljs-type">int</span> nbins_per_block = nbins / cluster_size;
+
+    <span class="hljs-comment">//dynamic shared memory size is per block.</span>
+    <span class="hljs-comment">//Distributed shared memory size =  cluster_size * nbins_per_block * sizeof(int)</span>
+    config.dynamicSmemBytes = nbins_per_block * <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">int</span>);
+
+    <span class="hljs-built_in">CUDA_CHECK</span>(::<span class="hljs-built_in">cudaFuncSetAttribute</span>((<span class="hljs-type">void</span> *)clusterHist_kernel, cudaFuncAttributeMaxDynamicSharedMemorySize, config.dynamicSmemBytes));
+
+    cudaLaunchAttribute attribute[<span class="hljs-number">1</span>];
+    attribute[<span class="hljs-number">0</span>].id = cudaLaunchAttributeClusterDimension;
+    attribute[<span class="hljs-number">0</span>].val.clusterDim.x = cluster_size;
+    attribute[<span class="hljs-number">0</span>].val.clusterDim.y = <span class="hljs-number">1</span>;
+    attribute[<span class="hljs-number">0</span>].val.clusterDim.z = <span class="hljs-number">1</span>;
+
+    config.numAttrs = <span class="hljs-number">1</span>;
+    config.attrs = attribute;
+
+    <span class="hljs-built_in">cudaLaunchKernelEx</span>(&amp;config, clusterHist_kernel, bins, nbins, nbins_per_block, input, array_size);
+}
+</code></pre>
+<p><strong>CUDA Runtime API 结合 <code>cuda::arch_traits</code> 架构特性检查</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/devices&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda_runtime.h&gt;</span></span>
+
+<span class="hljs-comment">// Launch via the CUDA Runtime API after checking architecture traits.</span>
+<span class="hljs-function">cudaError_t <span class="hljs-title">launch_cluster_histogram</span><span class="hljs-params">(<span class="hljs-type">int</span>* bins, <span class="hljs-type">int</span> nbins, <span class="hljs-type">const</span> <span class="hljs-type">int</span>* input,
+                                    <span class="hljs-type">size_t</span> array_size, <span class="hljs-type">int</span> threads_per_block)</span>
+</span>{
+    <span class="hljs-type">int</span> device_id;
+    cudaError_t status = <span class="hljs-built_in">cudaGetDevice</span>(&amp;device_id);
+    <span class="hljs-keyword">if</span> (status != cudaSuccess) {
+        <span class="hljs-keyword">return</span> status;
+    }
+    <span class="hljs-keyword">auto</span> compute_capability = cuda::device_attributes::<span class="hljs-built_in">compute_capability</span>(device_id);
+    <span class="hljs-keyword">auto</span> traits             = cuda::<span class="hljs-built_in">arch_traits_for</span>(compute_capability);
+    <span class="hljs-keyword">if</span> (!traits.cluster_supported) {
+        <span class="hljs-keyword">return</span> cudaErrorNotSupported;
+    }
+    <span class="hljs-comment">// cluster_size depends on the histogram size.</span>
+    <span class="hljs-comment">// ( cluster_size == 1 ) implies no distributed shared memory, just thread block</span>
+    <span class="hljs-comment">// local shared memory</span>
+    <span class="hljs-type">int</span> cluster_size    = <span class="hljs-number">2</span>; <span class="hljs-comment">// size 2 is an example here</span>
+    <span class="hljs-type">int</span> nbins_per_block = nbins / cluster_size;
+
+    cudaLaunchConfig_t config = {};
+    <span class="hljs-comment">// The grid dimension is the number of blocks, a multiple of cluster_size.</span>
+    config.gridDim  = array_size / threads_per_block;
+    config.blockDim = threads_per_block;
+    <span class="hljs-comment">// Dynamic shared memory size is per block.</span>
+    config.dynamicSmemBytes = nbins_per_block * <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">int</span>);
+    <span class="hljs-keyword">if</span> (config.dynamicSmemBytes &gt; traits.max_shared_memory_per_block_optin) {
+        <span class="hljs-keyword">return</span> cudaErrorInvalidValue;
+    }
+    <span class="hljs-comment">// Explicitly opt in to dynamic shared memory above 48 KB per block.</span>
+    status = <span class="hljs-built_in">cudaFuncSetAttribute</span>(clusterHist_kernel, cudaFuncAttributeMaxDynamicSharedMemorySize,
+                                  <span class="hljs-keyword">static_cast</span>&lt;<span class="hljs-type">int</span>&gt;(config.dynamicSmemBytes));
+    <span class="hljs-keyword">if</span> (status != cudaSuccess) {
+        <span class="hljs-keyword">return</span> status;
+    }
+
+    cudaLaunchAttribute attribute = {};
+    attribute.id = cudaLaunchAttributeClusterDimension;
+    attribute.val.clusterDim.x = cluster_size;
+    attribute.val.clusterDim.y = <span class="hljs-number">1</span>;
+    attribute.val.clusterDim.z = <span class="hljs-number">1</span>;
+    config.numAttrs = <span class="hljs-number">1</span>;
+    config.attrs = &amp;attribute;
+
+    <span class="hljs-keyword">return</span> <span class="hljs-built_in">cudaLaunchKernelEx</span>(&amp;config, clusterHist_kernel, bins, nbins, nbins_per_block,
+                              input, array_size);
+}
+</code></pre>
+<h2 id="234-内存性能">2.3.4. 内存性能</h2>
+<p>合理高效地使用内存是编写高性能 CUDA 核函数的关键。本节介绍在 CUDA 核函数中实现高全局内存吞吐与高共享内存吞吐的通用原则与实例。对大多数核函数而言，全局内存性能都是首要的性能考量因素；而当线程需要处理并非由自身直接加载或生成的数据时，通常会借助共享内存，因此理解共享内存的性能特征同样至关重要。</p>
+<p>接下来的各小节将通过逐步优化一个矩阵转置核函数对全局内存与共享内存的访问，来阐明内存访问的核心优化要点。</p>
+<h3 id="2341-合并全局内存访问">2.3.4.1. 合并全局内存访问</h3>
+<p>全局内存是以 32 字节内存事务（32-byte Memory Transaction）为单位进行访问的。当某个 CUDA 线程向全局内存请求一个数据字时，其所属的 Warp 会将该 Warp 内所有线程的内存请求<strong>合并（Coalesce）</strong>为满足这些请求所需的最少内存事务数量，具体事务数取决于每个线程访问的字长以及各线程所访问内存地址的分布情况。例如，即使单个线程仅请求一个 4 字节字，Warp 实际向全局内存发起的内存事务总量仍为 32 字节。为了最高效地利用内存子系统，Warp 应当充分利用单次内存事务取回的全部字节。也就是说，如果一个线程向全局内存请求 4 字节数据而单次事务粒度为 32 字节，只要同一 Warp 中的其他线程恰好使用了该 32 字节事务中的其余 4 字节字，就能实现对内存系统的最高效利用。</p>
+<p>以一个简单例子说明：若 Warp 内连续的线程请求内存中连续的 4 字节字，整个 Warp 共需 128 字节数据，这 128 字节可通过 4 次 32 字节内存事务一次性取回，内存事务的有效利用率达到 100%。图 12 展示了这种完美合并访问的情形。</p>
+<figure class="book-figure"><img src="../assets/images/perfect_coalescing_32byte_segments.png" alt="图 12：Warp 内 32 个线程请求连续 4 字节字并合并为 4 个 32 字节内存事务的完美合并访问示意图" loading="lazy" /><figcaption>图 12：Warp 内 32 个线程请求连续 4 字节字并合并为 4 个 32 字节内存事务的完美合并访问示意图</figcaption></figure>
+<p><em>图 12：合并内存访问（Coalesced Memory Access）</em></p>
+<p>相反，最极端病态的最坏情形是：连续线程访问的内存元素之间相距 32 字节或更远。此时，Warp 被迫为每个线程单独发起一次 32 字节内存事务，总内存传输流量高达 $32\text{ 字节} \times 32\text{ 线程/Warp} = 1024\text{ 字节}$。然而，Warp 实际使用的有效数据量仅为 128 字节（每个线程 4 字节），因此内存事务利用率骤降至 $128 / 1024 = 12.5\%$，对内存带宽造成了严重浪费。图 13 展示了这种非合并内存访问的情形。</p>
+<figure class="book-figure"><img src="../assets/images/no_coalescing_32byte_segments.png" alt="图 13：Warp 内线程跨步访问导致每个线程触发独立 32 字节事务的非合并访问示意图" loading="lazy" /><figcaption>图 13：Warp 内线程跨步访问导致每个线程触发独立 32 字节事务的非合并访问示意图</figcaption></figure>
+<p><em>图 13：非合并内存访问（Uncoalesced Memory Access）</em></p>
+<p>实现合并内存访问最直观的方法，就是让连续线程访问内存中的连续元素。例如，对于以一维线程块启动的核函数，前文展示的向量加法核函数即可自动实现合并访问。观察线程访问三个数组的方式可见，连续的线程（由连续的 <code>workIndex</code> 值表示）正好访问数组中的连续元素：</p>
+<p><strong>C++</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">vecAdd</span><span class="hljs-params">(<span class="hljs-type">float</span>* A, <span class="hljs-type">float</span>* B, <span class="hljs-type">float</span>* C, <span class="hljs-type">int</span> vectorLength)</span>
+</span>{
+    <span class="hljs-type">int</span> workIndex = threadIdx.x + blockIdx.x*blockDim.x;
+    <span class="hljs-keyword">if</span>(workIndex &lt; vectorLength)
+    {
+        C[workIndex] = A[workIndex] + B[workIndex];
+    }
+}
+</code></pre>
+<p><strong>Python</strong></p>
+<pre><code class="hljs language-python"><span class="hljs-comment">## Defines a CUDA kernel to perform C = A + B vector addition</span>
+<span class="hljs-meta">@cuda.jit</span>
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">vecadd</span>(<span class="hljs-params">A, B, C</span>):
+    work_index = cuda.grid(<span class="hljs-number">1</span>)
+    C[work_index] = A[work_index] + B[work_index]
+</code></pre>
+<p>需要指出的是，实现合并内存访问并不强制要求连续线程严格按顺序访问连续地址，这只是最常见的达成方式。只要同一 Warp 中的不同线程以某种线性或置换（Permuted）方式访问相同的 32 字节内存段中的元素，依然能够发生合并访问。换言之，实现合并访问的核心准则是<strong>最大化“实际使用字节数与实际传输字节数之比”</strong>。</p>
+<p>另一种等价的理解方式是：考察满足单个 Warp 中一条加载指令所请求的 32 个地址需要多少次全局内存事务。在理论最优情况下，只需 1 次全局内存事务即可满足所有加载请求（例如全 Warp 访问同一 32 字节段）；对于 4 字节元素的完美合并访问，需要 4 次全局内存事务；而在最坏情况下，满足单个 Warp 的一次加载指令可能需要多达 32 次全局内存事务。总体而言，满足单次加载所需的全局内存事务数量越少，性能就越好。</p>
+<div class="callout"><p><strong>注：</strong> 确保全局内存访问正确合并，是编写高性能 CUDA 核函数最重要的考量因素之一。应用程序必须尽可能高效地利用内存子系统。</p>
+</div>
+<h4>2.3.4.1.1. 使用全局内存的矩阵转置示例</h4>
+<p>作为一个简单示例，考虑一个异地（Out-of-place）矩阵转置核函数，将 $N \times N$ 的 32 位单精度浮点方阵从矩阵 <code>a</code> 转置到矩阵 <code>c</code>。该示例使用二维网格，并假设启动尺寸为 $32 \times 32$ 的二维线程块（即 <code>blockDim.x = 32</code> 且 <code>blockDim.y = 32</code>），因此每个二维线程块负责处理矩阵中的一个 $32 \times 32$ 分块（Tile）。由于每个线程仅操作矩阵中的一个唯一元素，不需要显式线程同步。图 14 展示了该矩阵转置操作，随后给出了核函数源码。</p>
+<figure class="book-figure"><img src="../assets/images/global_transpose.png" alt="图 14：基于全局内存的二维分块矩阵转置示意图，展示 32x32 线程块在输入与输出矩阵中的分块映射" loading="lazy" /><figcaption>图 14：基于全局内存的二维分块矩阵转置示意图，展示 32x32 线程块在输入与输出矩阵中的分块映射</figcaption></figure>
+<p><em>图 14：使用全局内存的矩阵转置。矩阵顶部和左侧的标注为二维线程块索引（亦可视为分块索引），每个小方格代表一个由二维线程块处理的 $32 \times 32$ 矩阵分块，绿色阴影方格标示了某一示例分块在转置前后的位置。</em></p>
+<p><strong>C++</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">/* macro to index a 1D memory array with 2D indices in row-major order */</span>
+<span class="hljs-comment">/* ld is the leading dimension, i.e. the number of columns in the matrix     */</span>
+
+<span class="hljs-meta">#<span class="hljs-keyword">define</span> INDX( row, col, ld ) ( ( (row) * (ld) ) + (col) )</span>
+
+<span class="hljs-comment">/* CUDA kernel for matrix transpose */</span>
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">cuda_transpose</span><span class="hljs-params">(<span class="hljs-type">int</span> m, <span class="hljs-type">float</span> *a, <span class="hljs-type">float</span> *c )</span>
+</span>{
+    <span class="hljs-type">int</span> myCol = blockDim.x * blockIdx.x + threadIdx.x;
+    <span class="hljs-type">int</span> myRow = blockDim.y * blockIdx.y + threadIdx.y;
+
+    <span class="hljs-keyword">if</span>( myRow &lt; m &amp;&amp; myCol &lt; m )
+    {
+        c[<span class="hljs-built_in">INDX</span>( myCol, myRow, m )] = a[<span class="hljs-built_in">INDX</span>( myRow, myCol, m )];
+    } <span class="hljs-comment">/* end if */</span>
+    <span class="hljs-keyword">return</span>;
+} <span class="hljs-comment">/* end cuda_transpose */</span>
+</code></pre>
+<p><strong>Python</strong></p>
+<pre><code class="hljs language-python"><span class="hljs-keyword">import</span> numpy <span class="hljs-keyword">as</span> np
+<span class="hljs-keyword">from</span> numba <span class="hljs-keyword">import</span> cuda
+<span class="hljs-keyword">import</span> cupy <span class="hljs-keyword">as</span> cp
+
+<span class="hljs-comment">## Matrix transpose kernel, one thread per matrix element launched with </span>
+<span class="hljs-comment">## 2D thread block on 2D grid to match matrix size</span>
+<span class="hljs-meta">@cuda.jit</span>
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">transpose</span>(<span class="hljs-params">a, c</span>):
+    col = cuda.blockDim.x * cuda.blockIdx.x + cuda.threadIdx.x
+    row = cuda.blockDim.y * cuda.blockIdx.y + cuda.threadIdx.y
+    c[(col,row)] = a[(row,col)]
+</code></pre>
+<p>要判断该核函数是否实现了合并内存访问，需要检查连续的线程是否访问连续的内存元素。在二维线程块中，<code>x</code> 索引变化最快，因此连续的 <code>threadIdx.x</code> 值应当对应访问连续的内存地址。可以看到 <code>threadIdx.x</code> 出现在 <code>myCol</code> 中：当 <code>myCol</code> 作为 <code>INDX</code> 宏的第二个参数时，连续线程读取的是 <code>a</code> 中的连续元素，因此对 <code>a</code> 的读取是完美合并的。</p>
+<p>然而，对 <code>c</code> 的写入则是<strong>非合并</strong>的：因为连续的 <code>threadIdx.x</code> 值（同样体现在 <code>myCol</code> 中）写入 <code>c</code> 的元素彼此相隔 <code>ld</code>（Leading Dimension，主维度）个元素——此时 <code>myCol</code> 位于 <code>INDX</code> 宏的第一个参数位置，每递增 1，内存地址就跳变 <code>ld</code> 个元素。只要 <code>ld</code> 大于 32（即矩阵尺寸大于 32 时），这便退化为图 13 所示的最坏病态情形。</p>
+<p>为了消除此类非合并写入，可以引入共享内存，下一节将详细阐述这一技术。</p>
+<h3 id="2342-共享内存访问模式">2.3.4.2. 共享内存访问模式</h3>
+<p>共享内存由 32 个独立的存储体（Bank）构成，其组织方式使得连续的 32 位字（4 字节）依次映射到连续的存储体中。每个 Bank 的带宽为每个时钟周期 32 位。</p>
+<p>当同一 Warp 中的多个线程试图访问<strong>同一 Bank 中的不同元素</strong>时，就会发生<strong>存储体冲突（Bank Conflict）</strong>。此时，对该 Bank 的数据访问将被串行化（Serialized），直至所有请求该 Bank 的线程都获取到所需数据为止。这种访问串行化会导致明显的性能惩罚。</p>
+<p>存在两种不触发存储体冲突的例外情形——即当同一 Warp 中的多个线程访问（读或写）<strong>同一个共享内存地址</strong>时：</p>
+<ul>
+<li>对于读访问，该 32 位字会通过<strong>广播（Broadcast）</strong>机制同时分发给所有请求它的线程；</li>
+<li>对于写访问，每个共享内存地址只会被其中一个线程写入（具体由哪个线程胜出写入是未定义的）。</li>
+</ul>
+<p>图 15 展示了几种跨步（Strided）访问的示例，图中 Bank 内的红色方框表示共享内存中的唯一位置。</p>
+<figure class="book-figure"><img src="../assets/images/examples-of-strided-shared-memory-accesses.png" alt="图 15：32 位存储体模式下跨步访问共享内存的示例（步长 1 无冲突、步长 2 为 2 路冲突、步长 3 无冲突）" loading="lazy" /><figcaption>图 15：32 位存储体模式下跨步访问共享内存的示例（步长 1 无冲突、步长 2 为 2 路冲突、步长 3 无冲突）</figcaption></figure>
+<p><em>图 15：32 位存储体模式下的跨步共享内存访问。左：步长为 1 个 32 位字的线性寻址（无存储体冲突）；中：步长为 2 个 32 位字的线性寻址（2 路存储体冲突）；右：步长为 3 个 32 位字的线性寻址（无存储体冲突）。</em></p>
+<p>图 16 展示了涉及广播机制的不规则内存读访问示例。Bank 内的红色方框同样表示共享内存中的唯一位置；若有多条箭头指向同一位置，数据将广播给所有请求它的线程。</p>
+<figure class="book-figure"><img src="../assets/images/examples-of-irregular-shared-memory-accesses.png" alt="图 16：不规则共享内存访问示例（随机置换无冲突、多播同一字无冲突、全广播无冲突）" loading="lazy" /><figcaption>图 16：不规则共享内存访问示例（随机置换无冲突、多播同一字无冲突、全广播无冲突）</figcaption></figure>
+<p><em>图 16：不规则共享内存访问。左：通过随机置换实现的无冲突访问；中：由于线程 3、4、6、7、9 访问的是 Bank 5 中的同一个字，因此无冲突；右：无冲突广播访问（线程访问同一 Bank 中的同一个字）。</em></p>
+<div class="callout"><p><strong>注：</strong> 避免存储体冲突是编写使用共享内存的高性能 CUDA 核函数时的一项重要性能考量。</p>
+</div>
+<h4>2.3.4.2.1. 使用共享内存的矩阵转置示例</h4>
+<p>在前一小节“使用全局内存的矩阵转置示例”中，尽管实现了功能正确的矩阵转置，但由于对矩阵 <code>c</code> 的写入未能正确合并，未能高效利用全局内存。在本示例中，我们将把共享内存当作用户显式管理的片上缓存，用于中转全局内存的加载与存储，从而使全局内存的读与写<strong>双方均实现合并访问</strong>。</p>
+<p><strong>C++</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">define</span> THREADS_PER_BLOCK_X 32</span>
+<span class="hljs-meta">#<span class="hljs-keyword">define</span> THREADS_PER_BLOCK_Y 32</span>
+
+<span class="hljs-comment">/* macro to index a 1D memory array with 2D indices in column-major order */</span>
+<span class="hljs-comment">/* ld is the leading dimension, i.e. the number of rows in the matrix     */</span>
+
+<span class="hljs-meta">#<span class="hljs-keyword">define</span> INDX( row, col, ld ) ( ( (col) * (ld) ) + (row) )</span>
+
+<span class="hljs-comment">/* CUDA kernel for shared memory matrix transpose */</span>
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">smem_transpose</span><span class="hljs-params">(<span class="hljs-type">int</span> m,
+                                    <span class="hljs-type">float</span> *a,
+                                    <span class="hljs-type">float</span> *c )</span>
+</span>{
+
+    <span class="hljs-comment">/* declare a statically allocated shared memory array */</span>
+
+    __shared__ <span class="hljs-type">float</span> smemArray[THREADS_PER_BLOCK_X][THREADS_PER_BLOCK_Y];
+
+    <span class="hljs-comment">/* determine my row and column indices for the error checking code */</span>
+
+    <span class="hljs-type">const</span> <span class="hljs-type">int</span> myRow = blockDim.x * blockIdx.x + threadIdx.x;
+    <span class="hljs-type">const</span> <span class="hljs-type">int</span> myCol = blockDim.y * blockIdx.y + threadIdx.y;
+
+    <span class="hljs-comment">/* determine my row tile and column tile index */</span>
+
+    <span class="hljs-type">const</span> <span class="hljs-type">int</span> tileX = blockDim.x * blockIdx.x;
+    <span class="hljs-type">const</span> <span class="hljs-type">int</span> tileY = blockDim.y * blockIdx.y;
+
+    <span class="hljs-keyword">if</span>( myRow &lt; m &amp;&amp; myCol &lt; m )
+    {
+        <span class="hljs-comment">/* read from global memory into shared memory array */</span>
+        smemArray[threadIdx.x][threadIdx.y] = a[<span class="hljs-built_in">INDX</span>( tileX + threadIdx.x, tileY + threadIdx.y, m )];
+    } <span class="hljs-comment">/* end if */</span>
+
+    <span class="hljs-comment">/* synchronize the threads in the thread block */</span>
+    __syncthreads();
+
+    <span class="hljs-keyword">if</span>( myRow &lt; m &amp;&amp; myCol &lt; m )
+    {
+        <span class="hljs-comment">/* write the result from shared memory to global memory */</span>
+        c[<span class="hljs-built_in">INDX</span>( tileY + threadIdx.x, tileX + threadIdx.y, m )] = smemArray[threadIdx.y][threadIdx.x];
+    } <span class="hljs-comment">/* end if */</span>
+    <span class="hljs-keyword">return</span>;
+
+} 
+</code></pre>
+<p><strong>Python</strong></p>
+<pre><code class="hljs language-python"><span class="hljs-keyword">import</span> numpy <span class="hljs-keyword">as</span> np
+<span class="hljs-keyword">from</span> numba <span class="hljs-keyword">import</span> cuda
+<span class="hljs-keyword">import</span> cupy <span class="hljs-keyword">as</span> cp
+
+<span class="hljs-comment">## Matrix transpose kernel, one thread per matrix element launched with </span>
+<span class="hljs-comment">## 2D thread block on 2D grid to match matrix size</span>
+<span class="hljs-comment">## Stages input to shared memory</span>
+<span class="hljs-meta">@cuda.jit</span>
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">smem_transpose</span>(<span class="hljs-params">a, c</span>):
+    smemArray = cuda.shared.array(shape=(<span class="hljs-number">32</span>, <span class="hljs-number">32</span>), dtype=np.float32)
+
+    tile_col = cuda.blockDim.x * cuda.blockIdx.x
+    tile_row = cuda.blockDim.y * cuda.blockIdx.y
+
+    smemArray[(cuda.threadIdx.x, cuda.threadIdx.y)] = a[(tile_row + cuda.threadIdx.y, tile_col + cuda.threadIdx.x)]
+
+    cuda.syncthreads()
+    
+    c[(tile_col + cuda.threadIdx.y, tile_row + cuda.threadIdx.x)] = smemArray[(cuda.threadIdx.y, cuda.threadIdx.x)]
+</code></pre>
+<p>本示例阐明的核心性能优化原则，是确保访问全局内存时所有读写操作都能正确合并。在拷贝开始之前，每个线程先根据所属线程块的索引计算其 <code>tileRow</code> 和 <code>tileCol</code> 索引，它们对应当前线程块所负责处理的特定分块坐标。同一线程块中的所有线程拥有相同的 <code>tileRow</code> 和 <code>tileCol</code> 值，可将其视为该线程块操作分块的起始坐标。</p>
+<p>随后，每个线程块执行如下语句，将矩阵的一个 $32 \times 32$ 分块从全局内存拷贝到共享内存中。由于一个 Warp 包含 32 个线程，该拷贝操作由 32 个 Warp 共同执行，且各 Warp 之间的执行顺序没有保证：</p>
+<p><strong>C++</strong></p>
+<pre><code class="hljs language-cpp">smemArray[threadIdx.x][threadIdx.y] = a[<span class="hljs-built_in">INDX</span>( tileRow + threadIdx.y, tileCol + threadIdx.x, m )];
+</code></pre>
+<p><strong>Python</strong></p>
+<pre><code class="hljs language-python">smemArray[(cuda.threadIdx.x, cuda.threadIdx.y)] = a[(tile_row + cuda.threadIdx.y, tile_col + cuda.threadIdx.x)]
+</code></pre>
+<p>注意，由于 <code>threadIdx.x</code> 出现在（行主序）<code>INDX</code> 宏的第二个参数位置，连续线程访问的是内存中连续的元素，因此对 <code>a</code> 的读取是完美合并的。在 Python 中，将 <code>cuda.threadIdx.x</code> 置于索引元组的最后一个维度具有完全相同的效果：对 <code>a</code> 的访问完美合并。</p>
+<p>核函数的下一步是调用 <code>__syncthreads()</code> / <code>cuda.syncthreads()</code>。这保证了线程块中的所有线程在继续往下执行之前都已完成先前的代码，即确保将 <code>a</code> 写入共享内存的操作全部完成后再进入下一步。这一点至关重要，因为下一步线程需要从共享内存中读取数据；若缺少 <code>__syncthreads()</code> / <code>cuda.syncthreads()</code>，在部分 Warp 提前开始读取共享内存数组时，无法保证块内所有 Warp 都已完成将 <code>a</code> 加载进共享内存的操作。只要某个线程要处理或写回并非由它自己加载的数据，就必须使用同步来确保目标元素的加载已经完成。</p>
+<p>执行到此处时，每个线程块的共享内存数组中已存放了一个与原矩阵排列一致的 $32 \times 32$ 分块。为了在分块内部正确完成转置，读取 <code>smemArray</code> 时需要交换 <code>threadIdx.x</code> 和 <code>threadIdx.y</code>；为了将整个分块写入矩阵 <code>c</code> 中的正确位置，写回 <code>c</code> 时也需要交换 <code>tileRow</code> 和 <code>tileCol</code>。同时，为了确保写回 <code>c</code> 的操作实现合并访问，依然将 <code>threadIdx.x</code> 放在 <code>INDX</code> 宏的第二个参数位置（Python 中则置于索引元组的最后一个维度），如下所示：</p>
+<p><strong>C++</strong></p>
+<pre><code class="hljs language-cpp">c[<span class="hljs-built_in">INDX</span>( tileCol + threadIdx.y, tileRow + threadIdx.x, m )] = smemArray[threadIdx.y][threadIdx.x];
+</code></pre>
+<p><strong>Python</strong></p>
+<pre><code class="hljs language-python">c[(tile_col + cuda.threadIdx.y, tile_row + cuda.threadIdx.x)] = smemArray[(cuda.threadIdx.y, cuda.threadIdx.x)]
+</code></pre>
+<p>该核函数演示了共享内存的两种典型用途：</p>
+<ul>
+<li>将共享内存作为全局内存数据的中转暂存区，确保全局内存的读与写都能正确合并；</li>
+<li>允许同一线程块内的不同线程彼此共享和交换数据。</li>
+</ul>
+<h4>2.3.4.2.2. 共享内存存储体冲突</h4>
+<p>第 2.3.4.2 节介绍了共享内存的 Bank 结构。在上一节的共享内存矩阵转置示例中，虽然已经实现了全局内存读写的完美合并，但尚未考察是否存在共享内存存储体冲突。考虑如下二维共享内存数组声明：</p>
+<p><strong>C++</strong></p>
+<pre><code class="hljs language-cpp">__shared__ <span class="hljs-type">float</span> smemArray[<span class="hljs-number">32</span>][<span class="hljs-number">32</span>];
+</code></pre>
+<p><strong>Python</strong></p>
+<pre><code class="hljs language-python"><span class="hljs-keyword">from</span> numba <span class="hljs-keyword">import</span> cuda
+<span class="hljs-keyword">import</span> numpy <span class="hljs-keyword">as</span> np
+
+smemArray = cuda.shared.array(shape=(<span class="hljs-number">32</span>,<span class="hljs-number">32</span>), dtype=np.float32)
+</code></pre>
+<p>假设核函数以 $32 \times 32$ 的二维线程块启动。由于每个 Warp 包含 32 个线程，同一 Warp 内的所有线程都具有相同的 <code>threadIdx.y</code> 值，而 <code>threadIdx.x</code> 取值范围为 $0 \le \text{threadIdx.x} < 32$。</p>
+<p>图 17 左图展示了 Warp 内线程按<strong>列</strong>访问 <code>smemArray</code> 的情形：Warp 0 访问内存位置 <code>smemArray[0][0]</code> 至 <code>smemArray[31][0]</code>（Python 中为 <code>smemArray[(0,0)]</code> 至 <code>smemArray[(31,0)]</code>）。无论在 C++ 还是 Python 的多维数组行主序存储中，最后一个下标变化最快，因此 Warp 0 中连续线程访问的内存位置相隔 32 个元素。如图中用颜色标识的存储体编号所示，Warp 0 沿整列访问全部落入同一个 Bank，引发了严重的 <strong>32 路存储体冲突（32-way Bank Conflict）</strong>。</p>
+<p>图 17 右图展示了 Warp 内线程按<strong>行</strong>访问 <code>smemArray</code> 的情形：Warp 0 访问 <code>smemArray[0][0]</code> 至 <code>smemArray[0][31]</code>（Python 中为 <code>smemArray[(0,0)]</code> 至 <code>smemArray[(0,31)]</code>）。此时 Warp 0 中的连续线程访问相邻的内存元素；如图中颜色所示，每个线程分别落入不同的 Bank，因此沿整行访问<strong>完全没有存储体冲突</strong>。最理想的访问模式是同一 Warp 中的每个线程都访问不同颜色（不同 Bank）的共享内存位置。</p>
+<figure class="book-figure"><img src="../assets/images/bank-conflicts-shared-mem.png" alt="图 17：32x32 共享内存数组中的存储体分布，对比沿列访问（32 路冲突）与沿行访问（无冲突）" loading="lazy" /><figcaption>图 17：32x32 共享内存数组中的存储体分布，对比沿列访问（32 路冲突）与沿行访问（无冲突）</figcaption></figure>
+<p><em>图 17：$32 \times 32$ 共享内存数组中的存储体结构。方格中的数字代表 Warp 索引，颜色代表该共享内存位置所属的存储体（Bank）。</em></p>
+<p>回到第 2.3.4.2.1 节的矩阵转置示例，我们可以逐一检查其两次共享内存访问是否存在存储体冲突。第一次共享内存访问是将数据从全局内存存入共享内存：</p>
+<p><strong>C++</strong></p>
+<pre><code class="hljs language-cpp">smemArray[threadIdx.x][threadIdx.y] = a[<span class="hljs-built_in">INDX</span>( tileRow + threadIdx.y, tileCol + threadIdx.x, m )];
+</code></pre>
+<p><strong>Python</strong></p>
+<pre><code class="hljs language-python">smemArray[(cuda.threadIdx.x, cuda.threadIdx.y)] = a[(tile_row + cuda.threadIdx.y, tile_col + cuda.threadIdx.x)]
+</code></pre>
+<p>由于数组按行主序存储，而 <code>threadIdx.x</code> 作为 <code>smemArray</code> 的第一个下标，同一 Warp 内连续线程（连续的 <code>threadIdx.x</code>）访问 <code>smemArray</code> 时的元素步长为 32。这导致了 <strong>32 路存储体冲突</strong>，正如图 17 左图所示。</p>
+<p>第二次共享内存访问是将数据从共享内存读出并写回全局内存：</p>
+<p><strong>C++</strong></p>
+<pre><code class="hljs language-cpp">c[<span class="hljs-built_in">INDX</span>( tileCol + threadIdx.y, tileRow + threadIdx.x, m )] = smemArray[threadIdx.y][threadIdx.x];
+</code></pre>
+<p><strong>Python</strong></p>
+<pre><code class="hljs language-python">c[(tile_col + cuda.threadIdx.y, tile_row + cuda.threadIdx.x)] = smemArray[(cuda.threadIdx.y, cuda.threadIdx.x)]
+</code></pre>
+<p>此时 <code>threadIdx.x</code> 作为 <code>smemArray</code> 的第二个下标，同一 Warp 内连续线程访问 <code>smemArray</code> 的步长为 1，因此<strong>不存在存储体冲突</strong>，如图 17 右图所示。</p>
+<p>可见，第 2.3.4.2.1 节的矩阵转置核函数中，一次共享内存访问无冲突，而另一次则存在 32 路存储体冲突。消除此类存储体冲突的常见技巧是在共享内存数组的列维度上填充（Pad）1 个元素，声明如下：</p>
+<p><strong>C++</strong></p>
+<pre><code class="hljs language-cpp">__shared__ <span class="hljs-type">float</span> smemArray[THREADS_PER_BLOCK_X][THREADS_PER_BLOCK_Y<span class="hljs-number">+1</span>];
+</code></pre>
+<p><strong>Python</strong></p>
+<pre><code class="hljs language-python">smemArray = cuda.shared.array(shape=(<span class="hljs-number">32</span>, <span class="hljs-number">32</span> + <span class="hljs-number">1</span>), dtype=np.float32)
+</code></pre>
+<p>仅需对 <code>smemArray</code> 的声明作这一微小改动，即可彻底消除存储体冲突。如图 18 所示，当共享内存数组声明为 $32 \times 33$ 时，无论同一 Warp 中的线程沿整列访问还是沿整行访问，所有线程访问的位置均对应不同的颜色（不同的 Bank），存储体冲突被完全消除。</p>
+<figure class="book-figure"><img src="../assets/images/no-bank-conflicts-shared-mem.png" alt="图 18：32x33 填充后共享内存数组中的存储体分布，沿列访问与沿行访问均完全无存储体冲突" loading="lazy" /><figcaption>图 18：32x33 填充后共享内存数组中的存储体分布，沿列访问与沿行访问均完全无存储体冲突</figcaption></figure>
+<p><em>图 18：$32 \times 33$ 共享内存数组中的存储体结构。方格中的数字代表 Warp 索引，颜色代表该共享内存位置所属的存储体（Bank）。</em></p>
+<h2 id="235-原子操作">2.3.5. 原子操作</h2>
+<p>高性能 CUDA 核函数依赖于尽可能充分地暴露算法并行度。GPU 核函数执行的异步特性要求各线程尽可能独立运行。但完全的线程独立并不总是可行的——正如在“共享内存”一节中所见，CUDA 为同一线程块内的线程提供了数据交换与同步机制。</p>
+<p>而在整个网格（Grid）层面上，基础执行模型并未提供同步所有线程的内置机制。不过，CUDA 提供了通过<strong>原子函数（Atomic Functions）</strong>对全局内存位置进行同步访问的机制。原子函数允许线程获取某一全局内存位置的锁，并对其执行不可分割的“读-改-写（Read-Modify-Write）”操作；在锁被持有期间，其他任何线程都无法访问该内存位置。</p>
+<h3 id="2351-类-c-stdatomic-原子操作">2.3.5.1. 类 C++ <code>std::atomic</code> 原子操作</h3>
+<p>在 C++ 中，CUDA 提供了与 C++ 标准库同名类型语法和语义一致的原子操作 <code>cuda::std::atomic</code> 和 <code>cuda::std::atomic_ref</code>。此外，CUDA 还提供了扩展的 C++ 原子类型 <code>cuda::atomic</code> 和 <code>cuda::atomic_ref</code>，允许用户显式指定原子操作的<strong>线程作用域（Thread Scope）</strong>。有关原子函数的更多细节请参阅“原子函数”章节。</p>
+<p>以下示例展示了如何使用 <code>cuda::atomic_ref</code> 执行设备级（Device-wide）原子加法，其中 <code>array</code> 为浮点数组，<code>result</code> 为指向全局内存中累加结果位置的浮点指针：</p>
+<p><strong>C++</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">sumReduction</span><span class="hljs-params">(<span class="hljs-type">int</span> n, <span class="hljs-type">float</span> *array, <span class="hljs-type">float</span> *result)</span> </span>{
+...
+tid = threadIdx.x + blockIdx.x * blockDim.x;
+
+<span class="hljs-function">cuda::atomic_ref&lt;<span class="hljs-type">float</span>, cuda::thread_scope_device&gt; <span class="hljs-title">result_ref</span><span class="hljs-params">(result)</span></span>;
+result_ref.<span class="hljs-built_in">fetch_add</span>(array[tid]);
+...
+}
+</code></pre>
+<p>由于原子函数会强制引入线程同步并串行化竞争访问，可能影响性能，因此应当谨慎、克制地使用。</p>
+<h3 id="2352-python-中的内存原子操作">2.3.5.2. Python 中的内存原子操作</h3>
+<p>在 Python 中，内存原子操作由 GPU 核函数内可用的 <code>numba.cuda.atomic</code> 命名空间提供，涵盖 <code>add</code>、<code>sub</code>、<code>max</code>、<code>min</code> 以及 <code>compare_and_swap</code> 等常用操作。完整的受支持原子操作列表可参阅 Numba CUDA 文档。</p>
+<p>下面的示例代码展示了如何利用原子内存访问计算数组中所有元素之和：每个线程块先将数组的一个切片加载到共享内存中，随后由每个线程块的单个线程计算块内局部和，再通过原子加法累加到全局结果数组 <code>s</code> 中。由于数据位于靠近 SM 计算单元的共享内存中，由单个线程执行局部累加通常仍具备尚可接受的性能。</p>
+<p><strong>Python</strong></p>
+<pre><code class="hljs language-python"><span class="hljs-keyword">import</span> numpy <span class="hljs-keyword">as</span> np
+<span class="hljs-keyword">from</span> numba <span class="hljs-keyword">import</span> cuda
+<span class="hljs-keyword">import</span> cupy <span class="hljs-keyword">as</span> cp
+
+<span class="hljs-meta">@cuda.jit</span>
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">sum_reduce</span>(<span class="hljs-params">a, s</span>):
+    <span class="hljs-comment">## create a shared array to support a block size up to 512 threads</span>
+    <span class="hljs-comment">## even though we&#x27;ll use fewer in this example</span>
+    shared_staging = cuda.shared.array(shape=<span class="hljs-number">512</span>, dtype=np.float32)
+
+    <span class="hljs-comment">## Load values into shared memory and then synchronize to make sure all loads completed</span>
+    shared_staging[cuda.threadIdx.x] = a[cuda.blockIdx.x*cuda.blockDim.x + cuda.threadIdx.x]
+    cuda.syncthreads()
+
+    <span class="hljs-comment">## only thread 0 of each block does the local additions, followed by a single</span>
+    <span class="hljs-comment">## atomic operation per thread block</span>
+    local_sum = <span class="hljs-built_in">float</span>(<span class="hljs-number">0.0</span>)
+    <span class="hljs-keyword">if</span> cuda.threadIdx.x == <span class="hljs-number">0</span>:
+        <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(cuda.blockDim.x):
+            local_sum = local_sum + shared_staging[i]
+        cuda.atomic.add(s, <span class="hljs-number">0</span>, local_sum)
+    
+
+array_length = <span class="hljs-number">2</span>**<span class="hljs-number">18</span>
+
+a = cp.ones(array_length)
+s = cp.zeros(<span class="hljs-number">1</span>, dtype=np.float32)
+
+block_size = <span class="hljs-number">256</span>
+grid_size = <span class="hljs-built_in">int</span>(array_length/block_size)
+sum_reduce[grid_size, block_size](a, s)
+
+s_host = cp.asnumpy(s)
+<span class="hljs-built_in">print</span>(<span class="hljs-string">f&quot;Sum is <span class="hljs-subst">{<span class="hljs-built_in">int</span>(s_host[<span class="hljs-number">0</span>])}</span>, expected <span class="hljs-subst">{array_length}</span>&quot;</span>)
+</code></pre>
+<p>在这个简单示例中，输入数组全为 <code>1</code>，因此正确的求和结果应等于 <code>array_length</code>。</p>
+<p>如果将代码中的：</p>
+<pre><code class="hljs language-python">cuda.atomic.add(s, <span class="hljs-number">0</span>, local_sum)
+</code></pre>
+<p>替换为非原子加法：</p>
+<pre><code class="hljs language-python">s[<span class="hljs-number">0</span>] = s[<span class="hljs-number">0</span>] + local_sum
+</code></pre>
+<p>对 <code>s[0]</code> 的访问便不再具备原子性，<code>s[0]</code> 的最终值将小于 <code>array_length</code>；不仅如此，结果在不同次运行之间、以及在不同 SM 数量的 GPU 上运行时都可能发生变化。这充分说明了原子内存访问在此类代码正确性保障中的必要性。</p>
+<div class="callout"><p><strong>注：</strong> 上述示例仅用于演示功能正确性，并非展示如何在 GPU 上编写峰值性能的归约（Reduction）算子。NVIDIA 提供的 CUDA 核心计算库（CCCL，CUDA Core Compute Libraries）为包括归约在内的众多原语提供了高度调优的高性能实现。出于开发效率与性能的双重考量，开发者应尽可能优先使用这些库原语，而非重复造轮子。在 Python 中，可通过 <code>cuda.coop</code> 包调用这些原语。</p>
+</div>
+<p>C++ 中也提供了类似的传统原子函数（详见第 5.4.5.1 节），但在现代 CUDA C++ 中，推荐使用类 <code>std::atomic</code> 风格的原子操作并将其视为最佳实践。</p>
+<h2 id="236-协作组">2.3.6. 协作组</h2>
+<p>协作组（Cooperative Groups）是 CUDA C++ 中提供的一套软件工具，允许应用程序自定义能够相互同步的线程分组，即便该线程分组跨越多个线程块、同一 GPU 上的多个网格，乃至跨越多个 GPU。通用 CUDA 编程模型允许同一线程块或线程块簇内的线程高效同步，但并未直接提供定义小于单个线程块或线程块簇的子分组的机制，也未提供跨线程块同步的原生机制与保证。</p>
+<p>协作组通过软件抽象同时补齐了这两方面的能力：它使应用程序能够创建跨越线程块与线程块簇边界的线程组（以及子块级线程组）。不过，跨块同步会伴随一定的语义限制和性能开销，具体细节将在“协作组”特性章节中详述。</p>
+<h2 id="237-核函数启动与占用率">2.3.7. 核函数启动与占用率</h2>
+<p>当启动一个 CUDA 核函数时，CUDA 线程依据启动时指定的执行配置被划分为线程块和网格。核函数一旦启动，硬件调度器就会开始将线程块分配给各个 SM 执行。具体哪个线程块被调度到哪个 SM 上执行，应用程序既无法控制也无法查询，且调度器不提供任何执行顺序保证；因此，程序绝对不能依赖特定的线程块调度顺序或方案来保证功能正确性。</p>
+<p>单个 SM 上能同时调度驻留的线程块数量，取决于每个线程块所需的硬件资源以及该 SM 所拥有的硬件资源上限。核函数刚启动时，只要 SM 还有未被其他线程块占用的足够硬件资源，调度器就会持续向各 SM 派发线程块。一旦所有 SM 均已达到容量上限、无法再接纳新的线程块，调度器就会等待，直到某些 SM 完成先前分配的线程块并释放资源，再继续向空出的 SM 派发后续线程块。如此往复，直至网格中的所有线程块全部调度并执行完毕。</p>
+<p>应用程序可通过 <code>cudaGetDeviceProperties</code> 查询每个 SM 和每个线程块的硬件资源上限。注意，以下限制分为<strong>每 SM 上限</strong>和<strong>每线程块上限</strong>两类：</p>
+<ul>
+<li><code>maxBlocksPerMultiProcessor</code>：单个 SM 可同时驻留的最大线程块数量；</li>
+<li><code>sharedMemPerMultiprocessor</code>：单个 SM 可用的共享内存总量（字节）；</li>
+<li><code>regsPerMultiprocessor</code>：单个 SM 可用的 32 位寄存器总数；</li>
+<li><code>maxThreadsPerMultiProcessor</code>：单个 SM 可同时驻留的最大线程总数；</li>
+<li><code>sharedMemPerBlock</code>：单个线程块可分配的最大共享内存量（字节）；</li>
+<li><code>regsPerBlock</code>：单个线程块可分配的最大 32 位寄存器数；</li>
+<li><code>maxThreadsPerBlock</code>：单个线程块可包含的最大线程数。</li>
+</ul>
+<p>GPU 架构的资源限制也可以通过 CUDA C++ 标准库中的 <code>cuda::arch_traits</code> 在编译期和运行期同时获取（参阅“查询特性与技术规格”章节）。</p>
+<p>CUDA 核函数的<strong>占用率（Occupancy）</strong>定义为：<strong>SM 上当前活跃的 Warp 数量与该 SM 硬件支持的最大活跃 Warp 数量之比</strong>。通常而言，尽可能提高占用率是一项良好的工程实践，因为更高的占用率有助于隐藏指令与访存延迟，进而提升性能。</p>
+<p>计算占用率需要同时掌握两项信息：上述 SM 硬件资源上限，以及目标 CUDA 核函数所需的资源量。要在编译阶段确定单个核函数的资源消耗，可向 <code>nvcc</code> 传入 <code>--resource-usage</code> 编译选项，编译器将打印该核函数所需的寄存器数与共享内存大小。</p>
+<p>作为示例，考虑计算能力 10.0（Compute Capability 10.0）的设备，其设备属性如表 2 所列：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>硬件资源属性</th>
+<th>数值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>maxBlocksPerMultiProcessor</code></td>
+<td>32</td>
+</tr>
+<tr>
+<td><code>sharedMemPerMultiprocessor</code></td>
+<td>233472</td>
+</tr>
+<tr>
+<td><code>regsPerMultiprocessor</code></td>
+<td>65536</td>
+</tr>
+<tr>
+<td><code>maxThreadsPerMultiProcessor</code></td>
+<td>2048</td>
+</tr>
+<tr>
+<td><code>sharedMemPerBlock</code></td>
+<td>49152</td>
+</tr>
+<tr>
+<td><code>regsPerBlock</code></td>
+<td>65536</td>
+</tr>
+<tr>
+<td><code>maxThreadsPerBlock</code></td>
+<td>1024</td>
+</tr>
+</tbody>
+</table></div>
+<p><em>表 2：计算能力 10.0（<code>sm_100</code>）设备的每 SM 与每线程块资源上限</em></p>
+<p>同样的数值也可通过 <code>cuda::arch_traits</code> 在编译期获取：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/devices&gt;</span></span>
+
+<span class="hljs-keyword">constexpr</span> <span class="hljs-keyword">auto</span> traits = cuda::<span class="hljs-built_in">arch_traits</span>&lt;cuda::arch_id::sm_100&gt;();
+
+<span class="hljs-keyword">static_assert</span>(traits.max_blocks_per_multiprocessor == <span class="hljs-number">32</span>);
+<span class="hljs-keyword">static_assert</span>(traits.max_shared_memory_per_multiprocessor == <span class="hljs-number">233472</span>);
+<span class="hljs-keyword">static_assert</span>(traits.max_registers_per_multiprocessor == <span class="hljs-number">65536</span>);
+<span class="hljs-keyword">static_assert</span>(traits.max_threads_per_multiprocessor == <span class="hljs-number">2048</span>);
+<span class="hljs-keyword">static_assert</span>(traits.max_shared_memory_per_block == <span class="hljs-number">49152</span>);
+<span class="hljs-keyword">static_assert</span>(traits.max_registers_per_block == <span class="hljs-number">65536</span>);
+<span class="hljs-keyword">static_assert</span>(traits.max_threads_per_block == <span class="hljs-number">1024</span>);
+</code></pre>
+<p>下面通过三个具体配置演示占用率计算：</p>
+<ol>
+<li><strong>受每 SM 最大线程数限制</strong>：如果核函数以 <code>testKernel&lt;&lt;&lt;512, 768&gt;&gt;&gt;()</code> 启动（每个线程块 768 个线程），每个 SM 一次最多只能执行 2 个线程块。由于 <code>maxThreadsPerMultiProcessor</code> 为 2048，第 3 个线程块会使总线程数达到 $768 \times 3 = 2304 > 2048$，调度器无法再分配第 3 个块。因此，占用率为 $(768 \times 2) / 2048 = 75\%$。</li>
+<li><strong>受每 SM 最大线程块数限制</strong>：如果核函数以 <code>testKernel&lt;&lt;&lt;512, 32&gt;&gt;&gt;()</code> 启动（每个线程块 32 个线程），SM 不会触及 <code>maxThreadsPerMultiProcessor</code> 上限，但因为 <code>maxBlocksPerMultiProcessor</code> 为 32，调度器最多只能向每个 SM 分配 32 个线程块。每个块 32 个线程，因此单个 SM 上驻留的总线程数为 $32 \times 32 = 1024$。考虑到计算能力 10.0 的 SM 最多支持 2048 个驻留线程，此时的占用率为 $1024 / 2048 = 50\%$。</li>
+<li><strong>受每 SM 共享内存总量限制</strong>：同样的分析适用于共享内存。例如，若一个核函数每个线程块使用 100 KB（102,400 字节）共享内存，调度器在每个 SM 上最多只能驻留 2 个线程块——因为第 3 个线程块会使总共享内存需求达到 300 KB，超出了 SM 可用的 233,472 字节上限。</li>
+</ol>
+<p>每个线程块的线程数和共享内存用量均由程序员显式控制，可以通过调整它们来达到期望的占用率。程序员对寄存器用量的直接控制相对有限，通常由编译器和运行时自动优化寄存器分配。不过，程序员仍可通过向 <code>nvcc</code> 传递 <code>--maxrregcount</code> 选项来限定寄存器使用上限。若核函数实际所需寄存器超过该上限，编译器很可能会将部分变量溢出到局部内存，从而改变核函数的性能特征。在某些情况下，尽管发生了寄存器溢出，限制寄存器数量允许 SM 同时调度更多线程块、显著提升占用率，最终仍可能带来净性能提升。</p>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../02-02-intro-to-cuda-python/"><span class="pager-dir">← 上一节 (2.2)</span><span class="pager-title">2.2 CUDA Python 入门</span></a>
+        <a class="pager-card next" href="../02-04-writing-tile-kernels/"><span class="pager-dir">下一节 (2.4) →</span><span class="pager-title">2.4 编写 Tile 内核</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#231-simt-基础">2.3.1. SIMT 基础</a></li><li class="toc-h2"><a href="#232-线程层次结构">2.3.2. 线程层次结构</a></li><li class="toc-h3"><a href="#2321-线程块同步">2.3.2.1. 线程块同步</a></li><li class="toc-h2"><a href="#233-gpu-设备内存空间">2.3.3. GPU 设备内存空间</a></li><li class="toc-h3"><a href="#2331-全局内存">2.3.3.1. 全局内存</a></li><li class="toc-h3"><a href="#2332-共享内存">2.3.3.2. 共享内存</a></li><li class="toc-h3"><a href="#2333-寄存器">2.3.3.3. 寄存器</a></li><li class="toc-h3"><a href="#2334-局部内存">2.3.3.4. 局部内存</a></li><li class="toc-h3"><a href="#2335-常量内存">2.3.3.5. 常量内存</a></li><li class="toc-h3"><a href="#2336-缓存">2.3.3.6. 缓存</a></li><li class="toc-h3"><a href="#2337-纹理内存与表面内存">2.3.3.7. 纹理内存与表面内存</a></li><li class="toc-h3"><a href="#2338-分布式共享内存">2.3.3.8. 分布式共享内存</a></li><li class="toc-h2"><a href="#234-内存性能">2.3.4. 内存性能</a></li><li class="toc-h3"><a href="#2341-合并全局内存访问">2.3.4.1. 合并全局内存访问</a></li><li class="toc-h3"><a href="#2342-共享内存访问模式">2.3.4.2. 共享内存访问模式</a></li><li class="toc-h2"><a href="#235-原子操作">2.3.5. 原子操作</a></li><li class="toc-h3"><a href="#2351-类-c-stdatomic-原子操作">2.3.5.1. 类 C++ std::atomic 原子操作</a></li><li class="toc-h3"><a href="#2352-python-中的内存原子操作">2.3.5.2. Python 中的内存原子操作</a></li><li class="toc-h2"><a href="#236-协作组">2.3.6. 协作组</a></li><li class="toc-h2"><a href="#237-核函数启动与占用率">2.3.7. 核函数启动与占用率</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

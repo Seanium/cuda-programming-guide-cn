@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4.4 协作线程组（Cooperative Groups） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="可组合的线程分组抽象、Warp/Block/Cluster/Grid 同步与集合原语" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/04-04-cooperative-groups/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link active" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">4.4 · 完整译文版</div>
+        <h1 class="chapter-title">4.4 协作线程组（Cooperative Groups）</h1>
+        <p class="chapter-subtitle">可组合的线程分组抽象、Warp/Block/Cluster/Grid 同步与集合原语</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/04-04-cooperative-groups/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>本节全面介绍 CUDA 编程模型中的协作组（Cooperative Groups）扩展机制，涵盖协作组句柄与成员函数、隐式组获取与使用规范、通过分区原语构建细粒度子组、多粒度同步与分阶段屏障（Barrier）、规约/扫描/单线程调用等集合操作（Collective Operations）、基于 <code>memcpy_async</code> 的异步数据搬运，以及使用 <code>cudaLaunchCooperativeKernel</code> 实现网格级大规模协作同步的运行时要求。</p>
+<h2 id="441-简介introduction">4.4.1 简介（Introduction）</h2>
+<p>协作组（Cooperative Groups）是 CUDA 编程模型的一项扩展，用于组织相互协作的线程组。协作组使开发者能够灵活控制线程协作的粒度，从而表达更丰富、更高效的并行分解模式。此外，协作组还内置了常见并行原语的实现，例如扫描（Scan）与并行规约（Parallel Reduce）。</p>
+<p>从历史上看，CUDA 编程模型仅提供了一种单一且简单的协作线程同步原语：通过 <code>__syncthreads()</code> 内置函数（Intrinsic Function）对单个线程块（Thread Block）内的所有线程执行屏障同步。为了表达更广泛的并行交互模式，许多追求极致性能的程序员不得不自行编写临时性（Ad Hoc）且缺乏安全保障的底层原语，以实现单个 Warp 内部或同一 GPU 上多个线程块之间的线程同步。尽管这类手工优化往往能带来可观的性能收益，却也导致了大量脆弱代码的持续累积——这些代码编写、调优以及跨代 GPU 架构维护的成本都极为高昂。协作组为此提供了一种安全且面向未来架构演进的机制，帮助开发者编写高性能并行代码。</p>
+<p>完整的协作组接口说明请参阅《Cooperative Groups API》文档。</p>
+<h2 id="442-协作组句柄与成员函数cooperative-group-handle-amp-member-functions">4.4.2 协作组句柄与成员函数（Cooperative Group Handle &amp; Member Functions）</h2>
+<p>协作组通过<strong>协作组句柄</strong>（Cooperative Group Handle，基类抽象为 <code>thread_group</code> 及各具体派生句柄类型）进行管理。借助协作组句柄，参与协作的线程可以查询自身在组内的位置、线程组规模以及其他组属性信息。部分常用的组成员函数如下表所示：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>访问器（Accessor）</th>
+<th>返回值（Returns）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>thread_rank()</code></td>
+<td>调用线程在当前协作组中的线性序号（Rank）。</td>
+</tr>
+<tr>
+<td><code>num_threads()</code></td>
+<td>当前协作组中包含的线程总数。</td>
+</tr>
+<tr>
+<td><code>thread_index()</code></td>
+<td>线程在已启动线程块内的三维索引。</td>
+</tr>
+<tr>
+<td><code>dim_threads()</code></td>
+<td>已启动线程块的三维尺寸（以线程为单位）。</td>
+</tr>
+</tbody>
+</table></div>
+<p>完整的成员函数列表请参阅《Cooperative Groups API》文档。</p>
+<h2 id="443-默认行为与无显式组执行default-behavior-groupless-execution">4.4.3 默认行为与无显式组执行（Default Behavior / Groupless Execution）</h2>
+<p>代表网格（Grid）与线程块（Thread Block）的协作组会根据核函数（Kernel）的启动配置隐式创建。这些“隐式”线程组构成了一个起点，开发者可以在此基础上将其显式分解为更细粒度的子组。可通过以下方法获取隐式协作组句柄：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>访问器（Accessor）</th>
+<th>线程组作用域（Group Scope）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>this_thread_block()</code></td>
+<td>返回包含当前线程块内所有线程的线程组句柄（<code>thread_block</code>）。</td>
+</tr>
+<tr>
+<td><code>this_grid()</code></td>
+<td>返回包含当前网格内所有线程的线程组句柄（<code>grid_group</code>）。</td>
+</tr>
+<tr>
+<td><code>coalesced_threads()</code> [1]</td>
+<td>返回包含当前 Warp 内所有处于活跃状态（Active）线程的线程组句柄（<code>coalesced_group</code>）。</td>
+</tr>
+<tr>
+<td><code>this_cluster()</code> [2]</td>
+<td>返回包含当前线程块簇（Cluster）内所有线程的线程组句柄（<code>cluster_group</code>）。</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>[1]</strong> <code>coalesced_threads()</code> 操作返回在该时间点处于活跃状态的线程集合，但并不保证具体返回哪些线程（只要它们处于活跃状态即可），也不保证这些线程在整个执行过程中会始终保持合并（Coalesced）状态。</p>
+<p><strong>[2]</strong> 当启动的网格并非 Cluster 网格时，<code>this_cluster()</code> 默认假定为 $1 \times 1 \times 1$ 的线程块簇。该功能需要计算能力（Compute Capability）9.0 或更高版本，可通过 <code>cuda::arch_traits</code> 的 <code>cluster_supported</code> 字段查询支持情况。</p>
+</blockquote>
+<p>更多信息请参阅《Cooperative Groups API》文档。</p>
+<h3 id="4431-尽早创建隐式组句柄create-implicit-group-handles-as-early-as-possible">4.4.3.1 尽早创建隐式组句柄（Create Implicit Group Handles As Early As Possible）</h3>
+<p>为了获得最佳性能，建议在核函数执行初期（在任何条件分支发生之前）尽早创建隐式线程组句柄，并在整个核函数生命周期内复用该句柄。</p>
+<h3 id="4432-仅通过引用传递组句柄only-pass-group-handles-by-reference">4.4.3.2 仅通过引用传递组句柄（Only Pass Group Handles by Reference）</h3>
+<p>在将线程组句柄传递给函数时，建议始终通过<strong>引用</strong>（By Reference）进行传递。由于协作组句柄没有默认构造函数，因此必须在声明时立即初始化；此外，官方不鼓励对协作组句柄执行拷贝构造（Copy-Constructing）。</p>
+<h2 id="444-创建协作组creating-cooperative-groups">4.4.4 创建协作组（Creating Cooperative Groups）</h2>
+<p>新的协作组是通过对父组（Parent Group）进行<strong>分区</strong>（Partitioning）来创建的。对线程组执行分区操作后，系统会生成一个新的组句柄以管理划分出的子组。开发者可使用以下分区操作：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>分区类型（Partition Type）</th>
+<th>描述（Description）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tiled_partition</code></td>
+<td>将父组划分为一系列固定大小的子组，子组按一维行优先（Row-Major）顺序排列。</td>
+</tr>
+<tr>
+<td><code>labeled_partition</code></td>
+<td>根据条件标签（Label，可为任意整型类型）将父组划分为一维子组。</td>
+</tr>
+<tr>
+<td><code>binary_partition</code></td>
+<td><code>labeled_partition</code> 的特化形式，其标签取值仅限 <code>0</code> 或 <code>1</code>。</td>
+</tr>
+</tbody>
+</table></div>
+<p>以下示例展示了如何创建一个瓦片分区（Tiled Partition）：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">namespace</span> cg = cooperative_groups;
+<span class="hljs-comment">// Obtain the current thread&#x27;s cooperative group</span>
+cg::thread_block my_group = cg::this_thread_block();
+
+<span class="hljs-comment">// Partition the cooperative group into tiles of size 8</span>
+cg::thread_block_tile&lt;<span class="hljs-number">8</span>&gt; my_subgroup = cg::<span class="hljs-built_in">tiled_partition</span>&lt;<span class="hljs-number">8</span>&gt;(my_group);
+
+<span class="hljs-comment">// do work as my_subgroup</span>
+</code></pre>
+<p>具体应选用何种分区策略取决于实际计算上下文。更多信息请参阅《Cooperative Groups API》文档。</p>
+<h3 id="4441-避免创建组时的隐患avoiding-group-creation-hazards">4.4.4.1 避免创建组时的隐患（Avoiding Group Creation Hazards）</h3>
+<p>对线程组进行分区是一项<strong>集合操作</strong>（Collective Operation），父组中的所有线程都必须共同参与。如果在并非所有线程都会进入的条件分支内部创建协作组，可能会导致死锁（Deadlock）或数据损坏（Data Corruption）。</p>
+<h2 id="445-同步synchronization">4.4.5 同步（Synchronization）</h2>
+<p>在引入协作组之前，CUDA 编程模型仅允许线程块之间在核函数执行结束的边界处进行同步。协作组使开发者能够在不同粒度上对协作线程组执行同步操作。</p>
+<h3 id="4451-同步原语-syncsync">4.4.5.1 同步原语 <code>sync()</code>（Sync）</h3>
+<p>开发者可以通过调用集合函数 <code>sync()</code> 来同步一个线程组。与 <code>__syncthreads()</code> 类似，<code>sync()</code> 函数提供以下两项保证：</p>
+<ul>
+<li>组内所有线程在同步点之前发起的内存访问（例如读操作与写操作），在同步点之后对组内所有线程均可见。</li>
+<li>必须等待组内所有线程全部到达该同步点，之后才允许任意线程继续向后执行。</li>
+</ul>
+<p>以下示例展示了一个等价于 <code>__syncthreads()</code> 的 <code>cooperative_groups::sync()</code> 用法：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">namespace</span> cg = cooperative_groups;
+
+cg::thread_block my_group = cg::this_thread_block();
+
+<span class="hljs-comment">// Synchronize threads in the block</span>
+cg::<span class="hljs-built_in">sync</span>(my_group);
+</code></pre>
+<p>协作组还可用于对整个网格执行同步。自 CUDA 13 起，协作组不再支持跨多设备（Multi-Device）同步。有关详细信息，请参阅第 4.4.8 节“大规模协作组”。</p>
+<p>有关同步的更多信息请参阅《Cooperative Groups API》文档。</p>
+<h3 id="4452-屏障barriers">4.4.5.2 屏障（Barriers）</h3>
+<p>协作组提供了一套与 <code>cuda::barrier</code> 类似的屏障（Barrier）API，可用于实现更高级的同步控制。协作组屏障 API 与 <code>cuda::barrier</code> 存在以下几点核心差异：</p>
+<ul>
+<li>协作组屏障会自动完成初始化。</li>
+<li>在每个同步阶段（Phase）中，组内所有线程都必须执行一次到达（Arrive）与等待（Wait）操作。</li>
+<li><code>barrier_arrive</code> 会返回一个 <code>arrival_token</code> 对象，该对象必须传入对应的 <code>barrier_wait</code> 调用中；<code>arrival_token</code> 在传入后即被消耗，不可重复使用。</li>
+</ul>
+<p>使用协作组屏障时，程序员必须注意规避以下风险：</p>
+<ul>
+<li>线程组在调用 <code>barrier_arrive</code> 之后、调用 <code>barrier_wait</code> 之前，不允许执行任何集合操作（Collective Operations）。</li>
+<li><code>barrier_wait</code> 仅保证组内所有线程均已调用 <code>barrier_arrive</code>，<strong>并不保证</strong>所有线程均已调用 <code>barrier_wait</code>。</li>
+</ul>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">namespace</span> cg = cooperative_groups;
+
+cg::thread_block my_group = this_block();
+cg::cluster_group cluster = this_cluster();
+
+<span class="hljs-keyword">auto</span> token = cluster.<span class="hljs-built_in">barrier_arrive</span>();
+
+<span class="hljs-comment">// Optional: Do some local processing to hide the synchronization latency</span>
+     <span class="hljs-built_in">local_processing</span>(my_group);
+
+<span class="hljs-comment">// Make sure all other blocks in the cluster are running and initialized shared data before accessing dsmem</span>
+cluster.<span class="hljs-built_in">barrier_wait</span>(std::<span class="hljs-built_in">move</span>(token));
+</code></pre>
+<h2 id="446-集合操作collective-operations">4.4.6 集合操作（Collective Operations）</h2>
+<p>协作组内置了一组可由线程组共同执行的集合操作（Collective Operations）。这些操作要求指定线程组中的所有线程共同参与才能完成。</p>
+<p>除非《Cooperative Groups API》文档中明确允许传入不同值，否则线程组内的所有线程在每次集合调用时，必须为对应的参数传入相同的值；若违反该约束，调用行为将是未定义的（Undefined Behavior）。</p>
+<h3 id="4461-规约reduce">4.4.6.1 规约（Reduce）</h3>
+<p><code>reduce</code> 函数用于对指定线程组中各个线程提供的数据执行并行规约。规约运算的类型必须通过下表所示的算子（Operator）之一来指定：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>算子（Operator）</th>
+<th>返回值（Returns）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>plus</code></td>
+<td>组内所有元素之和</td>
+</tr>
+<tr>
+<td><code>less</code></td>
+<td>最小值</td>
+</tr>
+<tr>
+<td><code>greater</code></td>
+<td>最大值</td>
+</tr>
+<tr>
+<td><code>bit_and</code></td>
+<td>按位与（Bitwise AND）规约结果</td>
+</tr>
+<tr>
+<td><code>bit_or</code></td>
+<td>按位或（Bitwise OR）规约结果</td>
+</tr>
+<tr>
+<td><code>bit_xor</code></td>
+<td>按位异或（Bitwise XOR）规约结果</td>
+</tr>
+</tbody>
+</table></div>
+<p>当底层硬件支持时，规约操作会自动启用硬件加速（要求计算能力 8.0 及以上，可通过 <code>cuda::arch_traits</code> 的 <code>redux_intrinsic</code> 字段查询）。对于不支持硬件加速的旧架构硬件，系统会自动回退到软件实现。需要注意的是，硬件加速仅支持 4 字节（4B）数据类型。</p>
+<p>关于规约的更多信息请参阅《Cooperative Groups API》文档。</p>
+<p>以下示例展示了如何使用 <code>cooperative_groups::reduce()</code> 执行线程块级别的求和规约：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">namespace</span> cg = cooperative_groups;
+
+cg::thread_block my_group = cg::this_thread_block();
+
+<span class="hljs-type">int</span> val = data[threadIdx.x];
+
+<span class="hljs-type">int</span> sum = cg::<span class="hljs-built_in">reduce</span>(my_group, val, cg::<span class="hljs-built_in">plus</span>&lt;<span class="hljs-type">int</span>&gt;());
+
+<span class="hljs-comment">// Store the result from the reduction</span>
+<span class="hljs-keyword">if</span> (my_group.<span class="hljs-built_in">thread_rank</span>() == <span class="hljs-number">0</span>) {
+   result[blockIdx.x] = sum;
+}
+</code></pre>
+<h3 id="4462-扫描scans">4.4.6.2 扫描（Scans）</h3>
+<p>协作组提供了 <code>inclusive_scan</code>（包含式前缀扫描）与 <code>exclusive_scan</code>（独占式前缀扫描）的实现，且均支持任意规模的线程组。这些函数会对指定线程组中每个线程提供的数据执行扫描操作。</p>
+<p>程序员可以按需指定规约算子，可选算子同上文“规约算子表”所示。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">namespace</span> cg = cooperative_groups;
+
+cg::thread_block my_group = cg::this_thread_block();
+
+<span class="hljs-type">int</span> val = data[my_group.<span class="hljs-built_in">thread_rank</span>()];
+
+<span class="hljs-type">int</span> exclusive_sum = cg::<span class="hljs-built_in">exclusive_scan</span>(my_group, val, cg::<span class="hljs-built_in">plus</span>&lt;<span class="hljs-type">int</span>&gt;());
+
+result[my_group.<span class="hljs-built_in">thread_rank</span>()] = exclusive_sum;
+</code></pre>
+<p>关于扫描操作的更多信息请参阅《Cooperative Groups Scan API》文档。</p>
+<h3 id="4463-单线程调用invoke-one">4.4.6.3 单线程调用（Invoke One）</h3>
+<p>当线程组需要由单个线程代表全组执行一段串行工作时，协作组提供了 <code>invoke_one</code> 函数：</p>
+<ul>
+<li><code>invoke_one</code> 会从调用组中任选一个线程，由该线程使用传入的参数调用指定的可调用对象（Invocable Function）。</li>
+<li><code>invoke_one_broadcast</code> 的行为与 <code>invoke_one</code> 相同，但会将该次调用的返回值广播给组内的所有线程。</li>
+</ul>
+<p>线程选择机制不保证具有确定性（Non-Deterministic）。</p>
+<p>以下示例展示了 <code>invoke_one</code> 的基本用法：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">namespace</span> cg = cooperative_groups;
+cg::thread_block my_group = cg::this_thread_block();
+
+<span class="hljs-comment">// Ensure only one thread in the thread block prints the message</span>
+cg::<span class="hljs-built_in">invoke_one</span>(my_group, []() {
+   <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Hello from one thread in the block!&quot;</span>);
+});
+
+<span class="hljs-comment">// Synchronize to make sure all threads wait until the message is printed</span>
+cg::<span class="hljs-built_in">sync</span>(my_group);
+</code></pre>
+<p>在传入的可调用函数内部，<strong>不允许</strong>在当前调用组内部进行线程通信或同步；但允许与当前调用组之外的线程进行通信。</p>
+<h2 id="447-异步数据搬运asynchronous-data-movement">4.4.7 异步数据搬运（Asynchronous Data Movement）</h2>
+<p>CUDA 协作组中的 <code>memcpy_async</code> 功能支持在全局内存（Global Memory）与共享内存（Shared Memory）之间执行异步内存拷贝。<code>memcpy_async</code> 尤其适用于优化内存传输，并通过将数据搬运与计算重叠（Overlap）来提升整体性能。</p>
+<p><code>memcpy_async</code> 函数用于发起从全局内存到共享内存的异步加载操作，其设计定位类似于“预取（Prefetch）”，即在实际消费数据之前提前将数据加载到片上内存。</p>
+<p><code>wait</code> 函数会强制组内所有线程等待异步内存传输完成。在访问共享内存中的目标数据之前，组内所有线程都必须调用 <code>wait</code>。</p>
+<p>以下示例展示了如何使用 <code>memcpy_async</code> 与 <code>wait</code> 进行数据预取：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">namespace</span> cg = cooperative_groups;
+
+cg::thread_group my_group = cg::this_thread_block();
+
+__shared__ <span class="hljs-type">int</span> shared_data[];
+
+<span class="hljs-comment">// Perform an asynchronous copy from global memory to shared memory</span>
+cg::<span class="hljs-built_in">memcpy_async</span>(my_group, shared_data + my_group.<span class="hljs-built_in">rank</span>(), input + my_group.<span class="hljs-built_in">rank</span>(), <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">int</span>));
+
+<span class="hljs-comment">// Hide latency by doing work here. Cannot use shared_data</span>
+
+<span class="hljs-comment">// Wait for the asynchronous copy to complete</span>
+cg::<span class="hljs-built_in">wait</span>(my_group);
+
+<span class="hljs-comment">// Prefetched data is now available</span>
+</code></pre>
+<p>更多信息请参阅《Cooperative Groups API》文档。</p>
+<h3 id="4471-memcpyasync-的内存对齐要求memcpy-async-alignment-requirements">4.4.7.1 <code>memcpy_async</code> 的内存对齐要求（Memcpy Async Alignment Requirements）</h3>
+<p>只有当源地址位于全局内存、目标地址位于共享内存，且两者均至少满足 <strong>4 字节对齐</strong>（4-Byte Aligned）时，<code>memcpy_async</code> 才会以异步方式执行。为获得最佳性能，建议同时将共享内存与全局内存均按 <strong>16 字节对齐</strong>（16-Byte Alignment）。</p>
+<h2 id="448-大规模协作组large-scale-groups">4.4.8 大规模协作组（Large Scale Groups）</h2>
+<p>协作组支持跨越整个网格（Grid）的大规模线程组。前文介绍的所有协作组功能均适用于此类大规模组，但存在一项关键例外：对整个网格执行同步必须使用运行时启动接口 <code>cudaLaunchCooperativeKernel</code>。</p>
+<p>自 CUDA 13 起，与协作组相关的多设备启动 API 及对应参考内容均已移除。</p>
+<h3 id="4481-何时使用-cudalaunchcooperativekernelwhen-to-use-cudalaunchcooperativekernel">4.4.8.1 何时使用 <code>cudaLaunchCooperativeKernel</code>（When to use <code>cudaLaunchCooperativeKernel</code>）</h3>
+<p><code>cudaLaunchCooperativeKernel</code> 是 CUDA 运行时 API 函数，用于在单设备上启动采用协作组的核函数，专门面向需要<strong>跨线程块同步</strong>（Inter-Block Synchronization）的核函数。该函数确保核函数中的所有线程能够在整个网格范围内同步并协作——这在仅支持单个线程块内部同步的传统 CUDA 核函数中是无法实现的。<code>cudaLaunchCooperativeKernel</code> 保证核函数启动具有原子性（Atomic）：即只要该 API 调用返回成功，指定数量的线程块便会全部在目标设备上启动。</p>
+<p>良好的工程实践是在调用前先查询设备属性 <code>cudaDevAttrCooperativeLaunch</code>，以确认目标设备支持协作启动：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-type">int</span> dev = <span class="hljs-number">0</span>;
+<span class="hljs-type">int</span> supportsCoopLaunch = <span class="hljs-number">0</span>;
+<span class="hljs-built_in">cudaDeviceGetAttribute</span>(&amp;supportsCoopLaunch, cudaDevAttrCooperativeLaunch, dev);
+</code></pre>
+<p>如果设备 0 支持该特性，上述代码会将 <code>supportsCoopLaunch</code> 设为 <code>1</code>。该特性仅支持计算能力 6.0 及以上的设备。此外，运行环境还必须满足以下条件之一：</p>
+<ul>
+<li>未启用 MPS（Multi-Process Service）的 Linux 平台；</li>
+<li>启用了 MPS 且设备计算能力为 7.0 或更高的 Linux 平台；</li>
+<li>最新版本的 Windows 平台。</li>
+</ul>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../04-03-stream-ordered-memory-allocation/"><span class="pager-dir">← 上一节 (4.3)</span><span class="pager-title">4.3 流有序内存分配器</span></a>
+        <a class="pager-card next" href="../04-05-programmatic-dependent-launch/"><span class="pager-dir">下一节 (4.5) →</span><span class="pager-title">4.5 程序化依赖启动 (PDL)</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#441-简介introduction">4.4.1 简介（Introduction）</a></li><li class="toc-h2"><a href="#442-协作组句柄与成员函数cooperative-group-handle-amp-member-functions">4.4.2 协作组句柄与成员函数（Cooperative Group Handle &amp;amp; Member Functions）</a></li><li class="toc-h2"><a href="#443-默认行为与无显式组执行default-behavior-groupless-execution">4.4.3 默认行为与无显式组执行（Default Behavior / Groupless Execution）</a></li><li class="toc-h3"><a href="#4431-尽早创建隐式组句柄create-implicit-group-handles-as-early-as-possible">4.4.3.1 尽早创建隐式组句柄（Create Implicit Group Handles As Early As Possible）</a></li><li class="toc-h3"><a href="#4432-仅通过引用传递组句柄only-pass-group-handles-by-reference">4.4.3.2 仅通过引用传递组句柄（Only Pass Group Handles by Reference）</a></li><li class="toc-h2"><a href="#444-创建协作组creating-cooperative-groups">4.4.4 创建协作组（Creating Cooperative Groups）</a></li><li class="toc-h3"><a href="#4441-避免创建组时的隐患avoiding-group-creation-hazards">4.4.4.1 避免创建组时的隐患（Avoiding Group Creation Hazards）</a></li><li class="toc-h2"><a href="#445-同步synchronization">4.4.5 同步（Synchronization）</a></li><li class="toc-h3"><a href="#4451-同步原语-syncsync">4.4.5.1 同步原语 sync()（Sync）</a></li><li class="toc-h3"><a href="#4452-屏障barriers">4.4.5.2 屏障（Barriers）</a></li><li class="toc-h2"><a href="#446-集合操作collective-operations">4.4.6 集合操作（Collective Operations）</a></li><li class="toc-h3"><a href="#4461-规约reduce">4.4.6.1 规约（Reduce）</a></li><li class="toc-h3"><a href="#4462-扫描scans">4.4.6.2 扫描（Scans）</a></li><li class="toc-h3"><a href="#4463-单线程调用invoke-one">4.4.6.3 单线程调用（Invoke One）</a></li><li class="toc-h2"><a href="#447-异步数据搬运asynchronous-data-movement">4.4.7 异步数据搬运（Asynchronous Data Movement）</a></li><li class="toc-h3"><a href="#4471-memcpyasync-的内存对齐要求memcpy-async-alignment-requirements">4.4.7.1 memcpy_async 的内存对齐要求（Memcpy Async Alignment Requirements）</a></li><li class="toc-h2"><a href="#448-大规模协作组large-scale-groups">4.4.8 大规模协作组（Large Scale Groups）</a></li><li class="toc-h3"><a href="#4481-何时使用-cudalaunchcooperativekernelwhen-to-use-cudalaunchcooperativekernel">4.4.8.1 何时使用 cudaLaunchCooperativeKernel（When to use cudaLaunchCooperativeKernel）</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

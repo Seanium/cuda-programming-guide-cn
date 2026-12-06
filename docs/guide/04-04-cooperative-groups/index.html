@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4.4 协作线程组（Cooperative Groups） · 交互精学版 · CUDA Programming Guide</title>
+  <meta name="description" content="可组合的线程分组抽象、Warp/Block/Cluster/Grid 同步与集合原语" />
+  <link rel="stylesheet" href="../../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>交互精学版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="./" class="active">交互精学版</a>
+        <a href="../../04-04-cooperative-groups/" class="">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link active" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">4.4 · 交互精学版</div>
+        <h1 class="chapter-title">4.4 协作线程组（Cooperative Groups）</h1>
+        <p class="chapter-subtitle">可组合的线程分组抽象、Warp/Block/Cluster/Grid 同步与集合原语</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../../04-04-cooperative-groups/">切换至完整译文版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>本精学指南从硬件微架构、PTX 指令语义与形式化死锁分析的视角，深度拆解 CUDA <strong>协作组（Cooperative Groups，CG）</strong> 编程模型。通过本页，你将掌握：为什么显式 <code>thread_group</code> 参数能够从根本上消除模块化设备库中的 <code>__syncthreads()</code> 分支死锁；从 <code>coalesced_group</code> 到 <code>grid_group</code> 每一层协作组到底映射到哪条精确的 PTX 同步原语与硬件内存可见性域；<code>redux.sync</code> / <code>cp.async</code> / <code>barrier.cluster</code> 的底层加速机制；以及如何通过 <code>cudaOccupancyMaxActiveBlocksPerMultiprocessor</code> 严格推导网格级同步的硬件驻留上限。</p>
+<h2 id="1-系统定位与学习地图从隐式固定粒度到显式可组合协作">1. 系统定位与学习地图：从隐式固定粒度到显式可组合协作</h2>
+<p>在 CUDA 早期执行模型中，线程同步存在严重的<strong>粒度断层</strong>：</p>
+<ul>
+<li><strong>向下过粗</strong>：单个线程块内只有 <code>__syncthreads()</code> 一种安全同步原语，强行以整个 CTA（Cooperative Thread Array）为边界同步；开发者若想做 Warp 级（32 线程）或子 Warp 级（4/8/16 线程）协作，只能依赖未受规范保障的“隐式 Warp 锁步（Warp-Synchronous）”假设。从 Volta（SM 7.0）引入<strong>独立线程调度（Independent Thread Scheduling，ITS）</strong> 后，这类隐式锁步假设彻底失效。</li>
+<li><strong>向上缺失</strong>：跨线程块同步只能依赖结束当前核函数并启动下一个核函数（Kernel Boundary），每次切换都会产生全局内存写回、L1/SMEM 失效与 Host-Device 启动延迟；而开发者手工编写的全局原子自旋屏障（Spin-Wait Barrier）极易因 SM 驻留名额不足而触发永久死锁。</li>
+</ul>
+<p><strong>Cooperative Groups 的核心工程价值</strong>在于将“参与协作的线程集合”从隐式硬件假设提升为一等公民（First-Class C++ Handle），从而在<strong>编译期类型系统</strong>与<strong>硬件执行层级</strong>之间建立严格映射：</p>
+<ul>
+<li><strong>可组合性（Composability）</strong>：设备库函数显式接收协作组句柄，彻底消灭隐藏的整块同步依赖。</li>
+<li><strong>零开销抽象（Zero-Cost Abstraction）</strong>：静态瓦片 <code>thread_block_tile&lt;N&gt;</code>（$N \le 32$）在编译期展开为单条 Warp Shuffle / Redux 指令，不占用任何额外共享内存。</li>
+<li><strong>跨代前向兼容</strong>：同一套 <code>cg::reduce</code>、<code>cg::memcpy_async</code>、<code>cluster.barrier_arrive()</code> 接口在 Volta、Ampere（<code>redux.sync</code> / <code>cp.async</code>）、Hopper/Blackwell（<code>barrier.cluster</code> / <code>elect.sync</code>）上自动调度最优硬件指令。</li>
+</ul>
+<hr>
+<h2 id="2-形式化证明为何显式-threadgroup-参数能够消除-syncthreads-分支死锁">2. 形式化证明：为何显式 <code>thread_group</code> 参数能够消除 <code>__syncthreads()</code> 分支死锁</h2>
+<h3 id="21-经典反例模块化设备库中的隐式同步死锁">2.1 经典反例：模块化设备库中的隐式同步死锁</h3>
+<p>考虑一个被封装在通用设备数学库中的规约函数，其内部使用传统 <code>__syncthreads()</code>：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// ❌ 脆弱的传统设备库接口：同步作用域被隐式硬编码为整个 thread_block</span>
+<span class="hljs-function">__device__ <span class="hljs-type">int</span> <span class="hljs-title">unsafe_block_sum</span><span class="hljs-params">(<span class="hljs-type">int</span>* smem, <span class="hljs-type">int</span> val)</span> </span>{
+    <span class="hljs-type">int</span> tid = threadIdx.x;
+    smem[tid] = val;
+    __syncthreads(); <span class="hljs-comment">// 隐式要求 CTA 内全部 blockDim.x 个线程必须到达！</span>
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> stride = blockDim.x / <span class="hljs-number">2</span>; stride &gt; <span class="hljs-number">0</span>; stride &gt;&gt;= <span class="hljs-number">1</span>) {
+        <span class="hljs-keyword">if</span> (tid &lt; stride) smem[tid] += smem[tid + stride];
+        __syncthreads();
+    }
+    <span class="hljs-keyword">return</span> smem[<span class="hljs-number">0</span>];
+}
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">caller_kernel</span><span class="hljs-params">(<span class="hljs-type">const</span> <span class="hljs-type">int</span>* in, <span class="hljs-type">int</span>* out, <span class="hljs-type">int</span> N)</span> </span>{
+    __shared__ <span class="hljs-type">int</span> smem[<span class="hljs-number">256</span>];
+    <span class="hljs-type">int</span> gid = blockIdx.x * blockDim.x + threadIdx.x;
+    <span class="hljs-comment">// 调用者仅让有效数据范围内的线程调用库函数——当最后一个 block 中 N % 256 != 0 时立即死锁！</span>
+    <span class="hljs-keyword">if</span> (gid &lt; N) {
+        <span class="hljs-type">int</span> s = <span class="hljs-built_in">unsafe_block_sum</span>(smem, in[gid]);
+        <span class="hljs-keyword">if</span> (threadIdx.x == <span class="hljs-number">0</span>) out[blockIdx.x] = s;
+    }
+}
+</code></pre>
+<h3 id="22-形式化死锁充要条件与-threadgroup-消解证明">2.2 形式化死锁充要条件与 <code>thread_group</code> 消解证明</h3>
+<p>设当前线程块（CTA）内的全部线程集合为 $B$（$|B| = \text{blockDim}.x \cdot \text{blockDim}.y \cdot \text{blockDim}.z$）。在任意程序点 $p$ 处，执行路径到达 $p$ 的活跃线程子集记为 $A(p) \subseteq B$；任意屏障原语 $\beta$ 内部硬件计数器所等待的预期参与线程集合（Synchronization Domain）记为 $D(\beta)$。</p>
+<p><strong>命题 1（屏障无死锁必要条件）</strong>：硬件屏障 $\beta$ 在程序点 $p$ 能够有限步内完成释放，当且仅当实际到达集合覆盖硬件预期参与集合：</p>
+<p>\[D(\beta) \subseteq A(p)\]</p>
+<p>且在无重复重入（Single-Phase Barrier）语义下，严格满足集合相等不变式：</p>
+<p>\[A(p) = D(\beta)\]</p>
+<p><strong>证明传统 <code>__syncthreads()</code> 破坏模块化可组合性</strong>：</p>
+<ol>
+<li>在 PTX 层面，<code>__syncthreads()</code> 固定编译为 <code>bar.sync 0</code>，其硬件参与计数器的目标线程数由 CTA 启动配置锁死，即对任意调用点 $p$ 恒有：
+\[D(\text{\_\_syncthreads}) \equiv B\]</li>
+<li>然而，库函数签名 <code>int unsafe_block_sum(int* smem, int val)</code> 的接口类型中完全丢失了 $D(\beta) = B$ 这一前置约束。当上层调用者在条件分支（例如边界保护 <code>if (gid &lt; N)</code> 或角色划分 <code>if (threadIdx.x &lt; 128)</code>）内调用该函数时，有 $A(p) \subsetneq B$。</li>
+<li>于是未进入分支的线程集合 $B \setminus A(p) \neq \emptyset$ 永远不会执行 <code>bar.sync 0</code>。SM 的 Warp Scheduler 持续阻塞 $A(p)$ 中的所有 Warp 等待硬件屏障计数器归零，系统必然进入<strong>永久死锁（Deadlock）</strong> 或未定义行为。</li>
+</ol>
+<p><strong>证明显式 <code>thread_group</code> 参数恢复可组合性</strong>：</p>
+<ol>
+<li>当库函数签名改写为显式接收协作组引用：<pre><code class="hljs language-cpp"><span class="hljs-keyword">template</span> &lt;<span class="hljs-keyword">typename</span> Group&gt;
+<span class="hljs-function">__device__ <span class="hljs-type">int</span> <span class="hljs-title">safe_group_sum</span><span class="hljs-params">(<span class="hljs-type">const</span> Group&amp; g, <span class="hljs-type">int</span> val)</span></span>;
+</code></pre>
+同步原语 <code>g.sync()</code>（或 <code>cg::reduce(g, ...)</code>）的参与域被显式绑定为句柄所表征的线程集合：
+\[D(g.\text{sync}()) = \text{Members}(g)\]</li>
+<li><strong>契约具象化（Reification）</strong>：调用者无法“无中生有”地构造 <code>Group</code>——由于协作组句柄<strong>没有默认构造函数</strong>且分区操作本身为集合操作，调用者必须在分支发生之前对父组执行显式分区（如 <code>cg::tiled_partition&lt;32&gt;(block)</code>），或在已经分化的控制流内部显式构造当前活跃子集 <code>cg::coalesced_threads()</code>，再将其引用传递给库函数。</li>
+<li>由此在接口边界上结构化地保证了 $A(p) = \text{Members}(g) = D(g.\text{sync}())$。即使调用者仅让部分线程进入分支，只要传入 <code>cg::coalesced_threads()</code> 或对应的 <code>thread_block_tile&lt;N&gt;</code>，底层同步原语就会自动降级为带精确 32 位活跃掩码（Active Lane Mask）的 <code>bar.warp.sync mask</code>，硬件屏障计数器仅等待 $A(p)$ 中的线程，死锁条件 $D(\beta) \setminus A(p) \neq \emptyset$ 被彻底消除。</li>
+</ol>
+<div class="callout"><p><strong>工程铁律：为什么必须“尽早创建隐式句柄”且“按引用传递、严禁对象切片”？</strong></p>
+<ol>
+<li><strong>尽早创建隐式组句柄（4.4.3.1）</strong>：在核函数入口处、任何 <code>if</code> 分支之前调用 <code>cg::this_thread_block()</code> 或 <code>cg::this_cluster()</code>，不仅保证所有线程参与初始化并避免在分支内误触发集合分区，还能让 <code>nvcc</code> 将句柄元数据保留在 Uniform Register（统一寄存器）中，避免反复读取 <code>%tid</code> / <code>%ntid</code> / <code>%activemask</code> 特殊寄存器。</li>
+<li><strong>仅按引用传参，杜绝基类切片（4.4.3.2）</strong>：协作组句柄不可默认构造，也不鼓励拷贝构造。更隐蔽的性能陷阱是<strong>按值或按基类 <code>cg::thread_group</code> 切片传递 <code>cg::thread_block_tile&lt;32&gt;</code></strong>：一旦 <code>thread_block_tile&lt;32&gt;</code> 退化为多态基类 <code>thread_group</code>，编译期常量大小 <code>32</code> 就会丢失，编译器无法生成无共享内存开销的 <code>shfl.sync</code> / <code>redux.sync</code> 指令，而会退化为带运行时分支开销的通用实现。推荐始终使用模板引用 <code>template &lt;typename Group&gt; __device__ void f(const Group&amp; g)</code> 或具体类型引用 <code>const cg::thread_block_tile&lt;32&gt;&amp; tile</code>。</li>
+</ol>
+</div>
+<hr>
+<h2 id="3-全层级协作组架构图与-ptx-硬件精确映射">3. 全层级协作组架构图与 PTX / 硬件精确映射</h2>
+<h3 id="31-协作组层级与二级规约数据流ascii-硬件架构图">3.1 协作组层级与二级规约数据流（ASCII 硬件架构图）</h3>
+<pre><code class="hljs language-text">+======================================================================================+
+|  GPU Grid: cg::grid_group (this_grid())                                              |
+|  Launch: cudaLaunchCooperativeKernel()  |  PTX Sync: Global Atomic Barrier + membar  |
+|  Constraint: ALL blocks MUST be co-resident on SMs simultaneously (G &lt;= N_SM * B_SM) |
++======================================================================================+
+  |                                                  |
+  v (SM 9.0+ GPC Cluster, &lt;= 8/16 CTAs)              v
++--------------------------------------------+    +------------------------------------+
+| cg::cluster_group (this_cluster())         |    | cg::cluster_group (Cluster 1)      |
+| Sync: barrier.cluster.arrive / wait        |    | DSMEM across SMs in same GPC NOC   |
+| Visibility: Distributed Shared Mem (DSMEM) |    |                                    |
++--------------------------------------------+    +------------------------------------+
+  |                         |
+  v (Single SM CTA)         v
++--------------------------------------------------------------------------------------+
+|  Thread Block (CTA): cg::thread_block (this_thread_block())                          |
+|  PTX Sync: bar.sync 0   |   Visibility: SM Shared Memory (SMEM) + L1                 |
+|                                                                                      |
+|  +----------------------------------+   +-----------------------------------------+  |
+|  | Warp 0 (32 threads)              |   | Warp 1 (Diverged Branch)                |  |
+|  | cg::tiled_partition&lt;32&gt;(block)   |   | cg::coalesced_threads() /               |  |
+|  | -&gt; thread_block_tile&lt;32&gt;         |   | cg::labeled_partition / binary_partition|  |
+|  |   +------------+  +------------+ |   |  Active Lanes: [0, 1, 4, 7, 19, 25]     |  |
+|  |   | Tile&lt;8&gt; #0 |  | Tile&lt;8&gt; #1 | |   |  PTX: activemask.b32 / match.any.sync   |  |
+|  |   | Lanes 0..7 |  | Lanes 8..15| |   |  Sync: bar.warp.sync (dynamic mask)     |  |
+|  |   +------------+  +------------+ |   +-----------------------------------------+  |
+|  +----------------------------------+                                                |
+|                                                                                      |
+|  [Collective Reduction Dataflow: cg::reduce(block, val, cg::plus&lt;int&gt;())]            |
+|  Stage 1 (Intra-Warp, Register-Only, Zero SMEM):                                     |
+|    - SM &lt; 8.0 : 5 rounds of shfl.sync.bfly.b32 (+16, +8, +4, +2, +1) + IADD3         |
+|    - SM &gt;= 8.0: 1 single instruction redux.sync.add.s32 (4B types only!)             |
+|  Stage 2 (Inter-Warp via SMEM Scratchpad):                                           |
+|    - Warp leader (lane 0) writes warp_sum -&gt; smem[warp_id]                           |
+|    - bar.sync 0                                                                      |
+|    - Warp 0 loads smem[0..num_warps-1] -&gt; final warp redux.sync / shfl.sync          |
++--------------------------------------------------------------------------------------+
+</code></pre>
+<h3 id="32-协作组作用域到-ptx-同步原语与硬件驻留约束映射表">3.2 协作组作用域到 PTX 同步原语与硬件驻留约束映射表</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">协作组类型与获取方式</th>
+<th style="text-align:left">作用域范围</th>
+<th style="text-align:left">对应精确 PTX 同步原语</th>
+<th style="text-align:left">内存可见性保证域</th>
+<th style="text-align:left">硬件驻留与启动约束</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>coalesced_group</code> (<code>coalesced_threads()</code>, <code>labeled_partition</code>, <code>binary_partition</code>)</td>
+<td style="text-align:left">单 Warp 内动态活跃/同标签子集（$\le 32$ 线程）</td>
+<td style="text-align:left"><code>bar.warp.sync mask</code>（先通过 <code>activemask.b32</code>、<code>match.any.sync.b32</code> 或 <code>vote.ballot.sync</code> 构造 32-bit 掩码）</td>
+<td style="text-align:left">Warp 内寄存器通信（<code>shfl.sync</code>）及组内已提交内存访问</td>
+<td style="text-align:left">同一 Warp 内执行；Volta+ ITS 下不保证未同步的分支自动合并</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>thread_block_tile&lt;N&gt;</code>（$N \in \{1,2,4,8,16,32\}$，如 <code>tiled_partition&lt;32&gt;</code>）</td>
+<td style="text-align:left">编译期固定大小的子 Warp 或整 Warp 瓦片</td>
+<td style="text-align:left"><code>bar.warp.sync mask</code>（编译期静态掩码，<code>N=32</code> 时为 <code>0xffffffff</code>）；规约使用 <code>shfl.sync.bfly</code> 或 SM 8.0+ <code>redux.sync</code></td>
+<td style="text-align:left">Warp 内寄存器（无共享内存同步开销）及 L1/SMEM</td>
+<td style="text-align:left">单 Warp 内完全驻留；静态大小 $N$ 必须为 2 的幂且整除父组大小</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>thread_block</code> (<code>this_thread_block()</code>)</td>
+<td style="text-align:left">单个线程块（CTA，最多 1024 线程）</td>
+<td style="text-align:left"><code>bar.sync 0</code>（或 <code>barrier.sync</code>）</td>
+<td style="text-align:left">当前 SM 的 Shared Memory、L1 及 Global Memory（对本 CTA 内线程可见）</td>
+<td style="text-align:left">整个 CTA 驻留于单个 SM 上直至结束；标准 <code>&lt;&lt;&lt;grid, block&gt;&gt;&gt;</code> 启动即可</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>cluster_group</code> (<code>this_cluster()</code>)</td>
+<td style="text-align:left">单个线程块簇（Cluster，典型 2~8/16 个 CTA）</td>
+<td style="text-align:left"><code>barrier.cluster.arrive</code> + <code>barrier.cluster.wait</code>（支持分阶段非阻塞）</td>
+<td style="text-align:left">跨 SM 的<strong>分布式共享内存（DSMEM）</strong> 及 Global Memory（对本 Cluster 内所有 CTA 可见）</td>
+<td style="text-align:left">需 CC $\ge 9.0$（<code>cuda::arch_traits::cluster_supported</code>）；Cluster 内所有 CTA 同时驻留于同一 GPC；非 Cluster 启动时退化为 $1\times 1\times 1$</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>grid_group</code> (<code>this_grid()</code>)</td>
+<td style="text-align:left">整个 GPU 网格（全设备所有 CTA）</td>
+<td style="text-align:left">全局内存原子计数器 + 自旋等待 + 全局内存栅栏（<code>atom.global.release</code> + <code>ld.global.acquire</code> / <code>membar.gl</code>）</td>
+<td style="text-align:left">L2 Cache 与 Global Memory（对全网格所有 CTA 可见）</td>
+<td style="text-align:left"><strong>全网格所有 CTA 必须同时驻留 GPU 各 SM</strong>；必须通过 <code>cudaLaunchCooperativeKernel</code> 启动且满足 $G \le N_{\text{SM}} \times B_{\text{active/SM}}$；需 CC $\ge 6.0$</td>
+</tr>
+</tbody>
+</table></div>
+<hr>
+<h2 id="4-分区原语与分阶段屏障split-phase-barrier硬件细节">4. 分区原语与分阶段屏障（Split-Phase Barrier）硬件细节</h2>
+<h3 id="41-三种分区原语的底层实现与选型">4.1 三种分区原语的底层实现与选型</h3>
+<ol>
+<li><strong><code>tiled_partition&lt;N&gt;(parent)</code>（静态一维行优先切分）</strong>
+<ul>
+<li>将父组线程按一维行优先序号 <code>rank = threadIdx.x + blockDim.x * (threadIdx.y + blockDim.y * threadIdx.z)</code> 连续切分为大小为 $N$ 的固定子组。</li>
+<li>每个线程在新瓦片中的索引满足：
+\[\text{meta\_group\_rank} = \left\lfloor \frac{\text{parent.thread\_rank()}}{N} \right\rfloor, \qquad \text{tile.thread\_rank()} = \text{parent.thread\_rank()} \bmod N\]</li>
+<li>当 $N \in \{1, 2, 4, 8, 16, 32\}$ 时，每个瓦片严格落在单一 Warp 内部，子组掩码 <code>tile_mask</code> 在编译期即可通过位移算术确定，所有 <code>shfl</code>、<code>ballot</code>、<code>reduce</code> 均纯在寄存器与 Warp 交叉开关（Crossbar）完成。</li>
+</ul>
+</li>
+<li><strong><code>coalesced_threads()</code> 与 Volta+ 独立线程调度（ITS）陷阱</strong>
+<ul>
+<li><code>coalesced_threads()</code> 底层直接读取当前时刻 Warp 调度器上的活跃通道掩码（<code>activemask.b32</code>）。</li>
+<li><strong>关键陷阱</strong>：在 SM 7.0+ 的独立线程调度（ITS）架构中，即使多个线程逻辑上都满足 <code>if (cond)</code>，硬件调度器仍可能按不同步调推进不同子集的 PC。因此官方规范明确指出：<code>coalesced_threads()</code> 仅捕获“此刻恰巧收敛在一起的活跃线程”，不保证捕获所有满足 <code>if (cond)</code> 的线程，也不保证这些线程后续持续保持合并状态。若需要确定性地聚合同一条件的所有通道，必须使用 <code>binary_partition</code> 或 <code>labeled_partition</code>（其在分支之前于收敛状态执行全 Warp 投票）。</li>
+</ul>
+</li>
+<li><strong><code>labeled_partition</code> 与 <code>binary_partition</code>（数据驱动子组聚合）</strong>
+<ul>
+<li><code>binary_partition(tile, bool pred)</code> 底层执行 <code>vote.ballot.sync.b32</code>：所有 <code>pred == true</code> 的通道构成一个子组，所有 <code>pred == false</code> 的通道构成另一个子组，硬件仅需 1 条 Warp 投票指令即可算出各自子组掩码与 <code>popc</code>（成员数 / 组内 rank）。</li>
+<li><code>labeled_partition(tile, T label)</code> 底层在 SM 7.0+ 上调用 <code>match.any.sync.b32</code>（硬件并行比较 32 个通道的 32/64 位整型标签），瞬间将拥有相同 <code>label</code>（例如稀疏矩阵的同一行索引、直方图的同一 Bin ID、或全局原子加的同一目标地址）的线程聚合成互不相交的子组。</li>
+<li><strong>集合创建隐患（4.4.4.1）</strong>：任何分区函数（<code>tiled_partition</code> / <code>labeled_partition</code> / <code>binary_partition</code>）都必须在父组全部线程共同到达的收敛路径上调用，否则 <code>match.any.sync</code> / <code>vote.ballot.sync</code> 会因缺失通道而死锁或生成错误掩码。</li>
+</ul>
+</li>
+</ol>
+<h3 id="42-分阶段屏障barrierarrive-barrierwait的延迟隐藏机制">4.2 分阶段屏障（<code>barrier_arrive</code> / <code>barrier_wait</code>）的延迟隐藏机制</h3>
+<p>在 Hopper（SM 9.0+）Cluster 编程中，跨 SM 同步信号需要经过 GPC 内部的 SM-to-SM 网络（NOC）传播，往返延迟可达数十至上百个时钟周期。如果直接调用阻塞式的 <code>cluster.sync()</code>，SM 流水线在整个同步传播期间完全空转。</p>
+<p><code>cluster.barrier_arrive()</code> 与 <code>cluster.barrier_wait(std::move(token))</code> 将同步拆分为两个独立阶段：</p>
+<pre><code class="hljs language-text">Block 0 (SM 0):  [Init DSMEM] -&gt; barrier.cluster.arrive -&gt; [Local Independent Compute] -&gt; barrier.cluster.wait -&gt; [Read Remote DSMEM]
+                                         \                                                      ^
+                                          \--- (SM-to-SM NOC arrival signal propagation) ------/
+                                          /                                                    \
+Block 1 (SM 1):  [Init DSMEM] -&gt; barrier.cluster.arrive -&gt; [Local Independent Compute] -&gt; barrier.cluster.wait -&gt; [Read Remote DSMEM]
+</code></pre>
+<p><strong>硬件语义与两条严苛约束（对应 4.4.5.2）</strong>：</p>
+<ol>
+<li><strong>一次性令牌（Linear <code>arrival_token</code>）</strong>：<code>barrier_arrive()</code> 递增硬件 Cluster Barrier 的到达计数并返回不可拷贝、仅可移动的 <code>arrival_token</code>（记录当前阶段奇偶校验位 Phase Parity）；传入 <code>barrier_wait(std::move(token))</code> 后令牌被消费，防止同一阶段重复等待导致奇偶相位翻转错乱。</li>
+<li><strong>禁止在 Arrive 与 Wait 之间执行集合操作</strong>：此时部分线程可能已提前翻转本地硬件屏障状态，而远端 CTA 仍停留在上一阶段的集合指令中，插入新的集合操作会破坏相位单调性并引发死锁。</li>
+<li><strong><code>barrier_wait</code> 只保证“全员已 Arrive”，不保证“全员已离开 Wait”</strong>：只要最后一个 CTA 发出 <code>barrier.cluster.arrive</code>，先调用 <code>barrier_wait</code> 的 CTA 就会立即被唤醒并读取 DSMEM；但此时不能立即覆盖尚未被其他 CTA 读取完的本地共享内存——必须等待<strong>下一轮</strong>屏障（或使用双缓冲 Double Buffering）才能安全覆写。</li>
+</ol>
+<div class="callout"><p><strong>官方示例细节勘误提示</strong>：官方指南第 4.4.5.2 节示例中使用了简写 <code>this_block()</code>，第 4.4.7 节示例中使用了 <code>my_group.rank()</code> 与未带 <code>extern</code> 的 <code>__shared__ int shared_data[]</code>。在实际编译（<code>nvcc</code>）时，请对应使用标准命名空间限定写法 <code>cg::this_thread_block()</code>、<code>my_group.thread_rank()</code> 以及 <code>extern __shared__ int shared_data[]</code>（或静态定长 <code>__shared__ int shared_data[256]</code>），并包含头文件 <code>&lt;cooperative_groups.h&gt;</code>、<code>&lt;cooperative_groups/reduce.h&gt;</code>、<code>&lt;cooperative_groups/scan.h&gt;</code>、<code>&lt;cooperative_groups/memcpy_async.h&gt;</code>。</p>
+</div>
+<hr>
+<h2 id="5-集合操作与异步数据搬运的微架构加速原理">5. 集合操作与异步数据搬运的微架构加速原理</h2>
+<h3 id="51-cgreduce-与-cginclusivescan-cgexclusivescan">5.1 <code>cg::reduce</code> 与 <code>cg::inclusive_scan</code> / <code>cg::exclusive_scan</code></h3>
+<ul>
+<li><strong>Warp 级规约：从 $\log_2 N$ 轮 Shuffle 到单指令 <code>redux.sync</code>（SM 8.0+）</strong>
+<ul>
+<li>在 Volta/Turing（CC $< 8.0$）上，对 32 线程瓦片执行整数求和规约需要 $\log_2(32) = 5$ 轮串行数据依赖的蝶形洗牌加运算：
+\[\text{val} \mathrel{+}= \text{\_\_shfl\_xor\_sync}(\text{0xffffffff}, \text{val}, \delta), \quad \delta \in \{16, 8, 4, 2, 1\}\]
+共需 5 条 <code>shfl.sync.bfly.b32</code> + 5 条 <code>IADD3</code> 指令（计入 MIO/Shuffle 管线延迟约 25~30 个周期）。</li>
+<li>从 Ampere（CC $\ge 8.0$，可通过 <code>cuda::arch_traits::redux_intrinsic</code> 检测）起，SM 内部集成了专用 Warp 规约硬件单元，支持单条 PTX 指令：<pre><code class="hljs">redux.sync.add.s32  dst, src, membermask;  // 同样支持 min, max, and, or, xor
+</code></pre>
+将 10 条串行依赖指令直接压缩为 <strong>1 条硬件规约指令</strong>，大幅降低指令发射压力与规约延迟。</li>
+<li><strong>严格数据类型限制</strong>：硬件 <code>redux.sync</code> 仅加速 <strong>4 字节（4B）整型/位类型</strong>（如 <code>int</code>、<code>unsigned int</code>）对应的 6 种算子（<code>plus</code>、<code>less</code>、<code>greater</code>、<code>bit_and</code>、<code>bit_or</code>、<code>bit_xor</code>）；对于 <code>float</code>、<code>double</code>、<code>int64_t</code> 或旧架构 GPU，<code>cg::reduce</code> 会自动回退到基于 <code>shfl.sync</code> 的软件树形规约。</li>
+</ul>
+</li>
+<li><strong>参数一致性契约（Uniform Argument Requirement）</strong>：集合操作（<code>reduce</code>、<code>inclusive_scan</code>、<code>exclusive_scan</code>、<code>memcpy_async</code>）要求组内所有线程对非逐线程数据参数（如算子类型、拷贝字节数、目标指针基址）传入完全一致的值，否则生成硬件指令时的控制流/内存事务将出现未定义行为。</li>
+</ul>
+<h3 id="52-cginvokeone-与-cginvokeonebroadcast">5.2 <code>cg::invoke_one</code> 与 <code>cg::invoke_one_broadcast</code></h3>
+<p>传统写法常使用 <code>if (group.thread_rank() == 0)</code> 选出唯一线程执行串行工作（如单次全局原子累加、写日志或推进队列指针）。<code>cg::invoke_one</code> 在现代架构上具备两项显著优势：</p>
+<ol>
+<li><strong>硬件高效选主（Leader Election）</strong>：它不要求必须选中逻辑 <code>rank == 0</code> 的线程（因此选主结果<strong>非确定性</strong>），在 Hopper（CC $\ge 9.0$）上直接编译为单条 <code>elect.sync</code> 指令，由硬件直接从活跃掩码中选出最高效的单个通道执行，并可配合 <strong>Uniform Datapath（URF）</strong> 减少向量寄存器占用；在旧架构上则通过 <code>ffs(activemask)</code> 选出最低位活跃通道。</li>
+<li><strong>广播融合（<code>invoke_one_broadcast</code>）</strong>：选定线程执行完可调用对象后，其返回值通过 <code>shfl.sync.idx</code> 广播给组内全体线程，完美契合 <strong>Warp 聚合原子加（Warp-Aggregated Atomics）</strong>（见文末自测题 1）。</li>
+<li><strong>死锁边界</strong>：可调用对象内部仅由<strong>单个线程</strong>执行，因此<strong>严禁</strong>在其中调用任何当前组内的同步或集合操作（否则该单线程将永久等待组内其余未进入该函数的线程）；但可以合法执行与<strong>组外线程</strong>交互的操作（如全局 <code>atomicAdd</code>、写入跨 Block 队列等）。</li>
+</ol>
+<h3 id="53-cgmemcpyasync-与-cgwait-的硬件旁路机制">5.3 <code>cg::memcpy_async</code> 与 <code>cg::wait</code> 的硬件旁路机制</h3>
+<p>对比传统全局内存到共享内存的加载路径与 Ampere+ 硬件异步拷贝路径：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">传统同步加载 (<code>smem[i] = gmem[i]</code>)</th>
+<th style="text-align:left">硬件异步拷贝 (<code>cg::memcpy_async</code> + <code>cg::wait</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>PTX 数据通路</strong></td>
+<td style="text-align:left"><code>LDG</code>（Global $\to$ <strong>Register File</strong>）$\to$ <code>STS</code>（<strong>Register File</strong> $\to$ SMEM）</td>
+<td style="text-align:left"><code>cp.async.ca/cg.shared.global</code>（Global/L2 <strong>直达 SMEM</strong>，完全绕过 Register File）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>寄存器压力</strong></td>
+<td style="text-align:left">占用大量临时寄存器以隐藏全局加载延迟，易降低 Occupancy</td>
+<td style="text-align:left"><strong>零临时寄存器占用</strong>，显著释放寄存器池给计算流水线</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>指令与带宽效率</strong></td>
+<td style="text-align:left">需要发两条指令（读+写），且经由 RF 读写端口中转</td>
+<td style="text-align:left">单条 <code>cp.async</code> 指令完成搬运；配合多级流水线可完全隐藏 DRAM 延迟</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>对齐要求与退化</strong></td>
+<td style="text-align:left">任意对齐均可执行（非对齐仅影响合并访存）</td>
+<td style="text-align:left"><strong>源为 Global、目的为 Shared 且均 $\ge 4\text{ B}$ 对齐</strong>才走硬件异步；否则静默回退为同步拷贝。<strong>16 字节对齐</strong>触发 <code>cp.async.cg</code>（绕过 L1 直接写入 SMEM，减少 L1 抖动并达到最高 MIO 吞吐）</td>
+</tr>
+</tbody>
+</table></div>
+<hr>
+<h2 id="6-网格级同步与硬件驻留上限推导cudalaunchcooperativekernel">6. 网格级同步与硬件驻留上限推导（<code>cudaLaunchCooperativeKernel</code>）</h2>
+<h3 id="61-为何普通-ltltltgrid-blockgtgtgt-调用-gridsync-必然面临死锁风险">6.1 为何普通 <code>&lt;&lt;&lt;grid, block&gt;&gt;&gt;</code> 调用 <code>grid.sync()</code> 必然面临死锁风险？</h3>
+<p>GPU 的硬件任务调度器（GigaThread Engine）采用<strong>非抢占式波次调度（Wave-Based Non-Preemptive CTA Scheduling）</strong>。假设某张 GPU 共有 $N_{\text{SM}}$ 个流式多处理器（SM），在当前核函数的资源消耗下，每个 SM 最多能同时驻留 $B_{\text{active/SM}}$ 个线程块。则整张 GPU 同一时刻最多只能并发执行：</p>
+<p>\[G_{\max} = N_{\text{SM}} \times B_{\text{active/SM}}\]</p>
+<p>个线程块。若开发者使用普通启动语法启动了 $G > G_{\max}$ 个线程块，则：</p>
+<ol>
+<li>硬件首先将 Block $0 \dots G_{\max}-1$ 调度到各 SM 上执行，其余 $G - G_{\max}$ 个 Block 留在硬件等待队列中。</li>
+<li>当 Block $0 \dots G_{\max}-1$ 执行到 <code>grid.sync()</code> 时，全局屏障计数器等待全部 $G$ 个线程块到达，于是所有驻留 Block 开始自旋等待。</li>
+<li>由于运行中的 Block 不会退出释放 SM 资源，等待队列中的 Block $G_{\max} \dots G-1$ <strong>永远无法被调度上 SM</strong>，系统立即进入不可恢复的<strong>驻留死锁（Co-Residency Deadlock）</strong>！</li>
+</ol>
+<h3 id="62-精确硬件驻留容量公式与-cudaoccupancymaxactiveblockspermultiprocessor">6.2 精确硬件驻留容量公式与 <code>cudaOccupancyMaxActiveBlocksPerMultiprocessor</code></h3>
+<p>单个 SM 可同时驻留的最大活跃线程块数 $B_{\text{active/SM}}$ 同时受限于硬件最大块槽数、最大线程数、寄存器文件总量与每 SM 共享内存容量四个瓶颈的最小值：</p>
+<p>\[B_{\text{active/SM}} = \min\left( B_{\text{hw\_max}},\ \left\lfloor \frac{T_{\max/\text{SM}}}{T_{\text{block}}} \right\rfloor,\ \left\lfloor \frac{R_{\text{SM}}}{R_{\text{block}}} \right\rfloor,\ \left\lfloor \frac{S_{\text{SM}}}{S_{\text{block}}} \right\rfloor \right)\]</p>
+<p>其中：</p>
+<ul>
+<li>$B_{\text{hw\_max}}$：单 SM 硬件允许的最大并发 CTA 数（例如 Ampere A100 为 32，Hopper H100 为 32，Ada/GA102 为 16）；</li>
+<li>$T_{\max/\text{SM}}$：单 SM 最大常驻线程数（如 2048 或 1536），$T_{\text{block}}$ 为单个 Block 线程数；</li>
+<li>$R_{\text{SM}}$：单 SM 32 位寄存器总数（通常为 65536），$R_{\text{block}}$ 为单个 Block 按 Warp 分配粒度对齐后消耗的寄存器总数；</li>
+<li>$S_{\text{SM}}$：单 SM 当前配置下的共享内存容量，$S_{\text{block}}$ 为单个 Block 静态 + 动态共享内存需求（按分配粒度对齐）。</li>
+</ul>
+<p>在工程实践中，<strong>绝不要手工估算 $B_{\text{active/SM}}$</strong>，而应使用运行时 API <code>cudaOccupancyMaxActiveBlocksPerMultiprocessor</code> 获取与当前编译器寄存器分配结果完全一致的精确驻留上限，再结合 <code>cudaLaunchCooperativeKernel</code> 的原子启动保证（若请求块数超过 $G_{\max}$，API 会直接拒绝启动并返回 <code>cudaErrorCooperativeLaunchTooLarge</code>，彻底将运行时死锁转化为显式启动错误）：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda_runtime.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cstdio&gt;</span></span>
+
+<span class="hljs-keyword">namespace</span> cg = cooperative_groups;
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">cooperative_grid_kernel</span><span class="hljs-params">(<span class="hljs-type">float</span>* data, <span class="hljs-type">int</span> N)</span> </span>{
+    cg::grid_group grid = cg::this_grid();
+    <span class="hljs-type">int</span> tid = grid.<span class="hljs-built_in">thread_rank</span>();
+    <span class="hljs-type">int</span> stride = grid.<span class="hljs-built_in">num_threads</span>();
+
+    <span class="hljs-comment">// 阶段 1：Grid-Stride Loop 处理任意规模数据 N，不受物理驻留块数限制</span>
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = tid; i &lt; N; i += stride) {
+        data[i] = data[i] * <span class="hljs-number">2.0f</span>;
+    }
+
+    <span class="hljs-comment">// 全局网格同步：保证所有 CTA 的阶段 1 写回对阶段 2 全局可见</span>
+    grid.<span class="hljs-built_in">sync</span>();
+
+    <span class="hljs-comment">// 阶段 2：跨块读取前一阶段生成的全局结果</span>
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = tid; i &lt; N; i += stride) {
+        <span class="hljs-type">int</span> neighbor = (i + <span class="hljs-number">1</span>) % N;
+        data[i] += <span class="hljs-number">0.5f</span> * data[neighbor];
+    }
+}
+
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">launch_safe_cooperative</span><span class="hljs-params">(<span class="hljs-type">float</span>* d_data, <span class="hljs-type">int</span> N)</span> </span>{
+    <span class="hljs-type">int</span> dev = <span class="hljs-number">0</span>;
+    <span class="hljs-type">int</span> supportsCoopLaunch = <span class="hljs-number">0</span>;
+    <span class="hljs-built_in">cudaDeviceGetAttribute</span>(&amp;supportsCoopLaunch, cudaDevAttrCooperativeLaunch, dev);
+    <span class="hljs-keyword">if</span> (!supportsCoopLaunch) {
+        <span class="hljs-built_in">fprintf</span>(stderr, <span class="hljs-string">&quot;Device does not support cooperative launch!\n&quot;</span>);
+        <span class="hljs-keyword">return</span>;
+    }
+
+    <span class="hljs-type">int</span> numSMs = <span class="hljs-number">0</span>;
+    <span class="hljs-built_in">cudaDeviceGetAttribute</span>(&amp;numSMs, cudaDevAttrMultiProcessorCount, dev);
+
+    <span class="hljs-type">int</span> blockSize = <span class="hljs-number">256</span>;
+    <span class="hljs-type">size_t</span> dynamicSmemBytes = <span class="hljs-number">0</span>;
+    <span class="hljs-type">int</span> maxActiveBlocksPerSM = <span class="hljs-number">0</span>;
+    <span class="hljs-built_in">cudaOccupancyMaxActiveBlocksPerMultiprocessor</span>(
+        &amp;maxActiveBlocksPerSM, cooperative_grid_kernel, blockSize, dynamicSmemBytes);
+
+    <span class="hljs-type">int</span> maxGridDim = numSMs * maxActiveBlocksPerSM;
+    <span class="hljs-type">int</span> neededBlocks = (N + blockSize - <span class="hljs-number">1</span>) / blockSize;
+    <span class="hljs-type">int</span> gridDim = (neededBlocks &lt; maxGridDim) ? neededBlocks : maxGridDim;
+
+    <span class="hljs-type">void</span>* kernelArgs[] = { (<span class="hljs-type">void</span>*)&amp;d_data, (<span class="hljs-type">void</span>*)&amp;N };
+    cudaError_t err = <span class="hljs-built_in">cudaLaunchCooperativeKernel</span>(
+        (<span class="hljs-type">void</span>*)cooperative_grid_kernel,
+        <span class="hljs-built_in">dim3</span>(gridDim), <span class="hljs-built_in">dim3</span>(blockSize),
+        kernelArgs, dynamicSmemBytes, <span class="hljs-comment">/*stream=*/</span><span class="hljs-number">0</span>);
+    <span class="hljs-keyword">if</span> (err != cudaSuccess) {
+        <span class="hljs-built_in">fprintf</span>(stderr, <span class="hljs-string">&quot;Cooperative launch failed: %s\n&quot;</span>, <span class="hljs-built_in">cudaGetErrorString</span>(err));
+    }
+}
+</code></pre>
+<div class="callout"><p><strong>CUDA 13 架构演进提示（多设备协作组移除）</strong>：自 CUDA 13 起，原先依赖跨 PCIe/NVLink 全卡锁步驻留的 <code>multi_grid_group</code> 与 <code>cudaLaunchCooperativeKernelMultiDevice</code> 已被正式移除。原因在于多 GPU 场景下跨卡全局驻留同步扩展性差且易受异步流水线与 MPS 干扰；现代多 GPU 集群通信应使用 <strong>NVSHMEM</strong>（设备端发起的 PGAS 单边通信与栅栏）、<strong>NCCL</strong> 或显式 CUDA Stream / Event 同步替代。</p>
+</div>
+<hr>
+<h2 id="7-深度实战与自测思考题">7. 深度实战与自测思考题</h2>
+<details class="problem-details"><summary>思考题 1：重构模块化设备库的分支死锁 + 用 <code>labeled_partition</code> 与 <code>invoke_one_broadcast</code> 将全局原子冲突降低 32 倍</summary><div class="details-body"><p><strong>题目背景</strong>：
+在稀疏图更新或日志过滤（Stream Compaction）核函数中，满足条件的线程需要向全局数组 <code>out[pos]</code> 追加元素。传统实现为每个满足条件的线程直接执行一次全局原子加：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">naive_filter</span><span class="hljs-params">(<span class="hljs-type">const</span> <span class="hljs-type">int</span>* in, <span class="hljs-type">int</span>* out, <span class="hljs-type">int</span>* global_cnt, <span class="hljs-type">int</span> N)</span> </span>{
+    <span class="hljs-type">int</span> i = blockIdx.x * blockDim.x + threadIdx.x;
+    <span class="hljs-keyword">if</span> (i &lt; N &amp;&amp; in[i] &gt; <span class="hljs-number">0</span>) {
+        <span class="hljs-type">int</span> pos = <span class="hljs-built_in">atomicAdd</span>(global_cnt, <span class="hljs-number">1</span>); <span class="hljs-comment">// 极高冲突：同一 Warp 最多发起 32 次串行 L2 原子事务！</span>
+        out[pos] = in[i];
+    }
+}
+</code></pre>
+<p>请回答：</p>
+<ol>
+<li>如果某开发者试图在上述 <code>if (i &lt; N &amp;&amp; in[i] &gt; 0)</code> 分支内部直接调用依赖 <code>__syncthreads()</code> 的共享内存归约函数来合并原子加，为什么必然死锁？</li>
+<li>请使用 Cooperative Groups 的 <code>coalesced_threads()</code>（或 <code>binary_partition</code>）配合 <code>invoke_one_broadcast</code> 重构为 <strong>Warp 聚合原子加（Warp-Aggregated Atomics）</strong>，写出完整设备函数，并定量分析其 L2 原子事务数与有效吞吐量提升倍数。</li>
+</ol>
+<hr>
+<p><strong>参考解答与深度推导</strong>：</p>
+<ol>
+<li>
+<p><strong>死锁原因</strong>：
+数据过滤条件 <code>in[i] &gt; 0</code> 是数据相关的分支，几乎必然存在至少一个线程不满足条件，导致进入分支的线程集合 $A \subsetneq B$。<code>__syncthreads()</code> 对应的 <code>bar.sync 0</code> 等待整个 CTA 的全部 $|B|$ 个线程到达，未满足 <code>in[i] &gt; 0</code> 的线程永远不会进入分支，因此必然永久死锁。</p>
+</li>
+<li>
+<p><strong>Warp 聚合原子加重构（安全且零共享内存开销）</strong>：
+先在分支内捕获当前活跃线程组 <code>cg::coalesced_group active = cg::coalesced_threads();</code>（或者更确定性地在分支外用 <code>cg::binary_partition(cg::tiled_partition&lt;32&gt;(block), predicate)</code> 划分，保证同一 Warp 内所有满足条件的通道 100% 聚合在同一组，不受 ITS 调度打散影响）。由组内唯一选出的 Leader 线程一次性申请 <code>active.num_threads()</code> 个连续槽位，再通过 <code>invoke_one_broadcast</code> 将起始偏移 <code>base_pos</code> 广播给组内所有线程：</p>
+</li>
+</ol>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups.h&gt;</span></span>
+<span class="hljs-keyword">namespace</span> cg = cooperative_groups;
+
+<span class="hljs-comment">// 模块化安全设备函数：显式接收协作组引用，不隐含任何整块同步假设</span>
+<span class="hljs-keyword">template</span> &lt;<span class="hljs-keyword">typename</span> Group&gt;
+<span class="hljs-function">__device__ <span class="hljs-type">int</span> <span class="hljs-title">group_aggregated_atomic_inc</span><span class="hljs-params">(<span class="hljs-type">const</span> Group&amp; g, <span class="hljs-type">int</span>* global_cnt)</span> </span>{
+    <span class="hljs-type">int</span> group_size = g.<span class="hljs-built_in">num_threads</span>();
+    <span class="hljs-comment">// 仅由 1 个线程代表全组执行一次全局原子加（组外通信合法！），并将返回值广播给组内全部成员</span>
+    <span class="hljs-type">int</span> base_pos = cg::<span class="hljs-built_in">invoke_one_broadcast</span>(g, [global_cnt, group_size]() {
+        <span class="hljs-keyword">return</span> <span class="hljs-built_in">atomicAdd</span>(global_cnt, group_size);
+    });
+    <span class="hljs-comment">// 每个线程按自身组内 rank 获得互不冲突的唯一写入槽位</span>
+    <span class="hljs-keyword">return</span> base_pos + g.<span class="hljs-built_in">thread_rank</span>();
+}
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">cg_filter_kernel</span><span class="hljs-params">(<span class="hljs-type">const</span> <span class="hljs-type">int</span>* in, <span class="hljs-type">int</span>* out, <span class="hljs-type">int</span>* global_cnt, <span class="hljs-type">int</span> N)</span> </span>{
+    cg::thread_block block = cg::this_thread_block();
+    cg::thread_block_tile&lt;<span class="hljs-number">32</span>&gt; warp = cg::<span class="hljs-built_in">tiled_partition</span>&lt;<span class="hljs-number">32</span>&gt;(block);
+
+    <span class="hljs-type">int</span> i = blockIdx.x * blockDim.x + threadIdx.x;
+    <span class="hljs-type">bool</span> keep = (i &lt; N) &amp;&amp; (in[i] &gt; <span class="hljs-number">0</span>);
+
+    <span class="hljs-comment">// 在收敛路径上执行 binary_partition：确保同一 Warp 中所有 keep==true 的线程 100% 合并（免疫 ITS 拆分）</span>
+    <span class="hljs-keyword">auto</span> active_group = cg::<span class="hljs-built_in">binary_partition</span>(warp, keep);
+
+    <span class="hljs-keyword">if</span> (keep) {
+        <span class="hljs-type">int</span> pos = <span class="hljs-built_in">group_aggregated_atomic_inc</span>(active_group, global_cnt);
+        out[pos] = in[i];
+    }
+}
+</code></pre>
+<ol start="3">
+<li><strong>硬件事务数与性能定量分析</strong>：
+<ul>
+<li>设每个 Warp 内有 $k \in [1, 32]$ 个线程满足 <code>in[i] &gt; 0</code>。</li>
+<li><strong>传统实现</strong>：同一 Warp 发起 $k$ 次发往同一缓存行（同一 <code>global_cnt</code> 地址）的全局原子加请求，L2 原子单元被迫将其串行化执行，消耗 $k$ 次 L2 Atomic 事务。</li>
+<li><strong>CG 聚合实现</strong>：<code>binary_partition</code> 仅需 1 条 <code>vote.ballot.sync</code> 指令，<code>invoke_one_broadcast</code> 仅发起 <strong>1 次</strong> <code>atomicAdd(global_cnt, k)</code> + 1 条 <code>shfl.sync</code> 广播。</li>
+<li>全局原子事务总数直接缩减为原来的 $\frac{1}{k}$；当过滤通过率较高（$k \to 32$）时，L2 原子争用压力降低高达 <strong>$32\times$</strong>，同时同一 Warp 写入 <code>out[base_pos + 0 .. k-1]</code> 的地址变为严格连续的合并写（Coalesced Store），进一步提升了全局内存写入带宽利用率！</li>
+</ul>
+</li>
+</ol>
+</div></details>
+<details class="problem-details"><summary>思考题 2：基于 SM 硬件资源推导 <code>cudaLaunchCooperativeKernel</code> 最大并发网格数与 <code>cudaErrorCooperativeLaunchTooLarge</code> 排查</summary><div class="details-body"><p><strong>题目背景</strong>：
+某开发者在 NVIDIA A100（Compute Capability 8.0）上部署一个采用 <code>grid.sync()</code> 的迭代线性求解器核函数。已知 A100 的单卡与单 SM 硬件规格如下：</p>
+<ul>
+<li>流式多处理器总数：$N_{\text{SM}} = 108$</li>
+<li>单 SM 最大并发线程块数：$B_{\text{hw\_max}} = 32$</li>
+<li>单 SM 最大常驻线程数：$T_{\max/\text{SM}} = 2048$</li>
+<li>单 SM 32 位寄存器总数：$R_{\text{SM}} = 65536$（Warp 寄存器分配粒度为 256 寄存器/Warp）</li>
+<li>单 SM 配置的共享内存上限：$S_{\text{SM}} = 164\text{ KB} = 167{,}936\text{ B}$</li>
+</ul>
+<p>编译 <code>--ptxas-options=-v</code> 报告该核函数的资源开销为：</p>
+<ul>
+<li>每个线程块大小：$T_{\text{block}} = 256$ 线程（即 $8$ 个 Warp）</li>
+<li>每线程使用寄存器：48 个 32-bit 寄存器</li>
+<li>每个线程块使用静态 + 动态共享内存：$S_{\text{block}} = 36\text{ KB} = 36{,}864\text{ B}$</li>
+</ul>
+<p>请逐步计算：</p>
+<ol>
+<li>四个硬件资源维度各自允许的单 SM 最大活跃块数分别是多少？真正的瓶颈资源是哪一项？</li>
+<li><code>cudaOccupancyMaxActiveBlocksPerMultiprocessor</code> 返回的 $B_{\text{active/SM}}$ 与全卡最大协作启动网格数 $G_{\max}$ 分别是多少？</li>
+<li>如果输入矩阵包含 $M = 1{,}000{,}000$ 行，开发者直接设置 <code>gridDim = ceil(1000000 / 256) = 3907</code> 并调用 <code>cudaLaunchCooperativeKernel</code>，会发生什么现象？应该如何修改核函数与启动逻辑？</li>
+</ol>
+<hr>
+<p><strong>参考解答与逐步推导</strong>：</p>
+<ol>
+<li>
+<p><strong>四维 SM 资源瓶颈逐项计算</strong>：</p>
+<ul>
+<li><strong>槽位上限</strong>：
+\[B_{\text{slot}} = B_{\text{hw\_max}} = 32\]</li>
+<li><strong>线程数上限</strong>：
+\[B_{\text{thread}} = \left\lfloor \frac{T_{\max/\text{SM}}}{T_{\text{block}}} \right\rfloor = \left\lfloor \frac{2048}{256} \right\rfloor = 8\]</li>
+<li><strong>寄存器上限</strong>：
+每个 Warp 含 32 线程，需要 $32 \times 48 = 1536$ 个寄存器（恰好是 256 分配粒度的 6 倍，无需向上取整）。
+单 Block 含 8 个 Warp，共需寄存器：
+\[R_{\text{block}} = 8 \times 1536 = 12{,}288\text{ regs}\]
+因此寄存器维度允许的并发块数为：
+\[B_{\text{reg}} = \left\lfloor \frac{65536}{12288} \right\rfloor = \lfloor 5.333 \rfloor = 5\]</li>
+<li><strong>共享内存上限</strong>：
+\[B_{\text{smem}} = \left\lfloor \frac{167{,}936}{36{,}864} \right\rfloor = \lfloor 4.555 \rfloor = 4\]</li>
+</ul>
+</li>
+<li>
+<p><strong>精确驻留上限与最大协作网格数</strong>：
+取四者最小值：
+\[B_{\text{active/SM}} = \min(32,\ 8,\ 5,\ 4) = 4\]
+<strong>真正的性能/驻留瓶颈是共享内存（$36\text{ KB/block}$）</strong>。
+整张 A100 同时能够驻留的最大线程块总数为：
+\[G_{\max} = N_{\text{SM}} \times B_{\text{active/SM}} = 108 \times 4 = 432\text{ blocks}\]</p>
+</li>
+<li>
+<p><strong>错误诊断与工程修复方案</strong>：</p>
+<ul>
+<li><strong>现象诊断</strong>：请求启动的 <code>gridDim = 3907</code> 远超硬件最大并发驻留容量 $G_{\max} = 432$。由于 <code>cudaLaunchCooperativeKernel</code> 具备<strong>原子驻留检查</strong>语义，CUDA 运行时不会将其投入执行（从而避免了硬件死锁），而是直接拒绝启动并返回错误码 <strong><code>cudaErrorCooperativeLaunchTooLarge</code></strong>。</li>
+<li><strong>工程修复方案（Persistent / Grid-Stride Pattern）</strong>：
+<ol>
+<li>Host 端通过 <code>cudaOccupancyMaxActiveBlocksPerMultiprocessor</code> 动态查询 $B_{\text{active/SM}} = 4$，将启动维度严格钳位（Clamp）到 <code>gridDim = min(3907, 108 * 4) = 432</code>。</li>
+<li>Device 端在每次 <code>grid.sync()</code> 之前的计算阶段改写为 <strong>Grid-Stride Loop</strong>（步长 <code>stride = grid.num_threads() = 432 * 256 = 110,592</code>），使 432 个常驻 CTA 在单次核函数生命周期内以循环波次覆盖全部 $1{,}000{,}000$ 行数据，并在各迭代步之间直接通过 <code>grid.sync()</code> 完成超低延迟的全卡同步。</li>
+<li>若希望进一步提升 SM 占用率（当前 $4 \times 256 = 1024$ 线程/SM，Occupancy 仅 $50\%$），可将共享内存从 $36\text{ KB}$ 优化压缩至 $\le 32\text{ KB}$（$164 / 32 = 5$），使 $B_{\text{active/SM}}$ 提升至 $5$（此时由寄存器维度 $B_{\text{reg}} = 5$ 接管瓶颈），并发能力提高 $25\%$。</li>
+</ol>
+</li>
+</ul>
+</li>
+</ol>
+</div></details>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../04-03-stream-ordered-memory-allocation/"><span class="pager-dir">← 上一节 (4.3)</span><span class="pager-title">4.3 流有序内存分配器</span></a>
+        <a class="pager-card next" href="../04-05-programmatic-dependent-launch/"><span class="pager-dir">下一节 (4.5) →</span><span class="pager-title">4.5 程序化依赖启动 (PDL)</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#1-系统定位与学习地图从隐式固定粒度到显式可组合协作">1. 系统定位与学习地图：从隐式固定粒度到显式可组合协作</a></li><li class="toc-h2"><a href="#2-形式化证明为何显式-threadgroup-参数能够消除-syncthreads-分支死锁">2. 形式化证明：为何显式 thread_group 参数能够消除 __syncthreads() 分支死锁</a></li><li class="toc-h3"><a href="#21-经典反例模块化设备库中的隐式同步死锁">2.1 经典反例：模块化设备库中的隐式同步死锁</a></li><li class="toc-h3"><a href="#22-形式化死锁充要条件与-threadgroup-消解证明">2.2 形式化死锁充要条件与 thread_group 消解证明</a></li><li class="toc-h2"><a href="#3-全层级协作组架构图与-ptx-硬件精确映射">3. 全层级协作组架构图与 PTX / 硬件精确映射</a></li><li class="toc-h3"><a href="#31-协作组层级与二级规约数据流ascii-硬件架构图">3.1 协作组层级与二级规约数据流（ASCII 硬件架构图）</a></li><li class="toc-h3"><a href="#32-协作组作用域到-ptx-同步原语与硬件驻留约束映射表">3.2 协作组作用域到 PTX 同步原语与硬件驻留约束映射表</a></li><li class="toc-h2"><a href="#4-分区原语与分阶段屏障split-phase-barrier硬件细节">4. 分区原语与分阶段屏障（Split-Phase Barrier）硬件细节</a></li><li class="toc-h3"><a href="#41-三种分区原语的底层实现与选型">4.1 三种分区原语的底层实现与选型</a></li><li class="toc-h3"><a href="#42-分阶段屏障barrierarrive-barrierwait的延迟隐藏机制">4.2 分阶段屏障（barrier_arrive / barrier_wait）的延迟隐藏机制</a></li><li class="toc-h2"><a href="#5-集合操作与异步数据搬运的微架构加速原理">5. 集合操作与异步数据搬运的微架构加速原理</a></li><li class="toc-h3"><a href="#51-cgreduce-与-cginclusivescan-cgexclusivescan">5.1 cg::reduce 与 cg::inclusive_scan / cg::exclusive_scan</a></li><li class="toc-h3"><a href="#52-cginvokeone-与-cginvokeonebroadcast">5.2 cg::invoke_one 与 cg::invoke_one_broadcast</a></li><li class="toc-h3"><a href="#53-cgmemcpyasync-与-cgwait-的硬件旁路机制">5.3 cg::memcpy_async 与 cg::wait 的硬件旁路机制</a></li><li class="toc-h2"><a href="#6-网格级同步与硬件驻留上限推导cudalaunchcooperativekernel">6. 网格级同步与硬件驻留上限推导（cudaLaunchCooperativeKernel）</a></li><li class="toc-h3"><a href="#61-为何普通-ltltltgrid-blockgtgtgt-调用-gridsync-必然面临死锁风险">6.1 为何普通 &amp;lt;&amp;lt;&amp;lt;grid, block&amp;gt;&amp;gt;&amp;gt; 调用 grid.sync() 必然面临死锁风险？</a></li><li class="toc-h3"><a href="#62-精确硬件驻留容量公式与-cudaoccupancymaxactiveblockspermultiprocessor">6.2 精确硬件驻留容量公式与 cudaOccupancyMaxActiveBlocksPerMultiprocessor</a></li><li class="toc-h2"><a href="#7-深度实战与自测思考题">7. 深度实战与自测思考题</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../../assets/app.js"></script>
+  <script src="../../assets/widgets.js"></script>
+</body>
+</html>

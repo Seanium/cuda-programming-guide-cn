@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2.2 CUDA Python 编程入门（Intro to CUDA Python） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="cuda-python / Numba / CuPy / DLPack 零拷贝互操作与 Python GPU 开发栈" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/02-02-intro-to-cuda-python/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link active" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">2.2 · 完整译文版</div>
+        <h1 class="chapter-title">2.2 CUDA Python 编程入门（Intro to CUDA Python）</h1>
+        <p class="chapter-subtitle">cuda-python / Numba / CuPy / DLPack 零拷贝互操作与 Python GPU 开发栈</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/02-02-intro-to-cuda-python/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>本章介绍如何在 Python 中进行 CUDA 核函数（Kernel）编程。CUDA Python 生态涵盖了庞大且持续演进的工具与加速库体系。本章将首先梳理该生态中的核心组件，随后选取其中若干关键组件，演示在 Python 中编写与执行 GPU 代码的完整方法。</p>
+<p>在 Python 中利用 GPU 计算的途径多种多样，其中许多方式并不需要显式编写 GPU 核函数。CUDA Python 生态中的部分组件直接提供在 GPU 上执行运算的函数，开发者无需进行底层 GPU 控制或内核编码即可获得加速。NVIDIA 加速计算中心（NVIDIA Accelerated Computing Hub）提供了《加速 Python 用户指南》（<em>Accelerated Python User’s Guide</em>），系统介绍了各类支持 Python GPU 加速计算的库与工具。对于希望尽可能快速、便捷地在 Python 中使用 GPU 而无需直接编写底层 GPU 代码的用户，该指南是一个理想的起点。</p>
+<p>相比之下，本章聚焦于对 GPU 的<strong>直接控制</strong>，以及在 Python 中编写并在 GPU 上执行的核函数，重点围绕 Python 下的 CUDA <strong>单指令多线程（Single Instruction Multiple Thread, SIMT）</strong>编程模型展开。</p>
+<h2 id="221-cuda-python-生态体系">2.2.1 CUDA Python 生态体系</h2>
+<p>CUDA Python 是一个使能 Python GPU 计算的工具与库生态系统。以下列表介绍了 CUDA Python 的主要组成模块（本章内容并不要求全部使用这些模块），该列表整理自 CUDA Python 官方 GitHub 仓库的完整清单。</p>
+<p><strong>核心组件（Main Components）</strong>——用于 GPU 控制与调用库提供的 GPU 代码：</p>
+<ul>
+<li><code>cuda.core</code>：面向 CUDA 控制功能（如内存管理、设备管理与流调度）的 Pythonic 接口，为 Python 提供与 CUDA C++ 中 CUDA Runtime 对等的能力。</li>
+<li><code>cuda.compute</code>：提供由 CUDA 核心计算库（CUDA Core Compute Library, CCCL）实现的 GPU 加速算法函数的 Python 模块。</li>
+<li><code>CuPy</code>：提供 NumPy 例程 GPU 加速版本以及 GPU 加速版 <code>ndarray</code> 数据容器的 Python 库。</li>
+</ul>
+<p><strong>核函数编写组件（Kernel Authoring Components）</strong>：</p>
+<ul>
+<li><code>cuda.lang</code>：一种 Python 领域特定语言（Domain-Specific Language, DSL），支持使用 Python 语言子集以 SIMT 编程模型编写 CUDA 核函数与设备函数。</li>
+<li><code>cuda.coop</code>：提供可通过 <code>cuda.lang</code> 在设备端调用的 CCCL 协作原语的 Python 模块。</li>
+<li><code>cuda.tile</code>：一种 Python DSL，支持以 Tile 编程模型编写 CUDA 核函数与设备函数。</li>
+</ul>
+<p><strong>其他组件（Other Components）</strong>：</p>
+<ul>
+<li><code>cuda.pathfinder</code>：用于定位 Python 环境中已安装的各类 CUDA 组件的实用工具。</li>
+<li><code>cuda.bindings</code>：面向 CUDA 底层库与工具的低级 Python 绑定，涵盖 CUDA Driver API、CUDA Runtime API、NVRTC、NVVM 等。<code>cuda.bindings</code> 通过 CUDA Driver 和 CUDA Runtime 组件提供与 <code>cuda.core</code> 相同的功能，但其形式是对 C 语言 API 的直接 Python 封装，而非原生 Pythonic 接口。</li>
+</ul>
+<h3 id="2211-在-python-中使用-cuda-加速库">2.2.1.1 在 Python 中使用 CUDA 加速库</h3>
+<p>CUDA C++ 拥有丰富的加速库生态，使开发者无需直接编写核函数或 GPU 底层代码即可获得 GPU 加速。当 CUDA C++ 于 2006 年问世时，可用加速库寥寥无几，开发者在很大程度上必须自行编写 GPU 核函数代码。此后，大量加速库相继推出，使 C++ 开发者只需极少甚至无需编写 GPU 代码即可充分利用 GPU 算力。</p>
+<p>CUDA Python 生态的演进路径则恰好相反：在能够直接使用 Python 语法和语义编写自定义核函数之前，CuPy 等 Python 库就已经为 Python 开发者提供了各类计算与算法的 GPU 加速实现。其中许多库本质上是对由 CUDA C++ 实现的 GPU 代码提供 Python 绑定。</p>
+<p>在现代 CUDA 开发时代，只要 GPU 加速库能够满足所需的表达能力，几乎总是建议优先使用加速库——这些库通常内置了由 GPU 计算专家深度调优的实现。当现有库不可用或无法满足定制需求时，Python 与 C++ 一样支持直接编写 GPU 核函数与设备函数。</p>
+<h3 id="2212-本章范围">2.2.1.2 本章范围</h3>
+<p>尽管应尽可能优先使用加速库，本章余下部分将介绍在确实需要用 Python 编写自定义 GPU 代码时的完整开发流程。本章沿用第 2.1 节介绍 CUDA C++ 的结构来讲解 Python 中的 GPU 代码编写与运行：首先说明如何定义与启动 GPU 核函数，然后演示如何使用 CuPy 提供的 GPU 加速 <code>ndarray</code> 在显存中分配内存，并管理 CPU 与 GPU 之间的数据通信。</p>
+<h3 id="2213-环境配置">2.2.1.3 环境配置</h3>
+<p>通常情况下，CUDA Python 生态中的大多数组件均已发布至 PyPI，可通过 <code>pip</code> 或任何主流 Python 包管理器直接安装。所有包均要求系统已安装较新版本的 NVIDIA 显卡驱动程序（NVIDIA Driver）；而编写或运行 CUDA Python 应用程序通常<strong>不需要</strong>额外安装完整的 CUDA Toolkit。</p>
+<p>关于不同平台上安装与配置 CUDA Python 的详细说明，请参阅 NVIDIA Developer Zone 上的 CUDA Python 官方文档。</p>
+<h3 id="2214-运行-cuda-python-应用程序">2.2.1.4 运行 CUDA Python 应用程序</h3>
+<p>无论是调用 CUDA 加速库，还是包含用户自定义编写的 GPU 代码，CUDA Python 应用程序的运行方式与常规 Python 程序完全一致。在本节中，所有示例均通过命令行调用 <code>python3</code> 执行，例如运行名为 <code>cuda-python-app.py</code> 的程序：</p>
+<pre><code class="hljs language-bash">$ python3 cuda-python-app.py
+</code></pre>
+<h2 id="222-python-中的-simt-核函数">2.2.2 Python 中的 SIMT 核函数</h2>
+<p>正如 CUDA 编程模型导论所述，在 GPU 上执行且可由主机端（Host）调用的函数称为<strong>核函数（Kernel）</strong>。CUDA 提供两种不同的编程模型：<strong>单指令多线程（SIMT）</strong>模型和 <strong>CUDA Tile</strong> 模型。SIMT 核函数面向大量并行线程同时执行而编写，这一概念在 CUDA Python 与 CUDA C++ 中完全一致。本章基于 SIMT 核函数来介绍 CUDA Python 编程。</p>
+<h3 id="2221-定义核函数">2.2.2.1 定义核函数</h3>
+<p>在 CUDA Python 中定义核函数之前，必须先导入 <code>numba.cuda</code> 包。常见导入方式如下：</p>
+<pre><code class="hljs language-python"><span class="hljs-keyword">from</span> numba <span class="hljs-keyword">import</span> cuda
+</code></pre>
+<p>该语句导入 <code>numba.cuda</code> 包，使我们能够使用该包提供的 <code>cuda</code> 命名空间下的各类组件。</p>
+<p>要在 CUDA Python 中将一个函数指定为核函数，只需在函数定义上方添加 <code>@cuda.jit</code> 装饰器：</p>
+<pre><code class="hljs language-python"><span class="hljs-keyword">from</span> numba <span class="hljs-keyword">import</span> cuda
+
+<span class="hljs-meta">@cuda.jit</span>
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">function</span>(<span class="hljs-params">input_array, output_array</span>):
+    ...
+</code></pre>
+<p>该装饰器会使得核函数在<strong>首次启动时</strong>针对当前活跃的 GPU 进行即时编译（Just-In-Time, JIT）。若未显式指定其他 GPU，则会使用默认的 CUDA 设备，本节所有示例均遵循此默认行为。</p>
+<h3 id="2222-启动核函数">2.2.2.2 启动核函数</h3>
+<p>执行核函数的线程数量作为核函数启动的一部分进行指定，这称为<strong>执行配置（Execution Configuration）</strong>。同一核函数的每次调用都可以指定不同的执行配置，例如采用不同的线程块大小或线程块数量。</p>
+<h4>2.2.2.2.1 核函数启动语法</h4>
+<p>启动核函数时，需要将执行配置放在核函数名之后、函数实参列表之前的方括号 <code>[ ]</code> 中。其配置参数的顺序与第 2.1.2.2.1 节介绍的 C++ 三尖括号 <code>&lt;&lt;&lt; &gt;&gt;&gt;</code> 语法完全一致，具体形式如下：</p>
+<pre><code class="hljs language-python">kernel_name[number_of_thread_blocks, threads_per_block](arguments, ...)
+</code></pre>
+<p>以下代码片段展示了如何在 Python 源文件中定义一个核函数并发起调用：</p>
+<pre><code class="hljs language-python"><span class="hljs-keyword">from</span> numba <span class="hljs-keyword">import</span> cuda
+
+<span class="hljs-meta">@cuda.jit</span>
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">my_kernel</span>(<span class="hljs-params"><span class="hljs-built_in">input</span>, output</span>):
+    ...
+
+<span class="hljs-comment">## launch the kernel</span>
+my_kernel[num_thread_blocks, threads_per_block](in_array, out_array)
+</code></pre>
+<p>每个线程块包含的线程数存在硬件上限，因为同一线程块中的所有线程均驻留在同一个流多处理器（Streaming Multiprocessor, SM）上，并必须共享该 SM 的硬件资源。在当前架构的 GPU 上，单个线程块最多可包含 <strong>1024 个线程</strong>。在 SM 资源允许的情况下，多个线程块可以同时调度到同一个 SM 上并发执行。</p>
+<h4>2.2.2.2.2 多维网格与线程块</h4>
+<p>在 CUDA 中，线程块（Thread Block）以及由线程块组成的网格（Grid）均可为 1 维、2 维或 3 维。当网格或线程块为一维时，在核函数启动的执行配置中可以直接使用单个整数；当网格或线程块为二维或三维时，则使用二元组或三元组指定。如下示例展示了一个二维网格与二维线程块的启动方式，其中 <code>gridX</code> 与 <code>gridY</code> 分别为网格的 $x$、$y$ 维度大小，<code>blockX</code> 与 <code>blockY</code> 分别为每个线程块的 $x$、$y$ 维度大小：</p>
+<pre><code class="hljs language-python"><span class="hljs-keyword">from</span> numba <span class="hljs-keyword">import</span> cuda
+
+<span class="hljs-meta">@cuda.jit</span>
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">function</span>(<span class="hljs-params"><span class="hljs-built_in">input</span>, output</span>):
+    ...
+
+<span class="hljs-comment">## launch the kernel</span>
+function[(gridX, gridY), (blockX, blockY)](in_array, out_array)
+</code></pre>
+<h3 id="2223-线程与网格索引内建变量">2.2.2.3 线程与网格索引内建变量</h3>
+<p>第 1.2.2.1 节介绍了线程与网格的概念，第 2.2.2.2 节展示了如何在核函数启动时指定网格与线程块的尺寸。在核函数内部，每个线程都可以读取当前执行配置的参数，以及自身在线程块内的索引和所属线程块在网格内的索引。</p>
+<p>在核函数内部可访问以下内建变量来确定线程的唯一身份：</p>
+<ul>
+<li><code>cuda.threadIdx.[xyz]</code>：返回线程在其所属线程块内的索引。同一线程块内的每个线程都拥有互不相同的索引。</li>
+<li><code>cuda.blockDim.[xyz]</code>：返回线程块的维度大小，由核函数启动时的执行配置指定。</li>
+<li><code>cuda.blockIdx.[xyz]</code>：返回当前线程块在网格内的索引。同一网格内的每个线程块都拥有互不相同的索引。</li>
+<li><code>cuda.gridDim.[xyz]</code>：返回网格的维度大小，由核函数启动时的执行配置指定。</li>
+</ul>
+<p>上述每个变量都是包含 <code>.x</code>、<code>.y</code> 和 <code>.z</code> 三个分量的三维向量。如果在启动执行配置中未显式指定某个维度，则尺寸变量（<code>blockDim</code>、<code>gridDim</code>）在该维度上默认为 <code>1</code>，索引变量（<code>threadIdx</code>、<code>blockIdx</code>）在该维度上默认为 <code>0</code>。</p>
+<p><code>cuda.threadIdx</code> 与 <code>cuda.blockIdx</code> 均从 <code>0</code> 开始编号（Zero-Indexed）。也就是说，<code>cuda.threadIdx.x</code> 的取值范围为 <code>0</code> 到 <code>cuda.blockDim.x - 1</code>（含两端）；<code>.y</code> 与 <code>.z</code> 分量在各自维度上遵循相同规则。</p>
+<p>下面给出一个简单的向量加法核函数，用于对两个向量执行逐元素相加。该函数接收三个数组 <code>A</code>、<code>B</code> 和 <code>C</code>，计算逐元素向量和 $C = A + B$：</p>
+<pre><code class="hljs language-python"><span class="hljs-comment"># C = A + B vector addition</span>
+<span class="hljs-meta">@cuda.jit</span>
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">vecadd</span>(<span class="hljs-params">A, B, C</span>):
+    idx = cuda.threadIdx.x + cuda.blockIdx.x * cuda.blockDim.x
+    C[idx] = A[idx] + B[idx]
+</code></pre>
+<p>该核函数首先计算当前线程在整个网格中的全局唯一索引。这里假定核函数以一维网格与一维线程块启动。变量 <code>idx</code> 是取值范围为 $0$ 到 $N - 1$ 的唯一索引，其中 $N$ 为网格中的总线程数，即：</p>
+<p>\[
+N = \texttt{cuda.gridDim.x} \times \texttt{cuda.blockDim.x}
+\]</p>
+<p>由于上述线程全局索引计算模式极为常见，Numba 提供了简写语法 <code>cuda.grid(n)</code>，其中 <code>n</code> 表示网格的维数。因此，上例中的语句：</p>
+<pre><code class="hljs language-python">idx = cuda.threadIdx.x + cuda.blockIdx.x * cuda.blockDim.x
+</code></pre>
+<p>可以替换为更简洁的写法：</p>
+<pre><code class="hljs language-python">idx = cuda.grid(<span class="hljs-number">1</span>)
+</code></pre>
+<p>该核函数的一个显著特点是它没有显式编写针对 <code>A</code>、<code>B</code> 或 <code>C</code> 的越界访问检查。在本章中，我们假定这些参数均为由 CuPy 创建的 <code>ndarray</code>（将在第 2.2.3.3 节介绍）。官方原文指出，在使用 CuPy <code>ndarray</code> 时，边界检查由数组类型隐式实现。<button type="button" class="fn-ref" id="fnref-1" data-fn="1">[1]</button><span class="fn-inline" id="fn-inline-1" hidden><strong>[注 1]</strong> 工程勘误提示：在实际的 <code>numba.cuda</code> 运行时中，<code>@cuda.jit</code> 接收 CuPy <code>ndarray</code> 后默认<strong>不会</strong>自动插入越界保护分支；当网格总线程数略大于数组长度（例如第 2.2.5 节的 <code>2**24 + 11</code>）时，生产代码中仍务必显式加上 <code>if idx &lt; C.shape[0]:</code> 守卫，以避免越界访存或非法地址错误。详见《精学版》的边界计算与错误分析。</span></p>
+<h2 id="223-gpu-计算中的内存管理">2.2.3 GPU 计算中的内存管理</h2>
+<div class="callout"><p><strong>注（Note）</strong></p>
+<p>CuPy 等 Python 包本质上直接调用 CUDA C++ API（如第 2.1.3.2 节所介绍的接口）来完成 GPU 内存管理。有多个 Python 包都提供了用于控制 GPU 内存分配的封装与工具。本指南仅以 CuPy 为例进行说明；大多数包的概念相近，除特别说明外，其行为与对应的 C++ 接口基本一致。</p>
+</div>
+<p>正如第 1.2.3 节所述，GPU 配备有专用的片外 DRAM（显存）。供核函数访问的数据数组通常必须在核函数读取之前预先驻留在 GPU 的 DRAM 中。在 Python 中，控制数据在内存中的驻留位置（即在 CPU 内存与 GPU 显存之间搬运数据）由程序员显式负责。这与第 2.1.3.2 节中介绍的 CUDA C++ 显式内存管理机制完全一致。</p>
+<h3 id="2231-在-gpu-上实例化数组">2.2.3.1 在 GPU 上实例化数组</h3>
+<p>CuPy 提供了用于在 GPU 上按指定数据类型与形状创建 <code>ndarray</code> 对象的函数，同时也支持在 CPU 与 GPU 之间拷贝数据。CuPy 中的许多函数在签名上与 NumPy 创建 <code>ndarray</code> 的函数保持高度一致。以下示例展示了使用 CuPy 在 GPU 显存中创建并填充数组的几种常见方式：<button type="button" class="fn-ref" id="fnref-2" data-fn="2">[2]</button><span class="fn-inline" id="fn-inline-2" hidden><strong>[注 2]</strong> 注：以下两段代码严格保留官方原文原貌；在当前版本的 CuPy 中，随机数模块名称为 <code>cp.random.random</code>（原文误写为 <code>cp.rand.random</code>），且第 3 行 <code>cp.zeros_like(A)</code> 在独立运行时需替换为已定义的 <code>A_device</code>。此外，<code>cp.zeros</code> 的默认 dtype 与 NumPy 一致为 <code>float64</code>，若需 <code>float32</code> 建议显式传入 <code>dtype=cp.float32</code>。</span></p>
+<pre><code class="hljs language-python"><span class="hljs-keyword">import</span> cupy <span class="hljs-keyword">as</span> cp
+<span class="hljs-keyword">import</span> numpy <span class="hljs-keyword">as</span> np
+
+<span class="hljs-comment">## create a matrix of zeros on the GPU</span>
+<span class="hljs-comment">## when a datatype is not specified, float32 is used by default</span>
+A_device = cp.zeros((<span class="hljs-number">1024</span>, <span class="hljs-number">1024</span>))
+
+<span class="hljs-comment">## create an array of 2^20 random doubles on the GPU</span>
+B_device = cp.rand.random((<span class="hljs-number">2</span>**<span class="hljs-number">20</span>), dtype=np.double)
+
+<span class="hljs-comment">## create an array of zeroes with the same shape and datatype as an existing array</span>
+C_device = cp.zeros_like(A)
+</code></pre>
+<h3 id="2232-在主机内存与-gpu-显存之间拷贝数组">2.2.3.2 在主机内存与 GPU 显存之间拷贝数组</h3>
+<p>CuPy 还可用于将驻留在 CPU 主机内存中的 NumPy <code>ndarray</code> 数据拷贝至驻留在 GPU 显存中的 CuPy 数组，或反向拷回主机内存：</p>
+<pre><code class="hljs language-python"><span class="hljs-keyword">import</span> cupy <span class="hljs-keyword">as</span> cp
+<span class="hljs-keyword">import</span> numpy <span class="hljs-keyword">as</span> np
+
+<span class="hljs-comment">## Create an array in host memory</span>
+A_host = np.zeros((<span class="hljs-number">1024</span>, <span class="hljs-number">1024</span>))
+<span class="hljs-comment">## Copy the array to the GPU</span>
+A_device = cp.array(A_host)
+
+<span class="hljs-comment">## Create an array in GPU memory</span>
+B_device = cp.rand.random((<span class="hljs-number">1024</span>, <span class="hljs-number">1024</span>))
+<span class="hljs-comment">## copy the array to host memory</span>
+B_host = cp.asnumpy(B_device)
+</code></pre>
+<h3 id="2233-ndarray-对象类型">2.2.3.3 <code>ndarray</code> 对象类型</h3>
+<p>上述示例中的 <code>ndarray</code> 对象要么驻留在主机内存中（NumPy <code>ndarray</code>），要么驻留在 GPU 显存中（CuPy <code>ndarray</code>），而不会同时存在于两处。将驻留在主机内存中的数组直接作为参数传递给 GPU 核函数会导致错误；同样，将驻留在 GPU 显存中的数组直接传递给普通的 Python/CPU 函数（非核函数）也会导致错误。CuPy 不会在后台隐式执行 CPU 与 GPU 之间的数据拷贝，因为跨总线拷贝开销高昂，过度的数据搬运会严重损害性能。因此，CuPy 要求程序员明确、有意识地决定何时在主机与设备之间搬运数据。</p>
+<p>在 GPU 核函数中使用 <code>ndarray</code> 类型的优势之一是数组对象本身携带了各维度的长度信息（extents）。如第 2.2.2.3 节所述，当实际需要的总线程数略小于执行块或网格的总线程容量时，数组元数据使得核函数能够知晓各维边界（官方原文在此处认为边界检查会自动完成）。</p>
+<div class="callout"><p><strong>零拷贝互操作补充：<code>__cuda_array_interface__</code> 与 DLPack</strong></p>
+<p>之所以能将 CuPy 创建的 <code>ndarray</code> 直接传入 <code>numba.cuda</code> 的 <code>@cuda.jit</code> 核函数（或与 PyTorch、JAX、<code>cuda.core</code> 缓冲区交互）而<strong>不触发任何显存拷贝</strong>，底层依赖两套标准化的设备内存交换协议：</p>
+<ol>
+<li><strong><code>__cuda_array_interface__</code>（CAI）</strong>：由 Numba 与 CuPy 共同主导的 Python 字典协议，暴露原始设备指针 <code>data</code>（含只读标记）、<code>shape</code>、<code>strides</code>、<code>typestr</code>、<code>version</code> 以及用于跨库排序的 <code>stream</code> 字段。<code>numba.cuda</code> 启动核函数时直接读取 CuPy 对象的 <code>__cuda_array_interface__</code>，将底层显存地址零拷贝地传递给设备内核。</li>
+<li><strong>DLPack（<code>__dlpack__</code> / <code>__dlpack_device__</code>）</strong>：面向全框架（PyTorch、CuPy、JAX、TensorFlow、<code>cuda.core</code> 等）的跨语言 C 结构体协议（<code>DLManagedTensor</code>），通过 Python Array API 标准 <code>from_dlpack()</code> 完成零拷贝张量视图交换，并在协议层内建了跨 CUDA Stream 的事件同步契约。关于两者的流同步语义差异与竞态风险，参见《精学版》深度解析。</li>
+</ol>
+</div>
+<h2 id="224-cpu-与-gpu-的同步">2.2.4 CPU 与 GPU 的同步</h2>
+<p>与 CUDA C++ 一样，CUDA Python 中的核函数启动相对于主机线程是<strong>异步（Asynchronous）</strong>的。也就是说，主机代码在发起核函数启动调用后会立即在 CPU 上继续执行后续语句，此时并不保证核函数已经执行完毕，甚至不保证其已经开始在 GPU 上执行。为了确保 GPU 核函数已经执行完成，主机线程必须与 GPU 执行某种形式的同步。</p>
+<p>最简单的同步方式是对整个 GPU 执行<strong>设备级同步（Device-Wide Synchronization）</strong>。这一操作由 CUDA Driver 提供，并由 CuPy 与 <code>numba.cuda</code> 共同以 <code>synchronize()</code> 方法的形式暴露给 Python：</p>
+<pre><code class="hljs language-python"><span class="hljs-keyword">import</span> cupy <span class="hljs-keyword">as</span> cp
+<span class="hljs-keyword">from</span> numba <span class="hljs-keyword">import</span> cuda
+
+..
+
+<span class="hljs-comment">## Wait on host thread for all pending GPU work to complete</span>
+<span class="hljs-comment">## this uses the interface provided by cupy</span>
+cp.synchronize()
+
+<span class="hljs-comment">## Wait on host thread for all pending GPU work to complete</span>
+<span class="hljs-comment">## this uses the interface provided by numba.cuda</span>
+cuda.synchronize()
+</code></pre>
+<p>设备级同步会阻塞主机线程，直到此前提交至 GPU 的所有任务全部执行完毕。更细粒度的同步可通过第 2.5 节将介绍的 <strong>CUDA 流（CUDA Streams）</strong>实现。在 Python 中使用流时，官方推荐的最佳实践是通过 <code>cuda.core</code> 创建 CUDA 流，并仅在需要时针对特定的流执行同步。</p>
+<h2 id="225-综合示例完整并行向量加法">2.2.5 综合示例：完整并行向量加法</h2>
+<p>下面给出了经典的第一个 GPU 并行向量加法核函数的完整 Python 实现：</p>
+<pre><code class="hljs language-python"><span class="hljs-keyword">import</span> numpy <span class="hljs-keyword">as</span> np
+<span class="hljs-keyword">from</span> numba <span class="hljs-keyword">import</span> cuda
+<span class="hljs-keyword">import</span> cupy <span class="hljs-keyword">as</span> cp
+
+<span class="hljs-comment">## Defines a CUDA kernel to perform C = A + B vector addition</span>
+<span class="hljs-meta">@cuda.jit</span>
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">vecadd</span>(<span class="hljs-params">A, B, C</span>):
+    work_index = cuda.grid(<span class="hljs-number">1</span>)
+    C[work_index] = A[work_index] + B[work_index]
+
+<span class="hljs-comment"># note that vector size is not a power of 2 nor a multiple of the block_size defined below</span>
+vector_size = <span class="hljs-number">2</span>**<span class="hljs-number">24</span> + <span class="hljs-number">11</span>
+
+device = cp.cuda.Device()
+<span class="hljs-comment">## Create device arrays of uniform random float32 values as input, and an array of zeros </span>
+<span class="hljs-comment">## as the result vector</span>
+a = cp.random.uniform(-<span class="hljs-number">1</span>, <span class="hljs-number">1</span>, vector_size)
+b = cp.random.uniform(-<span class="hljs-number">1</span>, <span class="hljs-number">1</span>, vector_size)
+c = cp.zeros_like(a)
+
+block_size = <span class="hljs-number">256</span>
+grid_size = <span class="hljs-built_in">int</span>(np.ceil(vector_size/block_size))
+vecadd[grid_size, block_size](a, b, c)
+
+<span class="hljs-comment">## synchronize the CPU thread and the GPU to ensure that the kernel has completed</span>
+<span class="hljs-comment">## this is included to illustrate good practices, even though the copy below would implicitly wait for</span>
+<span class="hljs-comment">## the kernel to complete</span>
+device.synchronize()
+
+<span class="hljs-comment">## Copy all 3 arrays to the CPU as ndarrays</span>
+a_np = cp.asnumpy(a)
+b_np = cp.asnumpy(b)
+c_np = cp.asnumpy(c)
+
+<span class="hljs-comment">## Perform the copy on the CPU to verify the answer</span>
+expected = a_np + b_np
+
+<span class="hljs-comment">## Test that the answer is correct, within floating point epsilon</span>
+np.testing.assert_array_almost_equal(c_np, expected)
+
+<span class="hljs-comment">## The assert will print diagnostics and abort</span>
+<span class="hljs-comment">## so this only prints if the assertion passes</span>
+<span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;Test succeeded&quot;</span>)
+</code></pre>
+<p>在该示例中，输入数组 <code>A</code> 和 <code>B</code> 直接由 CuPy 在 GPU 显存上创建并初始化为均匀分布的随机值。代码末尾将三个数组拷贝回 CPU，纯粹是为了在 CPU 上再次计算向量加法，从而验证 GPU 计算结果与 CPU 参考结果在浮点精度容差内完全一致。</p>
+<h2 id="226-cuda-python-中的错误检查">2.2.6 CUDA Python 中的错误检查</h2>
+<p>任何涉及 GPU 的操作——从显存分配、数据拷贝到核函数启动——都有可能触发错误条件。正如第 2.1.7 节在 CUDA C++ 中所强调的，在与 GPU 交互的过程中确保检查并捕获错误是工程上的最佳实践。</p>
+<p>在 Python 中，CUDA 错误会以<strong>异常（Exception）</strong>的形式抛出；如果未被捕获，程序将直接终止。开发者可以使用标准的 Python <code>try</code> / <code>except</code> 语法捕获这些异常。以下示例基于上面的向量加法程序，但故意引入了一个非法配置错误：将每个线程块的线程数 <code>block_size</code> 设为 <code>2048</code>，超出了当前任何 GPU 硬件所支持的单块线程上限（1024）。这将导致核函数启动失败并抛出异常，而代码中的 <code>except</code> 块会捕获并打印该异常：</p>
+<pre><code class="hljs language-python"><span class="hljs-keyword">import</span> numpy <span class="hljs-keyword">as</span> np
+<span class="hljs-keyword">from</span> numba <span class="hljs-keyword">import</span> cuda
+<span class="hljs-keyword">import</span> cupy <span class="hljs-keyword">as</span> cp
+
+<span class="hljs-comment">## Defines a CUDA kernel to perform C = A + B vector addition</span>
+<span class="hljs-meta">@cuda.jit</span>
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">vecadd</span>(<span class="hljs-params">A, B, C</span>):
+    work_index = cuda.grid(<span class="hljs-number">1</span>)
+    C[work_index] = A[work_index] + B[work_index]
+
+<span class="hljs-keyword">try</span>:
+    vector_size = <span class="hljs-number">2</span>**<span class="hljs-number">24</span> + <span class="hljs-number">11</span>
+
+    device = cp.cuda.Device()
+    a = cp.random.uniform(-<span class="hljs-number">1</span>, <span class="hljs-number">1</span>, vector_size)
+    b = cp.random.uniform(-<span class="hljs-number">1</span>, <span class="hljs-number">1</span>, vector_size)
+    c = cp.zeros_like(a)
+
+    <span class="hljs-comment">## this block size is too large for any current GPUs</span>
+    block_size = <span class="hljs-number">2048</span>
+    grid_size = <span class="hljs-built_in">int</span>(np.ceil(vector_size/block_size))
+    <span class="hljs-comment"># Error: launching kernel with invalid block size</span>
+    vecadd[grid_size, block_size](a, b, c)
+
+    device.synchronize()
+    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;Test did not encounter any errors&quot;</span>)
+
+<span class="hljs-keyword">except</span> Exception <span class="hljs-keyword">as</span> e:
+    <span class="hljs-built_in">print</span>(<span class="hljs-string">f&quot;Exception occurred: <span class="hljs-subst">{e}</span>&quot;</span>)
+</code></pre>
+<p>运行上述程序后，异常会被捕获并输出如下信息：</p>
+<pre><code class="hljs language-bash">$ python3 vecadd_error.py
+Exception occurred: CUDA_ERROR_INVALID_VALUE: This indicates that one or more of the parameters passed to the API call is not within an acceptable range of values.
+</code></pre>
+<p>程序在捕获异常后得以正常退出。如果不使用 <code>try:</code> 与 <code>except:</code> 语句，程序将异常中止，并在控制台打印包含相同错误信息的完整堆栈回溯（Traceback）。</p>
+</article>
+      <section class="endnotes-section" id="footnotes"><h2>本节注释</h2><ol><li id="fn-1">工程勘误提示：在实际的 <code>numba.cuda</code> 运行时中，<code>@cuda.jit</code> 接收 CuPy <code>ndarray</code> 后默认<strong>不会</strong>自动插入越界保护分支；当网格总线程数略大于数组长度（例如第 2.2.5 节的 <code>2**24 + 11</code>）时，生产代码中仍务必显式加上 <code>if idx &lt; C.shape[0]:</code> 守卫，以避免越界访存或非法地址错误。详见《精学版》的边界计算与错误分析。 <a class="fn-back" href="#fnref-1">↩ 返回正文</a></li><li id="fn-2">注：以下两段代码严格保留官方原文原貌；在当前版本的 CuPy 中，随机数模块名称为 <code>cp.random.random</code>（原文误写为 <code>cp.rand.random</code>），且第 3 行 <code>cp.zeros_like(A)</code> 在独立运行时需替换为已定义的 <code>A_device</code>。此外，<code>cp.zeros</code> 的默认 dtype 与 NumPy 一致为 <code>float64</code>，若需 <code>float32</code> 建议显式传入 <code>dtype=cp.float32</code>。 <a class="fn-back" href="#fnref-2">↩ 返回正文</a></li></ol></section>
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../02-01-intro-to-cuda-cpp/"><span class="pager-dir">← 上一节 (2.1)</span><span class="pager-title">2.1 CUDA C++ 入门</span></a>
+        <a class="pager-card next" href="../02-03-writing-cuda-kernels/"><span class="pager-dir">下一节 (2.3) →</span><span class="pager-title">2.3 编写 SIMT 内核</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#221-cuda-python-生态体系">2.2.1 CUDA Python 生态体系</a></li><li class="toc-h3"><a href="#2211-在-python-中使用-cuda-加速库">2.2.1.1 在 Python 中使用 CUDA 加速库</a></li><li class="toc-h3"><a href="#2212-本章范围">2.2.1.2 本章范围</a></li><li class="toc-h3"><a href="#2213-环境配置">2.2.1.3 环境配置</a></li><li class="toc-h3"><a href="#2214-运行-cuda-python-应用程序">2.2.1.4 运行 CUDA Python 应用程序</a></li><li class="toc-h2"><a href="#222-python-中的-simt-核函数">2.2.2 Python 中的 SIMT 核函数</a></li><li class="toc-h3"><a href="#2221-定义核函数">2.2.2.1 定义核函数</a></li><li class="toc-h3"><a href="#2222-启动核函数">2.2.2.2 启动核函数</a></li><li class="toc-h3"><a href="#2223-线程与网格索引内建变量">2.2.2.3 线程与网格索引内建变量</a></li><li class="toc-h2"><a href="#223-gpu-计算中的内存管理">2.2.3 GPU 计算中的内存管理</a></li><li class="toc-h3"><a href="#2231-在-gpu-上实例化数组">2.2.3.1 在 GPU 上实例化数组</a></li><li class="toc-h3"><a href="#2232-在主机内存与-gpu-显存之间拷贝数组">2.2.3.2 在主机内存与 GPU 显存之间拷贝数组</a></li><li class="toc-h3"><a href="#2233-ndarray-对象类型">2.2.3.3 ndarray 对象类型</a></li><li class="toc-h2"><a href="#224-cpu-与-gpu-的同步">2.2.4 CPU 与 GPU 的同步</a></li><li class="toc-h2"><a href="#225-综合示例完整并行向量加法">2.2.5 综合示例：完整并行向量加法</a></li><li class="toc-h2"><a href="#226-cuda-python-中的错误检查">2.2.6 CUDA Python 中的错误检查</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

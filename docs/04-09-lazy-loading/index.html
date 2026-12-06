@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4.9 内核延迟加载（Lazy Loading） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="按需加载内核模块、大幅缩减进程初始化耗时与常驻显存开销" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/04-09-lazy-loading/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link active" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">4.9 · 完整译文版</div>
+        <h1 class="chapter-title">4.9 内核延迟加载（Lazy Loading）</h1>
+        <p class="chapter-subtitle">按需加载内核模块、大幅缩减进程初始化耗时与常驻显存开销</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/04-09-lazy-loading/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p><em>延迟加载</em>（Lazy Loading）通过将 CUDA 模块（CUDA Modules）的加载时机推迟到实际需要时，从而显著缩短程序的初始化时间并降低启动阶段的显存占用。对于仅使用所包含核函数（Kernel）中极小一部分的程序而言，延迟加载尤为有效——这在链接大型加速库的应用场景中非常普遍。只要应用程序遵循 CUDA 编程模型，延迟加载在设计上对用户是透明的；潜在边界情况详见 4.9.5 节“潜在风险”。自 CUDA 12.3 起，延迟加载已在所有平台上默认启用，但仍可通过 <code>CUDA_MODULE_LOADING</code> 环境变量进行控制。</p>
+<h2 id="491-简介introduction">4.9.1 简介（Introduction）</h2>
+<p>延迟加载通过等待至实际需要时再加载 CUDA 模块来减少程序初始化时间。对于仅使用其所包含核函数中一小部分的程序（这在使用外部库时十分常见），延迟加载的效果尤为显著。在遵循 CUDA 编程模型的前提下，延迟加载旨在对用户保持透明（详见 4.9.5 节“潜在风险”）。自 CUDA 12.3 起，延迟加载在所有平台上均默认开启，开发者也可以通过 <code>CUDA_MODULE_LOADING</code> 环境变量对其进行显式控制。</p>
+<h2 id="492-变更历史change-history">4.9.2 变更历史（Change History）</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>CUDA 版本</th>
+<th>变更内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>12.3</td>
+<td>优化了延迟加载性能；在 Windows 平台上正式默认启用。</td>
+</tr>
+<tr>
+<td>12.2</td>
+<td>在 Linux 平台上默认启用延迟加载。</td>
+</tr>
+<tr>
+<td>11.7</td>
+<td>首次引入延迟加载特性，默认关闭。</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="493-延迟加载的系统要求requirements-for-lazy-loading">4.9.3 延迟加载的系统要求（Requirements for Lazy Loading）</h2>
+<p>延迟加载是 CUDA 运行时（CUDA Runtime）与 CUDA 驱动程序（CUDA Driver）协同实现的特性。只有同时满足运行时版本和驱动版本要求时，延迟加载才会生效。</p>
+<h3 id="4931-cuda-运行时版本要求cuda-runtime-version-requirement">4.9.3.1 CUDA 运行时版本要求（CUDA Runtime Version Requirement）</h3>
+<p>延迟加载自 CUDA 运行时 11.7 版本起提供支持。由于 CUDA 运行时通常以静态方式（Statically）链接到应用程序和库中，因此只有来自或使用 CUDA 11.7 及更高版本工具包（Toolkit）编译的程序和库才能从延迟加载中受益。使用较旧版本 CUDA 运行时编译的库仍会以即时加载（Eager Loading）方式加载其所有模块。</p>
+<h3 id="4932-cuda-驱动版本要求cuda-driver-version-requirement">4.9.3.2 CUDA 驱动版本要求（CUDA Driver Version Requirement）</h3>
+<p>延迟加载需要 515 或更高版本的 CUDA 驱动。即使使用的是 CUDA Toolkit 11.7 或更高版本，在低于 515 版本的驱动上也无法使用延迟加载。</p>
+<h3 id="4933-编译器要求compiler-requirements">4.9.3.3 编译器要求（Compiler Requirements）</h3>
+<p>延迟加载不依赖任何额外的编译器支持。使用 11.7 之前版本编译器生成的 SASS 与 PTX 代码，在启用延迟加载的环境下均可正常加载，并完整享受该特性带来的收益。不过，应用程序仍需满足前述 11.7+ CUDA 运行时的版本要求。</p>
+<h3 id="4934-核函数与变量要求kernel-requirements">4.9.3.4 核函数与变量要求（Kernel Requirements）</h3>
+<p>延迟加载不会作用于包含统一内存托管变量（Managed Variables，即 <code>__managed__</code> 变量）的模块，这类模块仍会被即时加载（Eagerly Loaded）。</p>
+<blockquote>
+<p><strong>译注（工程补充）</strong>：模块中包含 <code>__managed__</code> 变量时之所以必须即时加载，是因为主机侧代码可能在任何核函数启动之前直接读写该托管变量，CUDA 运行时必须在初始化阶段即完成相关模块与统一虚拟地址映射的注册。同样，当主机侧显式访问设备全局变量（<code>__device__</code> / <code>__constant__</code> 符号，如调用 <code>cudaMemcpyToSymbol</code> 或 <code>cudaGetSymbolAddress</code>）时，也会触发其所属模块的加载；在结合 CUDA Graphs（图捕获）使用时，若在流捕获期间首次触发尚未加载的模块或函数解析，可能导致捕获路径受阻或将加载开销推迟到图实例化与首次重放阶段，因此推荐在图捕获前完成显式预加载或预热（Warmup）。</p>
+</blockquote>
+<h2 id="494-使用方法usage">4.9.4 使用方法（Usage）</h2>
+<h3 id="4941-启用与禁用enabling-amp-disabling">4.9.4.1 启用与禁用（Enabling &amp; Disabling）</h3>
+<p>将环境变量 <code>CUDA_MODULE_LOADING</code> 设置为 <code>LAZY</code> 即可启用延迟加载；将其设置为 <code>EAGER</code> 则可禁用延迟加载。自 CUDA 12.3 起，所有平台均默认启用延迟加载。</p>
+<p>将 <code>CUDA_MODULE_LOADING</code> 设置为 <code>EAGER</code> 同时会禁用<strong>延迟函数终结</strong>（Lazy Function Finalization，LFF），除非额外将环境变量 <code>CUDA_ENABLE_FUNCTION_LAZY_FINALIZATION</code> 设置为 <code>1</code>。</p>
+<h3 id="4942-在运行时检查是否启用了延迟加载checking-if-lazy-loading-is-enabled-at-runtime">4.9.4.2 在运行时检查是否启用了延迟加载（Checking if Lazy Loading is Enabled at Runtime）</h3>
+<p>可以使用 CUDA 驱动 API（CUDA Driver API）中的 <code>cuModuleGetLoadingMode</code> 函数在运行时查询当前是否启用了延迟加载。请注意，在调用该函数之前必须先初始化 CUDA（例如调用 <code>cuInit(0)</code>）。示例代码如下所示：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;assert.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;iostream&gt;</span></span>
+
+<span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">main</span><span class="hljs-params">()</span> </span>{
+        CUmoduleLoadingMode mode;
+
+        <span class="hljs-built_in">assert</span>(CUDA_SUCCESS == <span class="hljs-built_in">cuInit</span>(<span class="hljs-number">0</span>));
+        <span class="hljs-built_in">assert</span>(CUDA_SUCCESS == <span class="hljs-built_in">cuModuleGetLoadingMode</span>(&amp;mode));
+
+        std::cout &lt;&lt; <span class="hljs-string">&quot;CUDA Module Loading Mode is &quot;</span> &lt;&lt; ((mode == CU_MODULE_LAZY_LOADING) ? <span class="hljs-string">&quot;lazy&quot;</span> : <span class="hljs-string">&quot;eager&quot;</span>) &lt;&lt; std::endl;
+
+        <span class="hljs-keyword">return</span> <span class="hljs-number">0</span>;
+}
+</code></pre>
+<blockquote>
+<p><strong>译注</strong>：NVIDIA 官方文档原始排版中此处头文件误写为 <code>#include &quot;&lt;cuda.h&gt;&quot;</code>、<code>#include &quot;&lt;assert.h&gt;&quot;</code>、<code>#include &quot;&lt;iostream&gt;&quot;</code>，上述代码已修正为可直接通过 C++ 编译器编译的标准 <code>#include &lt;...&gt;</code> 语法，其余逻辑与官方示例完全一致。</p>
+</blockquote>
+<h3 id="4943-在运行时强制即时加载模块forcing-a-module-to-load-eagerly-at-runtime">4.9.4.3 在运行时强制即时加载模块（Forcing a Module to Load Eagerly at Runtime）</h3>
+<p>核函数与设备变量的加载是自动完成的，通常无需显式触发。如果希望在不执行核函数的前提下提前将其显式加载到设备内存中，可以采用以下方式：</p>
+<ul>
+<li>调用 <code>cuModuleGetFunction()</code> 函数会触发其所属模块加载到设备内存中；</li>
+<li>调用 <code>cudaFuncGetAttributes()</code> 函数会触发指定核函数加载到设备内存中。</li>
+</ul>
+<blockquote>
+<p><strong>注意（Note）</strong>：调用 <code>cuModuleLoad()</code> 并<strong>不能保证</strong>模块会被立即加载到设备内存中。</p>
+</blockquote>
+<h2 id="495-潜在风险与注意事项potential-hazards">4.9.5 潜在风险与注意事项（Potential Hazards）</h2>
+<p>延迟加载的设计目标是在无需修改现有应用程序的前提下直接启用。然而，当应用程序未完全遵循 CUDA 编程模型，或存在特定资源管理与性能评测假设时，仍需留意以下潜在风险。</p>
+<h3 id="4951-对并发核函数执行的影响impact-on-concurrent-kernel-execution">4.9.5.1 对并发核函数执行的影响（Impact on Concurrent Kernel Execution）</h3>
+<p>部分程序错误地假设并发核函数执行（Concurrent Kernel Execution）在硬件与运行时层面是必然保证的。如果程序依赖跨核函数同步（Cross-Kernel Synchronization），而核函数的实际执行被串行化，就会发生死锁（Deadlock）。为最大限度降低延迟加载对并发核函数执行的影响，可以采取以下措施：</p>
+<ul>
+<li>在启动希望并发执行的核函数之前，预先加载（Preload）所有相关核函数；或者</li>
+<li>通过设置 <code>CUDA_MODULE_LOADING=EAGER</code> 运行应用程序，即时加载所有核函数与模块数据。</li>
+</ul>
+<h3 id="4952-大规模显存分配large-memory-allocations">4.9.5.2 大规模显存分配（Large Memory Allocations）</h3>
+<p>延迟加载将 CUDA 模块所需的显存分配时机从程序初始化阶段推迟到了更接近实际执行的时间点。如果应用程序在启动阶段便将整张 GPU 的显存（VRAM）全部分配完毕，那么在运行期间需要加载新模块时，CUDA 可能会因无可用显存而分配失败（OOM）。可行的解决方案包括：</p>
+<ul>
+<li>使用流有序内存分配器 <code>cudaMallocAsync()</code>，以替代在启动时一次性占用全部显存的分配器；</li>
+<li>在启动分配显存时预留一定的缓冲区（Buffer）余量，以覆盖后续延迟加载核函数模块所需的显存开销；</li>
+<li>在初始化自定义显存分配器之前，预先加载程序中将会用到的所有核函数。</li>
+</ul>
+<h3 id="4953-对性能测量的影响impact-on-performance-measurements">4.9.5.3 对性能测量的影响（Impact on Performance Measurements）</h3>
+<p>延迟加载会将 CUDA 模块的初始化开销从程序启动阶段转移到被测量的执行时间窗口内，从而可能扭曲（Skew）性能测量结果。为避免这一问题，请采取以下做法：</p>
+<ul>
+<li>在正式计时测量之前，至少执行一次预热（Warmup）迭代；</li>
+<li>在启动待测核函数之前，预先加载（Preload）该核函数。</li>
+</ul>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../04-08-locality-domains/"><span class="pager-dir">← 上一节 (4.8)</span><span class="pager-title">4.8 局部性域 (Locality Domains)</span></a>
+        <a class="pager-card next" href="../04-10-error-log-management/"><span class="pager-dir">下一节 (4.10) →</span><span class="pager-title">4.10 错误日志管理</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#491-简介introduction">4.9.1 简介（Introduction）</a></li><li class="toc-h2"><a href="#492-变更历史change-history">4.9.2 变更历史（Change History）</a></li><li class="toc-h2"><a href="#493-延迟加载的系统要求requirements-for-lazy-loading">4.9.3 延迟加载的系统要求（Requirements for Lazy Loading）</a></li><li class="toc-h3"><a href="#4931-cuda-运行时版本要求cuda-runtime-version-requirement">4.9.3.1 CUDA 运行时版本要求（CUDA Runtime Version Requirement）</a></li><li class="toc-h3"><a href="#4932-cuda-驱动版本要求cuda-driver-version-requirement">4.9.3.2 CUDA 驱动版本要求（CUDA Driver Version Requirement）</a></li><li class="toc-h3"><a href="#4933-编译器要求compiler-requirements">4.9.3.3 编译器要求（Compiler Requirements）</a></li><li class="toc-h3"><a href="#4934-核函数与变量要求kernel-requirements">4.9.3.4 核函数与变量要求（Kernel Requirements）</a></li><li class="toc-h2"><a href="#494-使用方法usage">4.9.4 使用方法（Usage）</a></li><li class="toc-h3"><a href="#4941-启用与禁用enabling-amp-disabling">4.9.4.1 启用与禁用（Enabling &amp;amp; Disabling）</a></li><li class="toc-h3"><a href="#4942-在运行时检查是否启用了延迟加载checking-if-lazy-loading-is-enabled-at-runtime">4.9.4.2 在运行时检查是否启用了延迟加载（Checking if Lazy Loading is Enabled at Runtime）</a></li><li class="toc-h3"><a href="#4943-在运行时强制即时加载模块forcing-a-module-to-load-eagerly-at-runtime">4.9.4.3 在运行时强制即时加载模块（Forcing a Module to Load Eagerly at Runtime）</a></li><li class="toc-h2"><a href="#495-潜在风险与注意事项potential-hazards">4.9.5 潜在风险与注意事项（Potential Hazards）</a></li><li class="toc-h3"><a href="#4951-对并发核函数执行的影响impact-on-concurrent-kernel-execution">4.9.5.1 对并发核函数执行的影响（Impact on Concurrent Kernel Execution）</a></li><li class="toc-h3"><a href="#4952-大规模显存分配large-memory-allocations">4.9.5.2 大规模显存分配（Large Memory Allocations）</a></li><li class="toc-h3"><a href="#4953-对性能测量的影响impact-on-performance-measurements">4.9.5.3 对性能测量的影响（Impact on Performance Measurements）</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

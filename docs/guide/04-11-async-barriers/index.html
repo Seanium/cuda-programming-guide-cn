@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4.11 异步屏障（Asynchronous Barriers / mbarrier） · 交互精学版 · CUDA Programming Guide</title>
+  <meta name="description" content="Arrive-Wait 分离同步、Phase 翻转机制、到达计数与硬件加速屏障" />
+  <link rel="stylesheet" href="../../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>交互精学版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="./" class="active">交互精学版</a>
+        <a href="../../04-11-async-barriers/" class="">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link active" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">4.11 · 交互精学版</div>
+        <h1 class="chapter-title">4.11 异步屏障（Asynchronous Barriers / mbarrier）</h1>
+        <p class="chapter-subtitle">Arrive-Wait 分离同步、Phase 翻转机制、到达计数与硬件加速屏障</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../../04-11-async-barriers/">切换至完整译文版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>在 Hopper（SM90）与 Blackwell（SM100+）架构的现代 GPU 高性能算子（如 CUTLASS 3.x GEMM、FlashAttention-3/4、融合 MoE 核函数）中，传统的块级全阻塞屏障 <code>__syncthreads()</code> 已不再是唯一甚至不再是主力同步原语。当一个线程块同时承载 <strong>TMA 异步张量加载</strong>、<strong>WGMMA / TCGEN05 异步矩阵乘累加</strong>以及<strong>线程束特化（Warp Specialization）流水线</strong>时，硬件需要一种能够在共享内存中任意实例化、支持<strong>到达与等待解耦</strong>、能够<strong>按字节追踪异步 DMA 事务</strong>且支持<strong>跨 CTA（Cluster）远程到达</strong>的同步原语——这就是构建在硬件 <strong><code>mbarrier</code></strong> 指令集之上的 <strong>CUDA 异步屏障（Asynchronous Barriers）</strong>。</p>
+<h2 id="1-全栈定位硬件-mbarrier-对象-vs-传统整块屏障-syncthreads">1. 全栈定位：硬件 <code>mbarrier</code> 对象 vs 传统整块屏障 <code>__syncthreads()</code></h2>
+<p>传统 <code>__syncthreads()</code> 编译为 SM 专用的硬件屏障指令 <code>BAR.SYNC</code>（使用 SM 内部固定数量的硬件屏障寄存器槽位，通常每个 CTA 最多 16 个命名屏障 <code>bar0..bar15</code>）。它本质上是一个<strong>单体式（Monolithic）</strong>同步点：任何到达的线程束（Warp）都会立即被硬件调度器（Warp Scheduler）挂起，直到整个线程块的所有线程都到达同一指令位置后，才统一唤醒并执行内存可见性栅栏。</p>
+<p>从 Ampere（SM80）引入硬件共享内存屏障指令 <code>mbarrier.*</code>，再到 Hopper（SM90）扩展出<strong>异步事务屏障（Asynchronous Transaction Barrier）</strong>与<strong>Cluster 分布式共享内存（DSMEM）远程到达</strong>，直至计算能力 10.7 引入支持数据有效性报告的 <code>layout::v1</code> 布局，异步屏障将同步状态本身搬入了<strong>共享内存（Shared Memory, SMEM）</strong>中，表现为一颗 <strong>64-bit 对齐的状态对象</strong>。</p>
+<h3 id="11-mbarrier-64-bit-smem-状态对象与硬件状态机解剖">1.1 <code>mbarrier</code> 64-bit SMEM 状态对象与硬件状态机解剖</h3>
+<p>尽管 PTX ISA 将 <code>mbarrier</code> 对象的底层比特位布局定义为不透明（Opaque）格式（严禁用户代码直接按位读写 <code>uint64_t</code>），但其硬件逻辑状态由四个核心字段严格刻画（计算能力 9.0+）：</p>
+<pre><code class="hljs language-text"> 64-bit mbarrier Object in Shared Memory (8-byte aligned, e.g. __shared__ uint64_t bar)
+┌────────────┬──────────────────┬──────────────────┬────────────────────────────────┐
+│ phase (1b) │ expected_cnt     │ pending_cnt      │ tx_count / tx_bytes (signed)   │
+│  0 or 1    │ (reload value)   │ (arrival down)   │ (outstanding async bytes)      │
+└────────────┴──────────────────┴──────────────────┴────────────────────────────────┘
+  ▲ init():   phase=0, expected_cnt=N, pending_cnt=N, tx_count=0
+  ▲ arrive(c):               pending_cnt -= c
+  ▲ arrive_and_drop(c):      pending_cnt -= c;  expected_cnt -= c
+  ▲ expect_tx(B):                                   tx_count += B
+  ▲ TMA / cp.async done(b):                         tx_count -= b
+  ▲ [layout::v1, CC 10.7+]:  额外维护 conditional_phase 与 payload_report（哨兵检测）
+</code></pre>
+<p>理解 <code>mbarrier</code> 一切行为（包括令牌、<code>parity</code>、<code>arrive_and_drop</code> 以及 TMA 事务追踪）的核心，在于记住它的<strong>双条件阶段完成判定</strong>与<strong>原子翻转状态机</strong>：</p>
+<pre><code class="hljs language-text">                      ┌──────────────────────────────────────────┐
+                      │         Phase p (parity = p mod 2)       │
+                      │  pending_cnt &gt; 0  OR   tx_count != 0     │
+                      └──────┬────────────────────────────┬──────┘
+                             │                            │
+       mbarrier.arrive(c)    │                            │  mbarrier.expect_tx(B):
+       pending_cnt -= c      │                            │    tx_count += B
+       (drop: expected -= c) │                            │  async copy complete(b):
+                             ▼                            ▼    tx_count -= b
+                   ┌──────────────────────────────────────────────┐
+                   │  Check Completion Predicate (Atomic in SMEM) │
+                   │     (pending_cnt == 0) &amp;&amp; (tx_count == 0)    │
+                   └──────┬───────────────────────────────┬───────┘
+                    False │                               │ True (Atomic Phase Flip!)
+                          ▼                               ▼
+               Remain in Phase p              ┌───────────────────────────────────┐
+             (waiting threads sleep/poll)     │ 1. phase       &lt;- phase ^ 1       │
+                                              │ 2. pending_cnt &lt;- expected_cnt    │
+                                              │ 3. tx_count    &lt;- 0               │
+                                              │ 4. Wake waiters matching old p    │
+                                              └───────────────────────────────────┘
+                                                           │
+                                                           ▼
+                                               Phase p+1 (parity = (p+1) mod 2)
+</code></pre>
+<p>用形式化方程表示，阶段 $p$ 的完成谓词与原子重置变换为：</p>
+<p>\[\text{Complete}(p) \iff \bigl(\text{pending\_cnt} = 0\bigr) \;\land\; \bigl(\text{tx\_count} = 0\bigr)\]</p>
+<p>当且仅当最后一次到达操作或最后一笔异步内存事务完成使上述谓词由假变真时，硬件在共享内存控制器侧<strong>原子地</strong>执行阶段翻转：</p>
+<p>\[\begin{aligned}
+\text{phase} &\leftarrow \text{phase} \oplus 1 \\
+\text{pending\_cnt} &\leftarrow \text{expected\_cnt} \\
+\text{tx\_count} &\leftarrow 0
+\end{aligned}\]</p>
+<h3 id="12-同步原语架构级对比矩阵">1.2 同步原语架构级对比矩阵</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>维度</th>
+<th><code>__syncwarp(mask)</code></th>
+<th><code>__syncthreads()</code> (<code>BAR.SYNC</code>)</th>
+<th>异步屏障 <code>mbarrier</code>（CC 8.0–8.9）</th>
+<th>异步事务屏障（CC 9.0+ Hopper）</th>
+<th><code>layout::v1</code> 屏障（CC 10.7+）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>硬件载体</strong></td>
+<td>Warp 调度器活跃掩码</td>
+<td>SM 专用硬件屏障槽位（每 CTA 有限）</td>
+<td>SMEM 64-bit 对象（数量仅受 SMEM 限制）</td>
+<td>SMEM / DSMEM 64-bit 对象</td>
+<td>SMEM / DSMEM 64-bit <code>layout::v1</code> 对象</td>
+</tr>
+<tr>
+<td><strong>参与粒度</strong></td>
+<td>单 Warp 内任意子集</td>
+<td>整个 CTA（固定全员）</td>
+<td>CTA 内任意线程子集（支持动态 <code>drop</code>）</td>
+<td>CTA 或 Cluster 内任意线程子集</td>
+<td>CTA 或 Cluster 内任意线程子集</td>
+</tr>
+<tr>
+<td><strong>到达/等待解耦</strong></td>
+<td>不支持（单体阻塞）</td>
+<td>不支持（单体阻塞）</td>
+<td><strong>支持</strong>（Split <code>arrive()</code> / <code>wait()</code>）</td>
+<td><strong>支持</strong>（<code>arrive</code> + <code>try_wait_parity</code>）</td>
+<td><strong>支持</strong>（主阶段 + 条件阶段双轨等待）</td>
+</tr>
+<tr>
+<td><strong>异步拷贝追踪</strong></td>
+<td>无</td>
+<td>需配合 <code>cp.async.wait_group</code></td>
+<td>隐式绑定（<code>memcpy_async</code> 增减到达计数）</td>
+<td><strong>显式字节级追踪</strong>（<code>expect_tx</code> / <code>complete_tx</code>）</td>
+<td>字节追踪 + <strong>TMA 哨兵有效性载荷报告</strong></td>
+</tr>
+<tr>
+<td><strong>纯全块同步延迟</strong></td>
+<td>极低（1–4 周期）</td>
+<td><strong>最优</strong>（专用硬件直连）</td>
+<td>略高于 <code>BAR.SYNC</code>（需访问 SMEM 状态字）</td>
+<td>略高于 <code>BAR.SYNC</code>（单点写 SMEM）</td>
+<td>同左</td>
+</tr>
+<tr>
+<td><strong>典型适用场景</strong></td>
+<td>Warp 内 Shuffle 前后</td>
+<td>简单全块 SMEM 读写同步</td>
+<td>拆分延迟隐藏、Warp 特化、提前退出</td>
+<td>TMA + WGMMA 异步流水线、Cluster 同步</td>
+<td>跨核细粒度哨兵流式交接（§4.6）</td>
+</tr>
+</tbody>
+</table></div>
+<div class="callout"><p><strong>选型黄金法则（对应官方 §4.11.1 性能建议）：</strong><br>
+如果你的同步需求仅仅是“整个线程块在某一点全员集合后再继续”，且中间没有任何可重叠的独立计算或异步 DMA 事务，请直接使用 <code>__syncthreads()</code>（整块）或 <code>__syncwarp()</code>（整束）。原因在于 <code>BAR.SYNC</code> 走 SM 内部专用硬连线屏障单元，不消耗共享内存带宽，也不受 SMEM Bank 竞争影响；而 <code>mbarrier</code> 的核心红利来自于<strong>拆分延迟隐藏</strong>、<strong>子集/线程束特化</strong>以及<strong>TMA 事务聚合</strong>。</p>
+</div>
+<hr>
+<h2 id="2-split-arrive-wait-延迟隐藏机制时序建模与定量证明">2. Split Arrive-Wait 延迟隐藏机制：时序建模与定量证明</h2>
+<p>异步屏障最基础也最深刻的能力，是将传统屏障拆分为两个独立指令：</p>
+<ol>
+<li><strong><code>token = bar.arrive()</code></strong>（非阻塞）：发布本线程在屏障之前的所有内存写操作（Release 语义），递减 <code>pending_cnt</code>，捕获当前阶段令牌并<strong>立即继续执行后续指令</strong>；</li>
+<li><strong><code>bar.wait(std::move(token))</code></strong>（按需阻塞）：若目标阶段尚未翻转则挂起等待；一旦翻转则获得其他参与线程的写可见性（Acquire 语义）并继续执行。</li>
+</ol>
+<h3 id="21-单体式屏障-vs-拆分式屏障硬件时序对比">2.1 单体式屏障 vs 拆分式屏障硬件时序对比</h3>
+<p>考虑块内存在快/慢线程束负载不均（Straggler Skew）或存在异步内存拷贝（耗时 $T_{\text{DMA}}$）的典型核函数循环。每轮迭代包含三段工作：</p>
+<ul>
+<li><strong>$W_{\text{pre}}$</strong>：屏障前必须完成的共享内存写入或数据准备（线程 $k$ 耗时 $T_{\text{pre},k}$）；</li>
+<li><strong>$W_{\text{ind}}$</strong>：<strong>与屏障同步数据无关的独立计算</strong>（如寄存器内局部累加、下一迭代地址计算、索引解码、不依赖其他线程 SMEM 写入的标量/向量运算，耗时 $T_{\text{ind}}$）；</li>
+<li><strong>$W_{\text{post}}$</strong>：依赖全块 $W_{\text{pre}}$ 写入结果的后续计算（耗时 $T_{\text{post}}$）。</li>
+</ul>
+<pre><code class="hljs language-text">[1] Monolithic __syncthreads() — 同步开销与独立计算完全串行
+Warp 0 (Fast):  [== W_pre ==]─── STALL (Skew + Bar) ───[=== W_ind ===][=== W_post ===]
+Warp 3 (Slow):  [====== W_pre ======]──[Bar]───────────[=== W_ind ===][=== W_post ===]
+DMA / TMA:      [========= T_DMA =========]──[Bar]──▲
+                                                    └── 所有 Warp 必须等最慢者与 DMA 全部结束
+                                                        之后，才开始执行 W_ind！
+
+[2] Split Arrive-Wait (bar.arrive() -&gt; W_ind -&gt; bar.wait(token)) — 延迟重叠隐藏
+Warp 0 (Fast):  [== W_pre ==]●[=== W_ind ===]──(wait)─▶[=== W_post ===]
+                             ▲ arrive() 非阻塞！立刻执行 W_ind 填平 Skew 空泡
+Warp 3 (Slow):  [====== W_pre ======]●[=== W_ind ===]─▶[=== W_post ===]
+DMA / TMA:      [========= T_DMA =========]──[Bar]──▲
+                                                    └── 屏障翻转时，W_ind 已执行完毕或接近完成，
+                                                        wait() 几乎零停顿直接穿过！
+</code></pre>
+<h3 id="22-端到端执行时间的严格数学推导">2.2 端到端执行时间的严格数学推导</h3>
+<p>设线程块中共有 $B$ 个参与线程，$T_{\text{pre}}^{\max} = \max_{0 \le k < B} T_{\text{pre},k}$，屏障硬件聚合与唤醒传播开销为 $T_{\text{bar}}$，同时与该屏障绑定的异步传输（如 <code>cp.async</code> 或 TMA）耗时为 $T_{\text{DMA}}$（若无异步传输则令 $T_{\text{DMA}} = 0$）。</p>
+<ol>
+<li>
+<p><strong>单体式同步（<code>__syncthreads()</code> + <code>cp.async.wait_all</code> 后再做 $W_{\text{ind}}$）</strong>：
+全块必须在 $t_{\text{sync}} = \max(T_{\text{pre}}^{\max},\; T_{\text{DMA}}) + T_{\text{bar}}$ 处完全停顿汇合，随后才执行 $W_{\text{ind}}$ 与 $W_{\text{post}}$：</p>
+<p>\[T_{\text{mono}} = \max\!\left(T_{\text{pre}}^{\max},\; T_{\text{DMA}}\right) + T_{\text{bar}} + T_{\text{ind}} + T_{\text{post}}\]</p>
+</li>
+<li>
+<p><strong>拆分式到达-等待（<code>arrive()</code> $\to$ $W_{\text{ind}}$ $\to$ <code>wait(token)</code>）</strong>：</p>
+<ul>
+<li>每个线程 $k$ 在时刻 $T_{\text{pre},k}$ 完成 <code>arrive()</code>，随后立即执行 $W_{\text{ind}}$，于时刻 $T_{\text{pre},k} + T_{\text{ind}}$ 抵达 <code>wait(token)</code>；</li>
+<li>屏障本身于时刻 $t_{\text{flip}} = \max(T_{\text{pre}}^{\max},\; T_{\text{DMA}}) + T_{\text{bar}}$ 完成阶段翻转；</li>
+<li>因此，线程 $k$ 从 <code>wait(token)</code> 解除阻塞的时刻为：</li>
+</ul>
+<p>\[t_{\text{unblock},k} = \max\!\left(T_{\text{pre},k} + T_{\text{ind}},\;\; \max\!\left(T_{\text{pre}}^{\max},\; T_{\text{DMA}}\right) + T_{\text{bar}}\right)\]</p>
+<ul>
+<li>整个线程块完成 $W_{\text{post}}$ 的最晚时刻（端到端 Makespan）为：</li>
+</ul>
+<p>\[T_{\text{split}} = \max\!\left(T_{\text{pre}}^{\max} + T_{\text{ind}},\;\; \max\!\left(T_{\text{pre}}^{\max},\; T_{\text{DMA}}\right) + T_{\text{bar}}\right) + T_{\text{post}}\]</p>
+</li>
+<li>
+<p><strong>净节省周期数 $\Delta T = T_{\text{mono}} - T_{\text{split}}$</strong>：</p>
+<p>将两式相减，可得拆分式屏障所隐藏的精确延迟收益：</p>
+<p>\[\Delta T = \begin{cases} \min\!\left(T_{\text{ind}},\;\; T_{\text{bar}}\right), & \text{若 } T_{\text{DMA}} \le T_{\text{pre}}^{\max} \text{（纯线程同步场景）} \\[6pt] \min\!\left(T_{\text{ind}},\;\; (T_{\text{DMA}} - T_{\text{pre}}^{\max}) + T_{\text{bar}}\right), & \text{若 } T_{\text{DMA}} > T_{\text{pre}}^{\max} \text{（异步 DMA / TMA 场景）} \end{cases}\]</p>
+<p>更进一步，即使在纯线程同步且 $T_{\text{DMA}} = 0$ 的场景下，对于所有<strong>提前到达的快线程</strong>（$T_{\text{pre},k} < T_{\text{pre}}^{\max}$），其原本在 <code>__syncthreads()</code> 上白白空转的停顿时间从 $(T_{\text{pre}}^{\max} - T_{\text{pre},k}) + T_{\text{bar}}$ 锐减为 $\max\bigl(0,\; (T_{\text{pre}}^{\max} - T_{\text{pre},k}) + T_{\text{bar}} - T_{\text{ind}}\bigr)$。这意味着快线程束在等待慢线程束期间，可以继续向 SM 的 Tensor Core、FMA 管线和 LSU 发射独立指令，大幅提升 SM 整体指令发射率（IPC）与延迟隐藏能力；而在 TMA 异步场景下，只要满足 $T_{\text{ind}} \ge (T_{\text{DMA}} - T_{\text{pre}}^{\max}) + T_{\text{bar}}$，<strong>全局内存到共享内存的搬运延迟可被 100% 完全隐藏</strong>！</p>
+</li>
+</ol>
+<h3 id="23-为什么-wait-严禁跨越两个阶段1-bit-parity-混叠不变量">2.3 为什么 <code>wait()</code> 严禁跨越两个阶段？（1-bit Parity 混叠不变量）</h3>
+<p>官方 §4.11.2 给出了三条看似苛刻的使用规则，它们的硬件根源其实完全来自 64-bit <code>mbarrier</code> 中<strong>仅有 1-bit <code>phase</code> 奇偶位</strong>的设计：</p>
+<ol>
+<li>假设屏障初始处于 Phase <code>0</code>（parity = <code>0</code>）。线程 A 调用 <code>token = bar.arrive()</code>，获得的 <code>token</code> 记录的正是 <code>parity = 0</code>。</li>
+<li>屏障翻转至 Phase <code>1</code>（parity = <code>1</code>）：此时 <code>bar.phase (1) != token.parity (0)</code>，调用 <code>bar.wait(token)</code> 识别出 Phase <code>0</code> 已完成，立刻返回。</li>
+<li><strong>灾难场景（跨越两阶段）</strong>：如果线程 A 拿到 Phase <code>0</code> 的 <code>token</code> 后一直没有 <code>wait</code>，而其他机制错误地推动屏障先后经历了 Phase <code>0 -&gt; 1 -&gt; 2</code>（parity 回到 <code>0</code>），此时 <code>bar.phase (0) == token.parity (0)</code>！硬件无法区分“Phase <code>0</code> 尚未完成”与“已经推进到了 Phase <code>2</code>”，线程 A 调用 <code>bar.wait(token)</code> 将被错误阻塞，甚至引发<strong>永久活锁（Silent Livelock）</strong>或未定义行为。</li>
+<li>同理，规则 2 要求“若某线程的 <code>arrive()</code> 导致当前阶段归零，则在复用该屏障执行下一次 <code>arrive()</code> 前必须先发生 <code>wait()</code>”，是为了保证没有任何慢线程仍停留在前一个阶段的 <code>wait()</code> 尚未返回时，就被提前推进两个阶段导致奇偶位回卷覆盖。</li>
+</ol>
+<hr>
+<h2 id="3-硬件微架构细节线程束纠缠显式-parity事务屏障与完成函数">3. 硬件微架构细节：线程束纠缠、显式 Parity、事务屏障与完成函数</h2>
+<h3 id="31-线程束纠缠warp-entanglement与-smem-bank-序列化惩罚">3.1 线程束纠缠（Warp Entanglement）与 SMEM Bank 序列化惩罚</h3>
+<p>由于一个 <code>mbarrier</code> 对象只占据共享内存中的<strong>单个 64-bit 字</strong>（位于某两个连续的 32-bit SMEM Bank 上），所有对该屏障执行 <code>arrive</code> 的线程都在争用同一个 SMEM 地址的原子读-改-写（Atomic RMW）通道：</p>
+<ul>
+<li><strong>完全收敛的线程束（32 lanes 处于同一 PC、操作同一 <code>bar</code> 地址）</strong>：SM 的共享内存事务聚合单元（Warp Coalescer）会将这 32 个线程的 <code>arrive(1)</code> 自动合并为<strong>单次硬件原子更新</strong> <code>pending_cnt -= 32</code>，仅消耗 <strong>1 次 SMEM 事务</strong>。</li>
+<li><strong>完全分化的线程束（各 lane 在不同分支路径上分别抵达 <code>arrive</code>）</strong>：32 个线程被迫拆分为最多 <strong>32 次串行 SMEM 原子事务</strong>，每次仅执行 <code>pending_cnt -= 1</code>，且全部命中同一个 SMEM Bank，产生高达 <strong>$32\times$ 的同步串行化延迟放大</strong>！</li>
+</ul>
+<p><strong>工程对策</strong>：</p>
+<ol>
+<li>若分支代码在到达前导致线程束分化，在 <code>bar.arrive()</code> 之前显式插入 <code>__syncwarp()</code> 重新收敛活跃掩码；</li>
+<li>在 Hopper+ 架构中，采用 <strong>Warp 选举单线程代表到达（<code>elect.sync</code> / <code>lane_id == 0</code>）</strong> 配合显式奇偶位等待，将整个 Warp（甚至整个 CTA）的到达更新压缩为仅 <strong>1 次标量更新</strong>。</li>
+</ol>
+<h3 id="32-显式-parity-跟踪-单线程-tma-事务屏障hopperblackwell-核心范式">3.2 显式 Parity 跟踪 + 单线程 TMA 事务屏障（Hopper/Blackwell 核心范式）</h3>
+<p>在传统 <code>cuda::barrier</code> 模式下，每个需要 <code>wait()</code> 的线程都必须先调用 <code>arrive()</code> 获取一个 64-bit <code>arrival_token</code>（消耗 2 个 32-bit 寄存器，且造成全块线程对 SMEM <code>mbarrier</code> 的大量原子写竞争）。</p>
+<p>借助 §4.11.3 的 <code>cuda::ptx::mbarrier_try_wait_parity()</code> 与 §4.11.6 的异步事务屏障（CC 9.0+），我们可以彻底解耦<strong>“谁负责到达（Arrival）”</strong>与<strong>“谁负责等待（Wait）”</strong>：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Hopper SM90+ 典型范式：1 个选举线程发起 TMA + expect_tx，全块仅靠 1-bit parity 等待</span>
+<span class="hljs-function">__shared__ <span class="hljs-title">alignas</span><span class="hljs-params">(<span class="hljs-number">8</span>)</span> <span class="hljs-type">uint64_t</span> mbar</span>;
+<span class="hljs-type">int</span> parity = <span class="hljs-number">0</span>;
+
+<span class="hljs-keyword">if</span> (threadIdx.x == <span class="hljs-number">0</span>) {
+  <span class="hljs-comment">// 期望到达计数仅设为 1（而非 blockDim.x）！</span>
+  cuda::ptx::<span class="hljs-built_in">mbarrier_init</span>(&amp;mbar, <span class="hljs-number">1</span>);
+}
+__syncthreads();
+
+<span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> k = <span class="hljs-number">0</span>; k &lt; num_tiles; ++k) {
+  <span class="hljs-keyword">if</span> (threadIdx.x == <span class="hljs-number">0</span>) {
+    <span class="hljs-comment">// 原子操作：pending_cnt -= 1（归零），同时 tx_count += TILE_BYTES</span>
+    <span class="hljs-comment">// 因为 tx_count != 0，屏障此时不会翻转！</span>
+    cuda::ptx::<span class="hljs-built_in">mbarrier_arrive_expect_tx</span>(
+        cuda::ptx::sem_release, cuda::ptx::scope_cta,
+        cuda::ptx::space_shared, &amp;mbar, TILE_BYTES);
+    <span class="hljs-comment">// 发起 TMA 异步拷贝，硬件完成后自动执行 tx_count -= TILE_BYTES</span>
+    <span class="hljs-comment">// 当 tx_count 归零且 pending_cnt 已为 0 时，mbar 原子翻转 phase ^= 1！</span>
+    <span class="hljs-built_in">issue_tma_load_tile</span>(smem_tile, gmem_tensor, k, &amp;mbar);
+  }
+
+  <span class="hljs-comment">// 所有线程（无需调用 arrive！）在等待期间可执行独立计算，随后轮询 parity</span>
+  <span class="hljs-comment">// mbarrier.try_wait.parity 在硬件上带休眠提示（Nano-sleep），不空耗执行槽</span>
+  <span class="hljs-keyword">while</span> (!cuda::ptx::<span class="hljs-built_in">mbarrier_try_wait_parity</span>(&amp;mbar, parity)) {}
+  parity ^= <span class="hljs-number">1</span>;
+
+  <span class="hljs-comment">// 此处 TMA 数据对全块 100% 可见，开始 WGMMA / 计算</span>
+  <span class="hljs-built_in">compute_tile</span>(smem_tile);
+}
+</code></pre>
+<p>这里有三个极易被忽视的微架构要点：</p>
+<ol>
+<li><strong>寄存器与 SMEM 流量双降</strong>：<code>parity</code> 只需 1 个位（甚至打包在状态寄存器的单个 bit 中），且 128 个线程等待时对 <code>mbar</code> 只有只读嗅探，SMEM 原子写次数从 4 次 Warp 事务（或 128 次分化事务）降至 <strong>1 次</strong>。</li>
+<li><strong><code>barrier_expect_tx</code> vs <code>barrier_arrive_tx</code></strong>：
+<ul>
+<li><code>cuda::device::barrier_expect_tx(bar, bytes)</code> 只增加 <code>tx_count += bytes</code>，不改变 <code>pending_cnt</code>；</li>
+<li><code>cuda::device::barrier_arrive_tx(bar, arrival_count, bytes)</code> 在单条原子指令内同时完成 <code>pending_cnt -= arrival_count</code> 与 <code>tx_count += bytes</code>（对应 PTX <code>mbarrier.arrive.expect_tx</code>），消除“先 <code>arrive</code> 误触发提前翻转、后 <code>expect_tx</code> 落入下一阶段”的竞态窗口！</li>
+</ul>
+</li>
+<li><strong>CC 10.7+ <code>layout::v1</code> 主阶段与条件阶段（Primary vs Conditional Phase）</strong>：
+在引入 TMA 数据有效性报告（§4.6）的设备上，若 DMA 搬运的源 Tile 中仍包含哨兵位模式（生产者尚未写完），TMA 硬件会对 <code>mbar</code> 触发一次 <code>report-on</code> 操作写入非零载荷报告。此时：
+<ul>
+<li><strong>主阶段（Primary Phase）</strong> 照常在 <code>pending_cnt == 0 &amp;&amp; tx_count == 0</code> 时翻转（表示“DMA 搬运硬件事务已结束”）；</li>
+<li><strong>条件阶段（Conditional Phase）</strong> 仅在“无任何 <code>report-on</code> 发生”时才随主阶段一同翻转（表示“搬运结束<strong>且</strong>数据全部有效、不含哨兵”）。</li>
+</ul>
+</li>
+</ol>
+<h3 id="33-完成函数completion-function的执行模型与内存序链条">3.3 完成函数（Completion Function）的执行模型与内存序链条</h3>
+<p>在 §4.11.5 中，<code>cuda::barrier&lt;Scope, CompletionFunction&gt;</code> 将“最后到达后的单线程串行收尾逻辑（如归约写入全局累加器 <code>*acc += sum</code>）”直接内嵌到屏障翻转原语中。其内存可见性构成严格的 <strong>Happens-Before 全序链</strong>：</p>
+<pre><code class="hljs language-text">All Arriving Threads (writes to smem[])
+        │  [Release on bar-&gt;arrive()]
+        ▼
+Last Arriving Thread enters CompletionFunction()   &lt;── 仅执行一次，阻塞所有 waiter
+        │  (reads smem[], updates *acc)
+        │  [Release on phase flip]
+        ▼
+All Waiting Threads unblock from bar-&gt;wait(token)  &lt;── [Acquire on wait()]
+        │  (safe to read updated *acc and overwrite smem[] in next iteration!)
+</code></pre>
+<p>同时，由于带捕获列表的 Lambda（<code>[&amp;]</code>）在 C++ 中不是可默认构造的（not default-constructible），且 <code>__shared__</code> 变量在 CUDA 中禁止隐式动态构造，官方示例必须采用 <strong><code>__shared__ std::aligned_storage&lt;sizeof(barrier_t), alignof(barrier_t)&gt;</code></strong> 分配原始对齐字节，再由 0 号线程执行 <strong>Placement <code>new (bar) barrier_t{block.size(), completion_fn}</code></strong> 并配合 <code>block.sync()</code> 自举。</p>
+<div class="callout"><p><strong>官方代码示例勘误提示（编译实战避坑）：</strong><br>
+在直接编译 CUDA Programming Guide 原文示例时，需注意文档中有两处细微笔误：<br></p>
+<ol>
+<li><strong>§4.11.5 <code>psum</code> 示例</strong>：第 400 行 <code>assert(blockDim.x == blockDim.y == blockDim.y == 1);</code> 属于文档笔误（一方面 <code>block.size()</code> 已断言等于 128，不可能 <code>blockDim.x == 1</code>；另一方面该断言本意是验证仅启动了单个线程块 <code>gridDim.x == 1 &amp;&amp; gridDim.y == 1 &amp;&amp; gridDim.z == 1</code>，以防多块并发写 <code>*acc</code> 竞态）；另外循环内 <code>data[i]</code> 在实际求和中应为 <code>data[i + block.thread_rank()]</code>。<br></li>
+<li><strong>§4.11.7 <code>cuda::ptx</code> 与 C 原语示例</strong>：文档伪代码存在若干手误——如形参 <code>barrier ready[]</code> 应为 <code>uint64_t ready[]</code>、缺少 <code>int buffer_len</code> 类型、<code>token3x</code> 应为 <code>token3</code>、<code>mbarrier_arrive(ready[i % 2])</code> 漏写取地址符 <code>&amp;</code>、以及 <code>block.thread_rank()</code> 未先声明 <code>auto block = cg::this_thread_block();</code>。实战编码时请以规范的 <code>uint64_t*</code> 签名或下文的 Hopper 非对称版本为准。</li>
+</ol>
+</div>
+<hr>
+<h2 id="4-线程束特化warp-specialized双屏障环形缓冲区与-arriveanddrop-死锁剖析">4. 线程束特化（Warp-Specialized）双屏障环形缓冲区与 <code>arrive_and_drop</code> 死锁剖析</h2>
+<h3 id="41-生产者-消费者双屏障环形缓冲区ring-buffer工作原理">4.1 生产者-消费者双屏障环形缓冲区（Ring Buffer）工作原理</h3>
+<p>在传统的数据并行核函数中，所有 Warp 交替执行“加载数据 $\to$ 同步 $\to$ 计算 $\to$ 同步”，导致内存加载与计算单元存在明显相位同步停顿，且所有 Warp 必须按最坏情况申请相同数量的寄存器。<strong>线程束特化（Warp Specialization）</strong>将同一个线程块在<strong>空间上</strong>切分为专职 <strong>Producer Warps</strong>（如仅用少量寄存器专职发 TMA / 预取，配合 <code>setmaxnreg.dec</code> 释放寄存器）和专职 <strong>Consumer Warps</strong>（用 <code>setmaxnreg.inc</code> 获取高寄存器配额专职跑 WGMMA / 密集计算）。</p>
+<p>为了实现生产者与消费者完全并发，共享内存被划分为 $S$ 个缓冲槽位（$S \ge 2$，§4.11.7 中取双缓冲 $S=2$），每个槽位 $s \in \{0, \dots, S-1\}$ 配对<strong>两个单向语义屏障</strong>：</p>
+<ul>
+<li><strong><code>ready[s]</code>（Empty Barrier）</strong>：通知生产者“槽位 $s$ 已被消费者读完，可以覆写新数据”；</li>
+<li><strong><code>filled[s]</code>（Full Barrier）</strong>：通知消费者“槽位 $s$ 已被生产者填满，可以读取计算”。</li>
+</ul>
+<p>下面追踪官方 §4.11.7（$S=2$，1 个 Producer Warp + $W-1$ 个 Consumer Warps，全块对称参与 <code>expected_count = blockDim.x</code>）在时间轴上的并发交错状态：</p>
+<pre><code class="hljs language-text">Init: ready[0..1], filled[0..1] 均以 expected_count = blockDim.x 初始化 (phase = 0)
+      Consumer 启动前先执行: ready[0].arrive(); ready[1].arrive(); (不阻塞!)
+
+Time ──▶
+Producer Warp (Warp 0):
+  iter 0: ready[0].arrive_and_wait() ──▶ [Fill buf_0] ──▶ filled[0].arrive() (不阻塞!)
+  iter 1:                                                 ready[1].arrive_and_wait() ──▶ [Fill buf_1] ──▶ filled[1].arrive()
+  iter 2:                                                                                                 ready[0].arrive_and_wait() ──▶ [Fill buf_0] ...
+                                               │                                              │                ▲
+                                               ▼ (唤醒消费者读 buf_0)                          ▼ (唤醒读 buf_1) │ (等待消费者释放 buf_0)
+Consumer Warps (Warp 1..W-1):                  │                                              │                │
+  init:   ready[0].arrive(), ready[1].arrive() │                                              │                │
+  iter 0: filled[0].arrive_and_wait() ─────────┴──▶ [Consume buf_0] ──▶ ready[0].arrive() ────┼────────────────┘
+  iter 1:                                                               filled[1].arrive_and_wait() ──▶ [Consume buf_1] ──▶ ready[1].arrive() ...
+</code></pre>
+<p>观察关键并发窗口：当 Consumer 正在执行 <code>[Consume buf_0]</code> 时，Producer 早已越过 <code>filled[0].arrive()</code> 并通过了早被预触发的 <code>ready[1]</code>，正在<strong>完全并发地执行 <code>[Fill buf_1]</code></strong>！</p>
+<h3 id="42-对称全员参与-vs-hopper-非对称单边-parity-优化工业级演进">4.2 对称全员参与 vs Hopper 非对称单边 Parity 优化（工业级演进）</h3>
+<p>虽然 §4.11.7 为了兼容仅支持 <code>token</code> 模式的 <code>cuda::barrier</code> 而让所有线程（包括生产者与消费者）共同参与 4 个屏障（<code>expected_count = blockDim.x</code>），但在 Hopper/Blackwell 生产级内核（如 CUTLASS 3.x <code>PipelineTmaAsync</code>）中，会直接结合<strong>显式 Parity</strong>将双屏障重构为<strong>非对称单边到达模式</strong>：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>屏障类型</th>
+<th>§4.11.7 对称令牌模式</th>
+<th>Hopper+ 非对称显式 Parity 模式（CUTLASS 范式）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>ready[s]</code>（空槽屏障）</strong></td>
+<td><code>expected = N_prod + N_cons</code>；消费者 <code>arrive</code>，生产者 <code>arrive_and_wait</code></td>
+<td><code>expected = N_cons</code>（或每 Consumer Warp 1 次 = <code>W_cons</code>）；仅消费者 <code>arrive</code>，生产者仅 <code>try_wait_parity(prod_parity)</code>（<strong>零到达开销</strong>）</td>
+</tr>
+<tr>
+<td><strong><code>filled[s]</code>（满槽屏障）</strong></td>
+<td><code>expected = N_prod + N_cons</code>；生产者 <code>arrive</code>，消费者 <code>arrive_and_wait</code></td>
+<td><code>expected = 1</code> + <code>expect_tx(TILE_BYTES)</code>；仅 1 个选举生产者线程 <code>arrive_tx</code>，所有消费者仅 <code>try_wait_parity(cons_parity)</code></td>
+</tr>
+<tr>
+<td><strong>启动预热（Priming）</strong></td>
+<td>消费者启动时必须手动对 <code>ready[0..S-1]</code> 各调用一次 <code>arrive()</code></td>
+<td><strong>零预热指令！</strong> 直接初始化生产者本地 <code>prod_parity = 1</code>（代表已完成的前一阶段），首轮 <code>try_wait_parity(&amp;ready[s], 1)</code> 立刻穿过</td>
+</tr>
+<tr>
+<td><strong>每轮 SMEM 屏障写次数</strong></td>
+<td>$2 \times (\text{全块 Warp 数})$ 次</td>
+<td>$1$（TMA 选举线程）$+ W_{\text{cons}}$ 次（减少超过 50%）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>初始 <code>prod_parity = 1</code> 零预热技巧的数学依据</strong>：</p>
+<ul>
+<li>初始化后，<code>ready[s]</code> 硬件状态为 <code>phase = 0</code>（奇偶性 <code>0</code>）；</li>
+<li>根据 PTX 规范，<code>mbarrier.try_wait.parity</code> 检查的是“奇偶性为 <code>phaseParity</code> 的阶段是否已经完成”，即返回真当且仅当 $\text{mbar.phase} \neq \text{phaseParity}$；</li>
+<li>对刚初始化的 <code>ready[s]</code>（<code>phase = 0</code>），其逻辑上的“前驱阶段”奇偶性为 <code>1</code> 且已被视为完成。因此，生产者持 <code>prod_parity = 1</code> 在第 0 圈（$i = 0, \dots, S-1$）调用 <code>try_wait_parity(&amp;ready[s], 1)</code> 时，因为 <code>0 != 1</code>，<strong>立即无阻塞返回 <code>true</code></strong>，随后在第 0 圈结束绕回 <code>s = 0</code> 时翻转 <code>prod_parity ^= 1</code>（变为 <code>0</code>）。到第 1 圈（$i = S, \dots, 2S-1$），生产者等待 <code>phase = 0</code> 完成——恰好精准同步消费者在第 0 圈结束消费后发出的 <code>arrive(&amp;ready[s])</code>（将 <code>ready[s].phase</code> 从 <code>0</code> 翻为 <code>1</code>）！</li>
+</ul>
+<h3 id="43-arriveanddrop-机制与四大经典死锁陷阱剖析">4.3 <code>arrive_and_drop()</code> 机制与四大经典死锁陷阱剖析</h3>
+<p>当某线程在多阶段循环中因边界条件或早停（Early Exit）需要退出同步序列时，§4.11.4 提供的 <code>bar.arrive_and_drop()</code> 会原子地执行两步修改：</p>
+<p>\[\begin{aligned}
+\text{pending\_cnt} &\leftarrow \text{pending\_cnt} - 1 \quad \text{（履行当前阶段 $p$ 的到达义务）} \\
+\text{expected\_cnt} &\leftarrow \text{expected\_cnt} - 1 \quad \text{（缩减下一阶段 $p+1$ 的重载计数值）}
+\end{aligned}\]</p>
+<p>如果第一步使 <code>pending_cnt</code> 归零（且 <code>tx_count == 0</code>），阶段 $p$ 立即翻转，并且硬件用<strong>已经减 1 后的新 <code>expected_cnt</code></strong> 重载阶段 $p+1$ 的 <code>pending_cnt</code>。</p>
+<p>工程实践中最容易触发的四类死锁（Deadlock）与未定义行为（UB）如下：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>死锁/缺陷类型</th>
+<th>错误代码模式</th>
+<th>硬件状态机失效机理</th>
+<th>正确修复方案</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>1. 漏调 <code>drop</code> 直接返回</strong></td>
+<td><code>if (cond) return;</code></td>
+<td>当前及后续阶段 <code>pending_cnt</code> 永远比实际活跃线程数大 1，永远无法归零 $\to$ <strong>全块永久挂起</strong></td>
+<td>退出前必须调用 <code>bar.arrive_and_drop(); return;</code></td>
+</tr>
+<tr>
+<td><strong>2. 到达后才决定提前退出</strong></td>
+<td>先 <code>token = bar.arrive();</code>，在 <code>arrive</code> 与 <code>wait</code> 之间（或 <code>wait</code> 后）<code>if (cond) return;</code> 而未 <code>drop</code></td>
+<td>本阶段已完成，但 <code>expected_cnt</code> 未减 1；下一阶段重载旧 <code>expected_cnt</code> 后少一人到达 $\to$ <strong>下一轮死锁</strong></td>
+<td>若已调用本阶段 <code>arrive()</code>，须在 <code>wait(token)</code> 之后、进入下一阶段循环体开头时，先调用 <code>bar.arrive_and_drop()</code> 再 <code>return</code>（切勿在同一阶段既 <code>arrive()</code> 又 <code>arrive_and_drop()</code>！）</td>
+</tr>
+<tr>
+<td><strong>3. 同阶段重复到达（Double Arrive / Drop）</strong></td>
+<td>某线程在 Phase $p$ 先调用 <code>arrive()</code>，随后同阶段又调用 <code>arrive_and_drop()</code></td>
+<td>单个线程在同一阶段扣减了 2 次 <code>pending_cnt</code>，导致其他尚未到达的线程还没完成写入就<strong>提前触发阶段翻转</strong>（数据竞争 + 后续阶段下溢 UB）</td>
+<td>严格保证每个参与线程在任意 Phase $p$ 中，仅执行 <code>arrive()</code> 与 <code>arrive_and_drop()</code> 两者之一的<strong>恰好一次</strong></td>
+</tr>
+<tr>
+<td><strong>4. 混用 <code>arrive_and_drop</code> 与 <code>__syncthreads()</code></strong></td>
+<td>循环中部分线程 <code>arrive_and_drop(); return;</code>，循环后剩余线程调用 <code>__syncthreads()</code></td>
+<td><code>__syncthreads()</code> 要求 CTA 内<strong>所有</strong>线程到达（除非在所有退出线程已执行 <code>return</code> 终止内核？注意：即使线程已 <code>return</code>，CUDA 规范明确规定 <code>__syncthreads()</code> 必须在全块一致控制流上到达，部分线程提前退出后调用 <code>__syncthreads()</code> 属于<strong>未定义行为/硬件卡死</strong>）</td>
+<td>一旦存在线程级提前退出，后续所有同步均须继续使用同一个已动态缩容的 <code>mbarrier</code>，绝不可再调用 <code>__syncthreads()</code></td>
+</tr>
+</tbody>
+</table></div>
+<div class="callout"><p><strong>边界陷阱：最后一个线程调用 <code>arrive_and_drop()</code></strong><br>
+如果某循环允许所有线程陆续退出，当最后一个活跃线程执行 <code>arrive_and_drop()</code> 时，<code>expected_cnt</code> 会降至 <code>0</code>。只要此后不再有任何线程对该屏障调用 <code>arrive()</code>，这是安全的；但如果后续代码试图复用已缩容至 <code>expected_cnt == 0</code> 的屏障，必须先重新执行 <code>init()</code>（并保证全块同步自举），否则违反“<code>arrive()</code> 发生时计数器必须非零”的 PTX 硬性规则。</p>
+</div>
+<hr>
+<h2 id="5-深度推导与工程实战自测">5. 深度推导与工程实战自测</h2>
+<details class="problem-details"><summary>自测题 1：Split Arrive-Wait 延迟隐藏定量计算与 Parity 混叠诊断</summary><div class="details-body"><p><strong>题目</strong>：
+某 Hopper GPU 核函数在每个迭代周期内，128 个线程协作完成如下任务（所有时间单位为 SM 时钟周期）：</p>
+<ul>
+<li>屏障前准备工作 $W_{\text{pre}}$：Warp 0–2 耗时 $60$ 周期，Warp 3（因分支访存）耗时 $100$ 周期；</li>
+<li>同时由 0 号线程发起一次 TMA 异步加载，将共享内存 Tile 从全局内存搬运至 SMEM，总传输延迟 $T_{\text{DMA}} = 420$ 周期；</li>
+<li>屏障硬件完成与唤醒传播延迟 $T_{\text{bar}} = 20$ 周期；</li>
+<li>每个线程在寄存器中有一段与本次 TMA 加载数据无关的独立计算 $W_{\text{ind}}$，耗时 $T_{\text{ind}} = 300$ 周期；</li>
+<li>依赖新加载数据的主计算阶段 $W_{\text{post}}$ 耗时 $500$ 周期。</li>
+</ul>
+<p><strong>问题</strong>：</p>
+<ol>
+<li>分别计算<strong>单体式同步</strong>（等待 TMA 与全块同步后再执行 $W_{\text{ind}}$ 和 $W_{\text{post}}$）与 <strong>Split Arrive-Wait</strong>（发起 TMA 与 <code>arrive_tx</code> 后立即执行 $W_{\text{ind}}$，再执行 <code>wait</code> 与 $W_{\text{post}}$）的单轮迭代总耗时 $T_{\text{mono}}$ 与 $T_{\text{split}}$，以及性能加速比。</li>
+<li>若希望将本次 TMA 传输与屏障开销 <strong>100% 隐藏</strong>（即 Warp 3 抵达 <code>wait</code> 时无需任何停顿），独立计算量 $T_{\text{ind}}$ 至少需要达到多少周期？</li>
+<li>某工程师在 <code>split_arrive_wait</code> 循环中误将 <code>parity ^= 1</code> 写在了 <code>while (!mbarrier_try_wait_parity(&amp;bar, parity)) {}</code> 之前（即先翻转 <code>parity</code> 再等待），请分析第 0 轮迭代会发生什么现象？</li>
+</ol>
+<hr>
+<p><strong>参考解答</strong>：</p>
+<p><strong>1. 单体式 vs 拆分式耗时与加速比</strong></p>
+<p>已知 $T_{\text{pre}}^{\max} = \max(60, 100) = 100$，$T_{\text{DMA}} = 420$，$T_{\text{bar}} = 20$，$T_{\text{ind}} = 300$，$T_{\text{post}} = 500$。</p>
+<ul>
+<li><strong>单体式同步耗时</strong>：
+\[T_{\text{mono}} = \max(100,\; 420) + 20 + 300 + 500 = 420 + 20 + 300 + 500 = 1240 \text{ cycles}\]</li>
+<li><strong>拆分式到达-等待耗时</strong>：
+<ul>
+<li>屏障翻转时刻：$t_{\text{flip}} = \max(100,\; 420) + 20 = 440$ 周期；</li>
+<li>Warp 0–2 抵达 <code>wait</code> 时刻：$60 + 300 = 360$ 周期（等待 $440 - 360 = 80$ 周期后于 $t=440$ 解除阻塞）；</li>
+<li>Warp 3 抵达 <code>wait</code> 时刻：$100 + 300 = 400$ 周期（等待 $440 - 400 = 40$ 周期后于 $t=440$ 解除阻塞）；</li>
+<li>因此全块在 $t = 440$ 开始 $W_{\text{post}}$：
+\[T_{\text{split}} = \max(100 + 300,\; 440) + 500 = 440 + 500 = 940 \text{ cycles}\]</li>
+</ul>
+</li>
+<li><strong>单轮净节省与加速比</strong>：
+\[\Delta T = 1240 - 940 = 300 \text{ cycles}, \qquad \text{Speedup} = \frac{1240}{940} \approx 1.319\times\]
+（全部 $300$ 周期的 $W_{\text{ind}}$ 被完整折叠进了 TMA 等待空泡中！）</li>
+</ul>
+<p><strong>2. 100% 隐藏 TMA 与屏障延迟的最小 $T_{\text{ind}}$</strong></p>
+<p>要求慢线程（Warp 3）抵达 <code>wait</code> 的时刻不早于屏障翻转时刻 $t_{\text{flip}} = 440$：
+\[T_{\text{pre}}^{\max} + T_{\text{ind}} \ge t_{\text{flip}} \implies 100 + T_{\text{ind}} \ge 440 \implies T_{\text{ind}} \ge 340 \text{ cycles}\]
+若要求所有快线程（Warp 0–2）也零停顿穿过 <code>wait</code>，则需 $60 + T_{\text{ind}} \ge 440 \implies T_{\text{ind}} \ge 380$ 周期。</p>
+<p><strong>3. 提前翻转 <code>parity ^= 1</code> 的故障诊断</strong></p>
+<ul>
+<li>屏障初始化后处于 Phase <code>0</code>（硬件 <code>phase = 0</code>），局部变量 <code>parity</code> 初值为 <code>0</code>。</li>
+<li>第 0 轮迭代中，如果在 <code>try_wait_parity</code> 之前就先执行了 <code>parity ^= 1</code>，则传给 <code>mbarrier_try_wait_parity(&amp;bar, 1)</code> 的参数变成了 <code>1</code>。</li>
+<li>此时在 TMA 尚未完成前，硬件 <code>mbar.phase</code> 仍为 <code>0</code>（$\neq 1$），<code>try_wait_parity</code> 会将其误判为“奇偶性为 <code>1</code> 的前一阶段已完成”，从而<strong>立即返回 <code>true</code> 跳过等待</strong>！</li>
+<li>线程将在共享内存数据尚未到达时就开始读取未初始化的脏数据（严重的数据竞争 / 静默精度错误）；更糟的是，紧接着第 1 轮迭代又会提前在 Phase <code>0</code> 尚未结束时继续发新 TMA，最终彻底破坏屏障状态机。</li>
+</ul>
+</div></details>
+<details class="problem-details"><summary>自测题 2：<code>arrive_and_drop()</code> 状态机逐阶段追踪与隐蔽死锁定位</summary><div class="details-body"><p><strong>题目</strong>：
+某线程块大小为 <code>blockDim.x = 128</code>（Warp 0–3，每束 32 线程），初始化 <code>__shared__ cuda::barrier&lt;cuda::thread_scope_block&gt; bar;</code> 为 <code>init(&amp;bar, 128)</code>。考虑以下两段代码：</p>
+<p><strong>代码 A（正确模式追踪）</strong>：
+在迭代 $i=0$ 时，Warp 3 的全部 32 个线程满足 <code>condition_check()</code>，执行 <code>bar.arrive_and_drop(); return;</code>；其余 96 个线程正常执行 <code>arrive()</code> $\to$ <code>wait()</code>，并在迭代 $i=1$ 中，Warp 2 的前 16 个线程满足 <code>condition_check()</code> 执行 <code>arrive_and_drop(); return;</code>。请写出在以下 4 个时间点，64-bit <code>mbarrier</code> 的状态三元组 <code>(phase, expected_cnt, pending_cnt)</code>：</p>
+<ol>
+<li><code>init(&amp;bar, 128)</code> 后；</li>
+<li>迭代 $i=0$ 中 Warp 3 完成 <code>arrive_and_drop()</code> 后、Warp 0–2 尚未到达前；</li>
+<li>迭代 $i=0$ 翻转进入迭代 $i=1$ 瞬间；</li>
+<li>迭代 $i=1$ 翻转进入迭代 $i=2$ 瞬间。</li>
+</ol>
+<p><strong>代码 B（隐蔽死锁代码）</strong>：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; N; ++i) {
+  <span class="hljs-keyword">auto</span> token = bar.<span class="hljs-built_in">arrive</span>();
+  <span class="hljs-type">bool</span> done = <span class="hljs-built_in">compute_and_check_convergence</span>(i); <span class="hljs-comment">// 依赖本轮独立计算结果</span>
+  <span class="hljs-keyword">if</span> (done) {
+    bar.<span class="hljs-built_in">arrive_and_drop</span>(); <span class="hljs-comment">// 试图提前退出</span>
+    <span class="hljs-keyword">return</span>;
+  }
+  bar.<span class="hljs-built_in">wait</span>(std::<span class="hljs-built_in">move</span>(token));
+}
+</code></pre>
+<p>请精准指出代码 B 的错误本质，并给出完全无竞态、无死锁的改写方案。</p>
+<hr>
+<p><strong>参考解答</strong>：</p>
+<p><strong>1. 代码 A 的 <code>(phase, expected_cnt, pending_cnt)</code> 状态机追踪</strong></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>时刻节点</th>
+<th style="text-align:center"><code>phase</code></th>
+<th style="text-align:center"><code>expected_cnt</code></th>
+<th style="text-align:center"><code>pending_cnt</code></th>
+<th>状态转移说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. <code>init(&amp;bar, 128)</code> 后</td>
+<td style="text-align:center"><code>0</code></td>
+<td style="text-align:center"><code>128</code></td>
+<td style="text-align:center"><code>128</code></td>
+<td>初始状态</td>
+</tr>
+<tr>
+<td>2. $i=0$：Warp 3（32 线程）执行 <code>arrive_and_drop()</code> 后</td>
+<td style="text-align:center"><code>0</code></td>
+<td style="text-align:center"><code>96</code></td>
+<td style="text-align:center"><code>96</code></td>
+<td><code>pending_cnt: 128 -&gt; 96</code>；<code>expected_cnt: 128 -&gt; 96</code>（尚未归零，不翻转）</td>
+</tr>
+<tr>
+<td>3. $i=0$：Warp 0–2（96 线程）全部 <code>arrive()</code> 完成翻转瞬间</td>
+<td style="text-align:center"><code>1</code></td>
+<td style="text-align:center"><code>96</code></td>
+<td style="text-align:center"><code>96</code></td>
+<td><code>pending_cnt: 96 -&gt; 0</code> 触发翻转：<code>phase: 0 -&gt; 1</code>，并用新的 <code>expected_cnt = 96</code> 重载 <code>pending_cnt</code></td>
+</tr>
+<tr>
+<td>4. $i=1$：16 线程 <code>arrive_and_drop()</code> + 80 线程 <code>arrive()</code> 翻转瞬间</td>
+<td style="text-align:center"><code>0</code></td>
+<td style="text-align:center"><code>80</code></td>
+<td style="text-align:center"><code>80</code></td>
+<td>16 线程使 <code>expected_cnt: 96 -&gt; 80</code>、<code>pending_cnt</code> 减 16；80 线程使 <code>pending_cnt</code> 减 80 归零 $\to$ 翻转 <code>phase: 1 -&gt; 0</code>，重载 <code>pending_cnt = 80</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>2. 代码 B 的错误本质与修复方案</strong></p>
+<ul>
+<li><strong>错误本质（同阶段 Double Arrival + 阶段提前翻转）</strong>：
+线程在循环顶部已经通过 <code>auto token = bar.arrive()</code> 履行了当前阶段 $p$ 的到达义务（使 <code>pending_cnt</code> 减 1）。如果随后 <code>done == true</code> 又调用了 <code>bar.arrive_and_drop()</code>，该线程会在<strong>同一个阶段 $p$ 内第二次扣减 <code>pending_cnt</code></strong>！
+后果是灾难性的：若本轮有 32 个线程 <code>done == true</code>，它们总共会扣减 64 次 <code>pending_cnt</code>，导致其他尚未执行到 <code>arrive()</code> 的 32 个慢线程还没写完共享内存，阶段 $p$ 就已提前归零翻转，引发<strong>数据竞争 + 后续慢线程在阶段 $p+1$ 错位到达甚至计数器下溢</strong>。</li>
+<li><strong>正确修复方案</strong>：
+先完成本阶段的 <code>bar.wait(std::move(token))</code>（确保进入下一阶段 $p+1$），再在退出前以 <code>bar.arrive_and_drop()</code> 履行阶段 $p+1$ 的到达并从后续阶段移除自己：</li>
+</ul>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; N; ++i) {
+  <span class="hljs-keyword">auto</span> token = bar.<span class="hljs-built_in">arrive</span>();
+  <span class="hljs-type">bool</span> done = <span class="hljs-built_in">compute_and_check_convergence</span>(i);
+  bar.<span class="hljs-built_in">wait</span>(std::<span class="hljs-built_in">move</span>(token)); <span class="hljs-comment">// 必须先完成当前阶段 p 的同步，安全步入阶段 p+1！</span>
+
+  <span class="hljs-keyword">if</span> (done) {
+    <span class="hljs-comment">// 此时屏障已处于阶段 p+1（且循环若还有下一轮 i+1，存活线程会在下一轮到达）</span>
+    <span class="hljs-comment">// 注意：若这是最后一轮 i == N - 1，则无需也不能再调用 arrive_and_drop()！</span>
+    <span class="hljs-keyword">if</span> (i + <span class="hljs-number">1</span> &lt; N) {
+      bar.<span class="hljs-built_in">arrive_and_drop</span>();
+    }
+    <span class="hljs-keyword">return</span>;
+  }
+}
+</code></pre>
+<p><strong>细节点睛</strong>：请特别留意 <code>if (i + 1 &lt; N)</code>！如果在最后一轮 <code>i == N - 1</code> 时所有存活线程都要自然结束循环，不再有任何线程进入阶段 $N$，则最后一轮退出时<strong>不应</strong>额外调用 <code>arrive_and_drop()</code>，否则当 <code>done</code> 线程把阶段 $N$ 的计数器减了但未退出线程直接跳出 <code>for</code> 循环，虽不死锁但会造成不必要的 SMEM 原子写入甚至若复用屏障时破坏状态。更优雅的做法是将退出标记 <code>done</code> 带入下一轮循环头部统一判断：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-type">bool</span> exit_next = <span class="hljs-literal">false</span>;
+<span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; N; ++i) {
+  <span class="hljs-keyword">if</span> (exit_next) {
+    bar.<span class="hljs-built_in">arrive_and_drop</span>();
+    <span class="hljs-keyword">return</span>;
+  }
+  <span class="hljs-keyword">auto</span> token = bar.<span class="hljs-built_in">arrive</span>();
+  exit_next = <span class="hljs-built_in">compute_and_check_convergence</span>(i);
+  bar.<span class="hljs-built_in">wait</span>(std::<span class="hljs-built_in">move</span>(token));
+}
+</code></pre>
+<p>这种写法在任意 $i \in [0, N-1]$ 下都严格满足“每阶段恰好一次到达”与“末轮自然退出零冗余操作”的不变量！</p>
+</div></details>
+<details class="problem-details"><summary>自测题 3：将 §4.11.7 升级为 Hopper $S=3$ 级非对称 TMA + 显式 Parity 线程束特化流水线</summary><div class="details-body"><p><strong>题目</strong>：
+参考官方 §4.11.7 的双缓冲生产者-消费者模式，现需在 Hopper（SM90）GPU 上设计一个 <strong>$S = 3$ 级环形缓冲区</strong>的线程束特化核函数：</p>
+<ul>
+<li>线程块共 <code>256</code> 线程（8 个 Warp）：
+<ul>
+<li><strong>Warp 0</strong>（Producer Warp）：由其中 <strong>1 个选举线程</strong>（<code>threadIdx.x == 0</code>）负责每轮发起一次大小为 <code>TILE_BYTES = 16384</code> 字节的 TMA 异步加载到 <code>smem_buf[stage]</code>；</li>
+<li><strong>Warp 1–7</strong>（Consumer Warps，共 <code>7</code> 个 Warp / <code>224</code> 线程）：等待对应槽位加载完成，执行计算，完成后由每个 Consumer Warp 的 <code>lane 0</code>（共 <code>7</code> 个代表线程，避免 224 线程争用 SMEM Bank！）通知生产者该槽位可复用。</li>
+</ul>
+</li>
+</ul>
+<p><strong>问题</strong>：</p>
+<ol>
+<li>给出 <code>ready[3]</code> 与 <code>filled[3]</code> 两组 <code>uint64_t</code> <code>mbarrier</code> 的精确初始化 <code>expected_count</code>；</li>
+<li>写出<strong>零启动预热（No Priming Arrivals）</strong>的生产者与消费者核心同步循环代码（使用 <code>cuda::ptx</code> API），重点标明 <code>stage</code>、<code>prod_parity</code> 与 <code>cons_parity</code> 的初值及翻转条件；</li>
+<li>解释为什么 Consumer 侧若由 <code>lane 0</code> 代表整个 Warp 调用 <code>mbarrier_arrive(&amp;ready[stage])</code>，必须在调用前加一条 <code>__syncwarp()</code>？</li>
+</ol>
+<hr>
+<p><strong>参考解答</strong>：</p>
+<p><strong>1. 两组 <code>mbarrier</code> 的精确 <code>expected_count</code> 配置</strong></p>
+<ul>
+<li><strong><code>ready[0..2]</code>（空槽屏障，Consumer $\to$ Producer）</strong>：每轮由 7 个 Consumer Warp 各自的 <code>lane 0</code> 执行 1 次到达，因此 <code>expected_count = 7</code>（而非 <code>224</code> 或 <code>256</code>）。</li>
+<li><strong><code>filled[0..2]</code>（满槽屏障，Producer + TMA $\to$ Consumer）</strong>：每轮由 1 个 Producer 选举线程执行 <code>mbarrier_arrive_expect_tx(..., TILE_BYTES)</code>，因此 <code>expected_count = 1</code>（硬件还需等待 <code>tx_count</code> 由 <code>16384</code> 归零后才翻转）。</li>
+</ul>
+<p><strong>2. 零预热 $S=3$ 级非对称 TMA + 显式 Parity 同步骨架</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/ptx&gt;</span></span>
+
+<span class="hljs-keyword">constexpr</span> <span class="hljs-type">int</span> STAGES = <span class="hljs-number">3</span>;
+<span class="hljs-keyword">constexpr</span> <span class="hljs-type">uint32_t</span> TILE_BYTES = <span class="hljs-number">16384</span>;
+<span class="hljs-keyword">constexpr</span> <span class="hljs-type">int</span> NUM_CONS_WARPS = <span class="hljs-number">7</span>;
+
+<span class="hljs-function">__device__ <span class="hljs-type">void</span> <span class="hljs-title">issue_tma_tile</span><span class="hljs-params">(<span class="hljs-type">void</span>* smem_dst, <span class="hljs-type">const</span> <span class="hljs-type">void</span>* tma_desc, <span class="hljs-type">int</span> iter, <span class="hljs-type">uint64_t</span>* mbar)</span></span>;
+<span class="hljs-function">__device__ <span class="hljs-type">void</span> <span class="hljs-title">consume_tile</span><span class="hljs-params">(<span class="hljs-type">const</span> <span class="hljs-type">void</span>* smem_src, <span class="hljs-type">int</span> iter)</span></span>;
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">warp_spec_hopper_pipeline</span><span class="hljs-params">(<span class="hljs-type">const</span> <span class="hljs-type">void</span>* tma_desc, <span class="hljs-type">int</span> num_iters)</span> </span>{
+  <span class="hljs-function">__shared__ <span class="hljs-title">alignas</span><span class="hljs-params">(<span class="hljs-number">128</span>)</span> <span class="hljs-type">uint8_t</span> smem_buf[STAGES][TILE_BYTES]</span>;
+  <span class="hljs-function">__shared__ <span class="hljs-title">alignas</span><span class="hljs-params">(<span class="hljs-number">8</span>)</span> <span class="hljs-type">uint64_t</span> ready[STAGES]</span>;
+  <span class="hljs-function">__shared__ <span class="hljs-title">alignas</span><span class="hljs-params">(<span class="hljs-number">8</span>)</span> <span class="hljs-type">uint64_t</span> filled[STAGES]</span>;
+
+  <span class="hljs-keyword">if</span> (threadIdx.x == <span class="hljs-number">0</span>) {
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> s = <span class="hljs-number">0</span>; s &lt; STAGES; ++s) {
+      cuda::ptx::<span class="hljs-built_in">mbarrier_init</span>(&amp;ready[s],  NUM_CONS_WARPS); <span class="hljs-comment">// 7 个消费者 Warp 代表到达</span>
+      cuda::ptx::<span class="hljs-built_in">mbarrier_init</span>(&amp;filled[s], <span class="hljs-number">1</span>);              <span class="hljs-comment">// 1 个生产者代表 + TMA tx_bytes</span>
+    }
+  }
+  __syncthreads();
+
+  <span class="hljs-type">const</span> <span class="hljs-type">int</span> warp_id = threadIdx.x / <span class="hljs-number">32</span>;
+  <span class="hljs-type">const</span> <span class="hljs-type">int</span> lane_id = threadIdx.x % <span class="hljs-number">32</span>;
+
+  <span class="hljs-keyword">if</span> (warp_id == <span class="hljs-number">0</span>) {
+    <span class="hljs-comment">// ================= Producer Warp =================</span>
+    <span class="hljs-keyword">if</span> (lane_id == <span class="hljs-number">0</span>) {
+      <span class="hljs-type">int</span> stage = <span class="hljs-number">0</span>;
+      <span class="hljs-type">uint32_t</span> prod_parity = <span class="hljs-number">1</span>; <span class="hljs-comment">// 关键技巧：初值为 1，第 0 圈 (s=0,1,2) 无阻塞直接穿过！</span>
+
+      <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; num_iters; ++i) {
+        <span class="hljs-comment">// 1. 等待槽位 stage 空闲（无需 arrive！）</span>
+        <span class="hljs-keyword">while</span> (!cuda::ptx::<span class="hljs-built_in">mbarrier_try_wait_parity</span>(&amp;ready[stage], prod_parity)) {}
+
+        <span class="hljs-comment">// 2. 原子声明本轮预期 TMA 字节数并完成生产者的 1 次到达</span>
+        cuda::ptx::<span class="hljs-built_in">mbarrier_arrive_expect_tx</span>(
+            cuda::ptx::sem_release, cuda::ptx::scope_cta,
+            cuda::ptx::space_shared, &amp;filled[stage], TILE_BYTES);
+
+        <span class="hljs-comment">// 3. 发起异步 TMA 加载（硬件完成后自动扣减 filled[stage] 的 tx_bytes 并翻转阶段）</span>
+        <span class="hljs-built_in">issue_tma_tile</span>(smem_buf[stage], tma_desc, i, &amp;filled[stage]);
+
+        <span class="hljs-comment">// 4. 推进环形指针；每完整绕完 STAGES 槽位翻转一次 parity</span>
+        <span class="hljs-keyword">if</span> (++stage == STAGES) {
+          stage = <span class="hljs-number">0</span>;
+          prod_parity ^= <span class="hljs-number">1</span>;
+        }
+      }
+    }
+  } <span class="hljs-keyword">else</span> {
+    <span class="hljs-comment">// ================= Consumer Warps (Warp 1..7) =================</span>
+    <span class="hljs-type">int</span> stage = <span class="hljs-number">0</span>;
+    <span class="hljs-type">uint32_t</span> cons_parity = <span class="hljs-number">0</span>; <span class="hljs-comment">// 初值为 0：等待 Producer + TMA 完成 Phase 0（翻转为 1）</span>
+
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; num_iters; ++i) {
+      <span class="hljs-comment">// 1. 全体 224 个消费者线程轮询等待 filled[stage] 翻转（零到达写开销！）</span>
+      <span class="hljs-keyword">while</span> (!cuda::ptx::<span class="hljs-built_in">mbarrier_try_wait_parity</span>(&amp;filled[stage], cons_parity)) {}
+
+      <span class="hljs-comment">// 2. 使用 smem_buf[stage] 执行高吞吐计算（如 WGMMA）</span>
+      <span class="hljs-built_in">consume_tile</span>(smem_buf[stage], i);
+
+      <span class="hljs-comment">// 3. 确保本 Warp 内全部 32 个 lane 均已读完 smem_buf[stage]，避免 WAR 冒险！</span>
+      __syncwarp();
+
+      <span class="hljs-comment">// 4. 仅由 lane 0 代表整个 Warp 通知生产者该槽位已可覆写</span>
+      <span class="hljs-keyword">if</span> (lane_id == <span class="hljs-number">0</span>) {
+        (<span class="hljs-type">void</span>)cuda::ptx::<span class="hljs-built_in">mbarrier_arrive</span>(&amp;ready[stage]);
+      }
+
+      <span class="hljs-comment">// 5. 推进环形指针；每绕完一圈翻转 parity</span>
+      <span class="hljs-keyword">if</span> (++stage == STAGES) {
+        stage = <span class="hljs-number">0</span>;
+        cons_parity ^= <span class="hljs-number">1</span>;
+      }
+    }
+  }
+}
+</code></pre>
+<p><strong>3. 为什么 <code>lane 0</code> 代表 Warp 到达前必须执行 <code>__syncwarp()</code>？</strong></p>
+<p>自 Volta（SM70）独立线程调度（Independent Thread Scheduling, ITS）以来，同一个 Warp 内的 32 个 lane 拥有各自独立的程序计数器与调用栈，不再保证隐式锁步（Lockstep）。在 <code>consume_tile()</code> 结束后，<code>lane 0</code> 可能比 <code>lane 1..31</code> 提前退出循环或跳过某个长延迟访存指令；若不加 <code>__syncwarp()</code>，<code>lane 0</code> 提前发出的 <code>mbarrier_arrive(&amp;ready[stage])</code> 可能触发生产者立即启动下一轮 TMA 覆写 <code>smem_buf[stage]</code>，而此时同一 Warp 中的 <code>lane 31</code> 仍在读取 <code>smem_buf[stage]</code> 的旧数据，导致严重的 <strong>Write-After-Read（WAR）共享内存踩踏竞态</strong>。插入 <code>__syncwarp()</code> 强制本 Warp 32 个线程在 <code>lane 0</code> 发出到达信号前全部完成对旧缓冲区的读取，确保了严格的跨 Warp 内存序安全。</p>
+</div></details>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../04-10-error-log-management/"><span class="pager-dir">← 上一节 (4.10)</span><span class="pager-title">4.10 错误日志管理</span></a>
+        <a class="pager-card next" href="../04-12-pipelines/"><span class="pager-dir">下一节 (4.12) →</span><span class="pager-title">4.12 异步流水线 (Pipelines)</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#1-全栈定位硬件-mbarrier-对象-vs-传统整块屏障-syncthreads">1. 全栈定位：硬件 mbarrier 对象 vs 传统整块屏障 __syncthreads()</a></li><li class="toc-h3"><a href="#11-mbarrier-64-bit-smem-状态对象与硬件状态机解剖">1.1 mbarrier 64-bit SMEM 状态对象与硬件状态机解剖</a></li><li class="toc-h3"><a href="#12-同步原语架构级对比矩阵">1.2 同步原语架构级对比矩阵</a></li><li class="toc-h2"><a href="#2-split-arrive-wait-延迟隐藏机制时序建模与定量证明">2. Split Arrive-Wait 延迟隐藏机制：时序建模与定量证明</a></li><li class="toc-h3"><a href="#21-单体式屏障-vs-拆分式屏障硬件时序对比">2.1 单体式屏障 vs 拆分式屏障硬件时序对比</a></li><li class="toc-h3"><a href="#22-端到端执行时间的严格数学推导">2.2 端到端执行时间的严格数学推导</a></li><li class="toc-h3"><a href="#23-为什么-wait-严禁跨越两个阶段1-bit-parity-混叠不变量">2.3 为什么 wait() 严禁跨越两个阶段？（1-bit Parity 混叠不变量）</a></li><li class="toc-h2"><a href="#3-硬件微架构细节线程束纠缠显式-parity事务屏障与完成函数">3. 硬件微架构细节：线程束纠缠、显式 Parity、事务屏障与完成函数</a></li><li class="toc-h3"><a href="#31-线程束纠缠warp-entanglement与-smem-bank-序列化惩罚">3.1 线程束纠缠（Warp Entanglement）与 SMEM Bank 序列化惩罚</a></li><li class="toc-h3"><a href="#32-显式-parity-跟踪-单线程-tma-事务屏障hopperblackwell-核心范式">3.2 显式 Parity 跟踪 + 单线程 TMA 事务屏障（Hopper/Blackwell 核心范式）</a></li><li class="toc-h3"><a href="#33-完成函数completion-function的执行模型与内存序链条">3.3 完成函数（Completion Function）的执行模型与内存序链条</a></li><li class="toc-h2"><a href="#4-线程束特化warp-specialized双屏障环形缓冲区与-arriveanddrop-死锁剖析">4. 线程束特化（Warp-Specialized）双屏障环形缓冲区与 arrive_and_drop 死锁剖析</a></li><li class="toc-h3"><a href="#41-生产者-消费者双屏障环形缓冲区ring-buffer工作原理">4.1 生产者-消费者双屏障环形缓冲区（Ring Buffer）工作原理</a></li><li class="toc-h3"><a href="#42-对称全员参与-vs-hopper-非对称单边-parity-优化工业级演进">4.2 对称全员参与 vs Hopper 非对称单边 Parity 优化（工业级演进）</a></li><li class="toc-h3"><a href="#43-arriveanddrop-机制与四大经典死锁陷阱剖析">4.3 arrive_and_drop() 机制与四大经典死锁陷阱剖析</a></li><li class="toc-h2"><a href="#5-深度推导与工程实战自测">5. 深度推导与工程实战自测</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../../assets/app.js"></script>
+  <script src="../../assets/widgets.js"></script>
+</body>
+</html>

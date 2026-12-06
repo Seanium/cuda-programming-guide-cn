@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>1.1 CUDA 简介（Introduction） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="GPU 通用并行计算动机、吞吐量导向设计与异构加速演进" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/01-01-introduction/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link active" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">1.1 · 完整译文版</div>
+        <h1 class="chapter-title">1.1 CUDA 简介（Introduction）</h1>
+        <p class="chapter-subtitle">GPU 通用并行计算动机、吞吐量导向设计与异构加速演进</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/01-01-introduction/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>本节介绍图形处理器（GPU）从专用 3D 渲染硬件演进为通用高吞吐量并行计算平台的发展历程，阐述 GPU 相对于 CPU 与 FPGA 等计算设备在吞吐量、内存带宽与可编程性方面的核心优势，并概述开发者快速利用 GPU 算力的多种软件生态途径。</p>
+<h2 id="111-图形处理器the-graphics-processing-unit">1.1.1 图形处理器（The Graphics Processing Unit）</h2>
+<p><em>图形处理器</em>（Graphics Processing Unit，GPU）诞生之初是一种面向 3D 图形的专用处理器，最初以固定功能硬件（Fixed-Function Hardware）的形式出现，用于加速实时 3D 渲染中的并行操作。随着多代架构的持续演进，GPU 的可编程性不断增强。到 2003 年，图形管线中的部分阶段已经实现完全可编程，能够针对 3D 场景或图像中的每个组成元素并行运行自定义代码。</p>
+<p>2006 年，NVIDIA 推出了<em>计算统一设备架构</em>（Compute Unified Device Architecture，CUDA），使任意计算工作负载都可以脱离图形 API，直接调用 GPU 的高吞吐量计算能力。</p>
+<p>自此以来，CUDA 与 GPU 计算已被广泛应用于几乎所有类型的计算负载加速，涵盖流体力学、能量输运等科学计算仿真，以及数据库、数据分析等企业级业务应用。此外，GPU 强大的算力与可编程性已成为众多新型算法与技术突破的基石，覆盖从图像分类到扩散模型（Diffusion）与大语言模型（Large Language Models）等生成式人工智能（Generative AI）前沿领域。</p>
+<h2 id="112-使用-gpu-的优势the-benefits-of-using-gpus">1.1.2 使用 GPU 的优势（The Benefits of Using GPUs）</h2>
+<p>在相近的价格与功耗包络（Price and Power Envelope）下，GPU 能够提供远高于 CPU 的指令吞吐量（Instruction Throughput）与内存带宽（Memory Bandwidth）。大量应用程序借助这些硬件特性，在 GPU 上的运行速度显著快于在 CPU 上的执行速度（参见 NVIDIA GPU Applications 案例目录）。其他计算设备（例如 FPGA）同样具备很高的能效比，但在编程灵活性方面远不如 GPU。</p>
+<p>GPU 与 CPU 在设计目标上存在根本差异。CPU 的设计目标是以尽可能快的速度执行单个串行操作序列（称为<em>线程</em>，Thread），并可同时并行执行数十个此类线程；而 GPU 的设计目标则是高效并行执行数千个线程，通过牺牲部分单线程执行性能来换取高得多的总吞吐量（Total Throughput）。</p>
+<p>GPU 专为高度并行计算而优化，将更多晶体管分配给数据处理单元（Data Processing Units）；相比之下，CPU 则将更多晶体管分配给数据缓存（Data Caching）与流控制（Flow Control）逻辑。图 1 展示了 CPU 与 GPU 芯片资源分配的典型示例。</p>
+<figure class="book-figure"><img src="../assets/images/gpu-devotes-more-transistors-to-data-processing.png" alt="图 1：GPU 将更多晶体管分配给数据处理（The GPU Devotes More Transistors to Data Processing）" loading="lazy" /><figcaption>图 1：GPU 将更多晶体管分配给数据处理（The GPU Devotes More Transistors to Data Processing）</figcaption></figure>
+<h2 id="113-快速入门途径getting-started-quickly">1.1.3 快速入门途径（Getting Started Quickly）</h2>
+<p>利用 GPU 提供的强大算力有多种途径。本指南重点介绍如何使用 C++ 等高级编程语言面向 CUDA GPU 平台进行开发。不过，在实际应用中，开发者也有许多无需直接编写底层 GPU 代码即可利用 GPU 加速的方式。</p>
+<p>覆盖各类计算领域的专用算法与例程库正在持续壮大。当某个算法已经有现成的库实现（尤其是 NVIDIA 官方提供的加速库）时，直接调用这些库通常比从零重新实现兼具更高的开发效率与运行性能。例如 <strong>cuBLAS</strong>、<strong>cuFFT</strong>、<strong>cuDNN</strong> 与 <strong>CUTLASS</strong> 等库，能够让开发者避免重复实现成熟的经典算法。这些库的另一大优势在于它们针对每一代 GPU 架构均进行了深度优化，在开发效率、计算性能与跨代可移植性之间提供了理想平衡。</p>
+<p>此外，各类计算框架（尤其是人工智能领域的深度学习框架）也内置了大量 GPU 加速的基础构建模块。其中许多框架正是通过底层调用上述 GPU 加速库来实现高效计算的。</p>
+<p>同时，领域特定语言（Domain-Specific Languages，DSLs）——例如 NVIDIA 的 <strong>Warp</strong> 或 OpenAI 的 <strong>Triton</strong>——可以直接编译并在 CUDA 平台上运行。这种方式为开发者提供了比本指南所涵盖的高级编程语言更高抽象层级的 GPU 编程接口。</p>
+<p>如需系统学习 GPU 与 CUDA 计算，可访问 <strong>NVIDIA Accelerated Computing Hub</strong>，其中汇集了丰富的学习资料、代码示例与实践教程。</p>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../index.html"><span class="pager-dir">← 上一节 (Overview)</span><span class="pager-title">指南总览与 CUDA 体系全景</span></a>
+        <a class="pager-card next" href="../01-02-programming-model/"><span class="pager-dir">下一节 (1.2) →</span><span class="pager-title">1.2 编程模型 (SIMT &amp; Tile)</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#111-图形处理器the-graphics-processing-unit">1.1.1 图形处理器（The Graphics Processing Unit）</a></li><li class="toc-h2"><a href="#112-使用-gpu-的优势the-benefits-of-using-gpus">1.1.2 使用 GPU 的优势（The Benefits of Using GPUs）</a></li><li class="toc-h2"><a href="#113-快速入门途径getting-started-quickly">1.1.3 快速入门途径（Getting Started Quickly）</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

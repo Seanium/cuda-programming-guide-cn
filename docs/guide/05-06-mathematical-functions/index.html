@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>5.6 浮点计算与数学函数（Floating-Point Computation） · 交互精学版 · CUDA Programming Guide</title>
+  <meta name="description" content="IEEE 754 合规性、FMA 融合舍入、ULP 误差界、快速内置函数与低精度类型" />
+  <link rel="stylesheet" href="../../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>交互精学版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="./" class="active">交互精学版</a>
+        <a href="../../05-06-mathematical-functions/" class="">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link active" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">5.6 · 交互精学版</div>
+        <h1 class="chapter-title">5.6 浮点计算与数学函数（Floating-Point Computation）</h1>
+        <p class="chapter-subtitle">IEEE 754 合规性、FMA 融合舍入、ULP 误差界、快速内置函数与低精度类型</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../../05-06-mathematical-functions/">切换至完整译文版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>在现代 GPU 架构中，浮点计算不仅是数值分析问题，更是<strong>芯片微架构流水线分配、指令吞吐配比与编译器优化语义</strong>三者交汇的核心战场。从科学计算中因 FMA 收缩引发的对称性破缺，到 FlashAttention 中因一个 <code>expf(x)</code> 调用拖垮整颗 H100 Tensor Core 利用率，本章（CUDA Programming Guide 5.6）所涵盖的 IEEE-754 规范、特殊函数单元（SFU）、ULP 误差界与 <code>--use_fast_math</code> 语义，直接决定了高性能 CUDA 内核的<strong>数值正确性下限</strong>与<strong>端到端吞吐上限</strong>。</p>
+<h2 id="1-全栈定位与学习路径图">1. 全栈定位与学习路径图</h2>
+<p>浮点与数学函数层位于“编程语言语义—PTX/SASS 指令发射—SM 执行管线”三者之间。理解本节内容后，你可以把看似神秘的精度偏差与性能悬崖全部还原为可定量的硬件行为：</p>
+<pre><code class="hljs language-text">CUDA 浮点计算与数学函数知识图谱（Section 5.6）
+├── 数据表示层（IEEE-754 与扩展精度）
+│     ├── FP16 / BF16 / FP32 / FP64 / FP128 位宽、动态范围与机器精度
+│     ├── Subnormal（次规格化数）渐进下溢 vs FTZ（Flush-to-Zero）吞吐代价
+│     └── Special Values（±0, ±Inf, qNaN/sNaN）与 GPU 屏蔽异常模型
+├── 指令与微架构层（SM 执行管线配比）
+│     ├── FP32 CUDA Core（FFMA 管线：128 ops/clk/SM）
+│     ├── Special Function Unit（MUFU 管线：16 ops/clk/SM，1:8 算力比）
+│     └── 硬件指令映射：rintf（1条指令）vs roundf（多条）；__expf（2条）vs expf（~20条）
+└── 数值分析与编译器语义层
+      ├── FMA 单次舍入优势 vs --fmad=true 引发的表达式非对称收缩
+      ├── ULP 误差传播推导（__expf 误差为何按 2 + floor(|1.173x|) 线性扩张）
+      └── --use_fast_math 翻译单元级“爆炸半径” vs 局部显式内建替换策略
+</code></pre>
+<h2 id="2-浮点位级编码与多精度选型第一性原理">2. 浮点位级编码与多精度选型第一性原理</h2>
+<p>IEEE-754 将二进制浮点数统一编码为符号位（Sign）、偏置指数位（Exponent）和隐含前导位的有效数位（Significand / Mantissa）三个字段：</p>
+<figure class="book-figure"><img src="../../assets/images/floating-point-encoding.drawio.png" alt="图 1：IEEE-754 浮点编码的三大基本字段——符号位、指数位与有效数位" loading="lazy" /><figcaption>图 1：IEEE-754 浮点编码的三大基本字段——符号位、指数位与有效数位</figcaption></figure>
+<p>对于规格化数与次规格化数，其真实数学值分别由以下两式给出：</p>
+<p>\[
+x_{\text{normal}} = (-1)^s \times \left(1 + \sum_{i=1}^{p-1} m_i 2^{-i}\right) \times 2^{E - \text{bias}}, \qquad
+x_{\text{subnormal}} = (-1)^s \times \left(\sum_{i=1}^{p-1} m_i 2^{-i}\right) \times 2^{1 - \text{bias}}
+\]</p>
+<p>其中 $p$ 为总有效位宽（含隐含位），$\text{bias} = 2^{w_e - 1} - 1$（$w_e$ 为指数位宽）。以单精度（$w_e=8, p=24, \text{bias}=127$）和双精度（$w_e=11, p=53, \text{bias}=1023$）为例，各标准格式的位宽分配及 $-192 = (-1)^1 \times 1.5 \times 2^7$ 的具体位编码如下两图所示：</p>
+<figure class="book-figure"><img src="../../assets/images/floating-point-ieee.drawio.png" alt="图 2：IEEE-754 半精度、单精度、双精度与四精度浮点编码的位宽分布" loading="lazy" /><figcaption>图 2：IEEE-754 半精度、单精度、双精度与四精度浮点编码的位宽分布</figcaption></figure>
+<figure class="book-figure"><img src="../../assets/images/floating-point-192.drawio.png" alt="图 3：数值 -192 在单精度（float）与双精度（double）下的二进制浮点表示" loading="lazy" /><figcaption>图 3：数值 -192 在单精度（float）与双精度（double）下的二进制浮点表示</figcaption></figure>
+<h3 id="21-ai-与-hpc-混合精度的硬件权衡fp16-vs-bf16-vs-fp32-vs-fp64">2.1 AI 与 HPC 混合精度的硬件权衡：FP16 vs BF16 vs FP32 vs FP64</h3>
+<p>将 CUDA 支持的所有通用与扩展浮点类型的指数位与尾数位放在同一坐标系下观察，可以立即看清深度神经网络训练为何从 FP16 全面转向 BF16，而科学仿真仍离不开 FP64/FP128：</p>
+<figure class="book-figure"><img src="../../assets/images/floating-point.drawio.png" alt="图 4：CUDA 支持的各类浮点数据类型的指数位与尾数位长度对比" loading="lazy" /><figcaption>图 4：CUDA 支持的各类浮点数据类型的指数位与尾数位长度对比</figcaption></figure>
+<ul>
+<li><strong>FP16（<code>__half</code>，1-5-10）</strong>：动态范围极窄，最大有限值仅为 $65504$，最小正规格化数为 $2^{-14} \approx 6.1 \times 10^{-5}$。在反向传播中，梯度极易下溢归零或激活值溢出为 <code>Inf</code>，因此 FP16 训练必须配合复杂的<strong>动态损失缩放（Dynamic Loss Scaling）</strong>。</li>
+<li><strong>BF16（<code>__nv_bfloat16</code>，1-8-7）</strong>：直接截取 FP32 的高 16 位——保留了与 FP32 完全相同的 8 位指数（动态范围高达 $\sim 3.39 \times 10^{38}$），代价是将尾数压缩至 7 位（机器精度 $\epsilon = 2^{-7} \approx 0.78\%$）。在 LLM 训练中，前向/反向 GEMM 的核心痛点是动态范围而非单元素高精度，因此 BF16 无需 Loss Scaling 即可稳定收敛，同时与 FP32 的互转仅需移位/舍入操作，硬件开销极低。</li>
+<li><strong>扩展类型的隐式 <code>float</code> 仿真陷阱</strong>：注意第 5.6.7 节各 ULP 表中标为 <code>N/A</code> 的条目（如 <code>__half</code> 与 <code>__nv_bfloat16</code> 的 <code>pow</code>、<code>erf</code>、<code>expm1</code>、<code>tan</code> 等）。CUDA 对这些函数并没有原生 16 位硬件实现，编译器会自动插入 <code>F2F.F32.F16</code> $\to$ FP32 函数 $\to$ <code>F2F.F16.F32</code> 的转换流水线。在融合算子中若对 FP16 张量连续调用多个无原生实现的超越函数，会在寄存器中产生大量冗余的窄宽格式往返转换指令；<strong>最佳实践是在寄存器层面显式转为 <code>float</code> 完成整段标量运算链路，最后统一写回 FP16/BF16</strong>。</li>
+</ul>
+<h3 id="22-次规格化数特殊值与-gpu-硬件异常屏蔽模型">2.2 次规格化数、特殊值与 GPU 硬件异常屏蔽模型</h3>
+<p>最小正规格化数 <code>FLT_MIN</code>（$2^{-126}$）到 $0$ 之间的距离是 <code>FLT_MIN</code> 与相邻规格化数间距（$2^{-149}$）的 $2^{23}$ 倍。次规格化数通过将指数固定为 <code>0</code> 并取消隐含前导 <code>1</code>，用步长恒为 $2^{-149}$ 的均匀网格填补该空洞；无穷大与 NaN 则占据指数全 <code>1</code> 的编码空间：</p>
+<figure class="book-figure"><img src="../../assets/images/floating-point-subnormal.drawio.png" alt="图 5：单精度浮点格式中最小规格化数与次规格化数的编码模式示意" loading="lazy" /><figcaption>图 5：单精度浮点格式中最小规格化数与次规格化数的编码模式示意</figcaption></figure>
+<figure class="book-figure"><img src="../../assets/images/floating-point-special-values.drawio.png" alt="图 6：无穷大（Infinity）与非数字（NaN）在浮点格式中的位编码示意" loading="lazy" /><figcaption>图 6：无穷大（Infinity）与非数字（NaN）在浮点格式中的位编码示意</figcaption></figure>
+<p>GPU 在次规格化数与特殊值处理上与 CPU 存在三项极具工程杀伤力的差异：</p>
+<ol>
+<li><strong>无浮点异常与无 <code>errno</code></strong>：GPU 遵循高度并发的 SIMT 执行模型，维护每线程的 IEEE-754 异常状态标志（如 <code>FE_INVALID</code>、<code>FE_OVERFLOW</code>）或触发硬件陷阱会破坏 Warp 锁步调度。因此 GPU 永久屏蔽所有浮点异常，仅返回 IEEE 默认值（<code>Inf</code>、<code>NaN</code>），且不维护 <code>errno</code>；<code>sNaN</code> 也不会触发中断，等同于 <code>qNaN</code>。</li>
+<li><strong>FTZ/DAZ 性能与精度权衡</strong>：次规格化数需要额外的规格化移位与指数修正逻辑。在 FP32 的部分超越函数软件实现或老架构硬件路径中，次规格化输入/输出可能触发多条额外的缩放指令（例如把输入先乘以 $2^{24}$ 规避次规格化、算完后再缩放回来）。开启 <code>-ftz=true</code>（将单精度次规格化输入视作零 DAZ、次规格化输出刷新为零 FTZ）可消除此类分支与缩放开销，但会破坏渐进下溢属性——导致在 $x \neq y$ 时出现 <code>x - y == 0.0f</code>！</li>
+<li><strong>全局内存与共享内存 <code>atomicAdd</code> 的隐蔽不对称性</strong>：
+<ul>
+<li>全局内存 FP32 <code>atomicAdd</code>（由 L2 缓存 ROP/Atomic 单元执行）<strong>永远强制 FTZ</strong>（等价于 <code>add.rn.ftz.f32</code>），<strong>无视 <code>-ftz=false</code></strong>。</li>
+<li>共享内存 FP32 <code>atomicAdd</code>（由 SM 内共享内存原子单元执行）<strong>永远支持次规格化数</strong>（等价于 <code>add.rn.f32</code>），<strong>无视 <code>-ftz=true</code></strong>。</li>
+</ul>
+</li>
+</ol>
+<div class="callout"><p><strong>工程警示：共享内存归约 vs 全局内存原子加的数值漂移</strong></p>
+<p>当算法涉及极小数值（量级 $< 10^{-38}$，如极端概率密度或未做对数域变换的似然乘积）时，即使显式指定了 <code>-ftz=false</code>，把归约策略从 Shared Memory <code>atomicAdd</code> 改成 Global Memory <code>atomicAdd</code> 也会突然触发次规格化数归零。同样，对整数舍入应优先调用 <code>rintf()</code>（映射为单条 <code>F2I</code>/<code>FRND</code> 指令）而非 <code>roundf()</code>（映射为多条条件指令，因其“平局远离零”语义与 IEEE 默认硬件舍入不符）。</p>
+</div>
+<h2 id="3-sm-微架构剖析fp32-fma-管线-vs-特殊函数单元sfu-mufu">3. SM 微架构剖析：FP32 FMA 管线 vs 特殊函数单元（SFU / MUFU）</h2>
+<p>理解标准数学函数（如 <code>expf</code>）与内建函数（如 <code>__expf</code>）之间 $5\times\text{–}10\times$ 性能鸿沟的唯一途径，是打开 NVIDIA SM 的内部执行单元布局。</p>
+<p>以现代数据中心 GPU（Hopper H100 / Ada / Blackwell 等架构）的单个 SM 为例，每个 SM 被物理划分为 <strong>4 个独立子分区（Sub-Partition / Processing Block）</strong>。每个子分区包含 1 个 Warp 调度器、若干 FP32/INT32 ALU 管线、1 个 Tensor Core，以及 <strong>4 条特殊函数单元（SFU，对应 SASS 指令前缀 <code>MUFU</code>）管线</strong>：</p>
+<pre><code class="hljs language-text">                    单个 SM 内部执行管线吞吐对比（以 Hopper H100 SM 为例）
++========================================================================================+
+|                           Streaming Multiprocessor (SM)                                |
+|                                                                                        |
+|  +-----------------------+  +-----------------------+  +-----------------------+  ...  |
+|  |   Sub-Partition #0    |  |   Sub-Partition #1    |  |   Sub-Partition #2    |  (#3) |
+|  |  [ Warp Scheduler 0 ] |  |  [ Warp Scheduler 1 ] |  |  [ Warp Scheduler 2 ] |       |
+|  |  [ Register File 64KB]|  |  [ Register File 64KB]|  |  [ Register File 64KB]|       |
+|  |                       |  |                       |  |                       |       |
+|  |  FP32 CUDA Cores (32) |  |  FP32 CUDA Cores (32) |  |  FP32 CUDA Cores (32) |       |
+|  |  -&gt; 32 FFMA / cycle   |  |  -&gt; 32 FFMA / cycle   |  |  -&gt; 32 FFMA / cycle   |       |
+|  |  (1 Warp = 1 cycle)   |  |  (1 Warp = 1 cycle)   |  |  (1 Warp = 1 cycle)   |       |
+|  |                       |  |                       |  |                       |       |
+|  |  SFU / MUFU Units (4) |  |  SFU / MUFU Units (4) |  |  SFU / MUFU Units (4) |       |
+|  |  -&gt; 4 MUFU / cycle    |  |  -&gt; 4 MUFU / cycle    |  |  -&gt; 4 MUFU / cycle    |       |
+|  |  (1 Warp = 8 cycles!) |  |  (1 Warp = 8 cycles!) |  |  (1 Warp = 8 cycles!) |       |
+|  |                       |  |                       |  |                       |       |
+|  |  Tensor Core (1)      |  |  Tensor Core (1)      |  |  Tensor Core (1)      |       |
+|  |  -&gt; 1024 FP16 FLOP/c  |  |  -&gt; 1024 FP16 FLOP/c  |  |  -&gt; 1024 FP16 FLOP/c  |       |
+|  +-----------------------+  +-----------------------+  +-----------------------+       |
++========================================================================================+
+  全 SM 峰值吞吐汇总：
+  - FP32 FMA    : 4 x 32   =  128 ops/cycle/SM  (256 FP32 FLOPs/cycle/SM)
+  - SFU (MUFU)  : 4 x 4    =   16 ops/cycle/SM  &lt;-- 仅为 FP32 FMA 的 1/8！(Volta/A100 为 1/4)
+  - Tensor Core : 4 x 1024 = 4096 FP16 FLOPs/cycle/SM  &lt;-- 为 SFU 发射率的 256 倍！
+</code></pre>
+<h3 id="31-硬件-sfumufu到底算什么">3.1 硬件 SFU（<code>MUFU</code>）到底算什么？</h3>
+<p>SFU 并非通用的超越函数协处理器，它只通过硬件查找表（LUT）+ 分段二次多项式插值原生支持极少数基元单精度指令（SASS <code>MUFU.*</code>）：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">SASS 指令</th>
+<th style="text-align:left">硬件计算功能</th>
+<th style="text-align:left">硬件近似精度</th>
+<th style="text-align:left">对应 CUDA 内建函数 / PTX</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>MUFU.EX2</code></td>
+<td style="text-align:left">$2^x$</td>
+<td style="text-align:left">$\le 2$ ULP（约 22–23 位有效位）</td>
+<td style="text-align:left"><code>ex2.approx.f32</code> / <code>__expf</code> 底层</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>MUFU.LG2</code></td>
+<td style="text-align:left">$\log_2(x)$</td>
+<td style="text-align:left">$\sim 2^{-22}$ 绝对误差 / $2$ ULP</td>
+<td style="text-align:left"><code>__log2f(x)</code> / <code>lg2.approx.f32</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>MUFU.RCP</code></td>
+<td style="text-align:left">$1/x$</td>
+<td style="text-align:left">$\le 1$ ULP（配合修正）</td>
+<td style="text-align:left"><code>__fdividef</code> 底层 / <code>rcp.approx.f32</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>MUFU.RSQ</code></td>
+<td style="text-align:left">$1/\sqrt{x}$</td>
+<td style="text-align:left">近似反平方根</td>
+<td style="text-align:left"><code>rsqrt.approx.f32</code>（<code>__frsqrt_rn</code> 为 IEEE 精化版）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>MUFU.SIN</code> / <code>MUFU.COS</code></td>
+<td style="text-align:left">$\sin(x)$ / $\cos(x)$</td>
+<td style="text-align:left">$x \in [-\pi, \pi]$ 时 $2^{-21.41}$ 绝对误差</td>
+<td style="text-align:left"><code>__sinf(x)</code> / <code>__cosf(x)</code>（需先做范围归约 <code>MUFU.RRO</code> 或软件归约）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>MUFU.TANH</code>（SM 7.5+）</td>
+<td style="text-align:left">$\tanh(x)$</td>
+<td style="text-align:left">相对误差 $\le 2^{-11}$</td>
+<td style="text-align:left"><code>__tanhf(x)</code> / <code>tanh.approx.f32</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>关键微架构洞察有两点：</p>
+<ol>
+<li><strong>Warp 排空周期差距</strong>：在一个 Sub-Partition 内，32 线程的 Warp 执行一条 <code>FFMA</code> 只需 $32/32 = 1$ 个周期即可排空（在 Volta/A100 架构上为 $32/16 = 2$ 周期）；而执行一条 <code>MUFU.EX2</code> 指令需要 $32/4 = 8$ 个发射周期！如果连续密集发射 <code>MUFU</code> 指令，Warp 调度器会迅速被 <code>stall_math_pipe_throttle</code> 阻塞。</li>
+<li><strong>标准数学库为何慢得多</strong>：标准 CUDA Math API（如 <code>expf(x)</code>、<code>sinf(x)</code>、<code>logf(x)</code>）必须保证全定义域内 $\le 1\text{–}2$ ULP 的高精度，且正确处理次规格化数、溢出边界与极大参数范围归约（例如 <code>sinf(1e9f)</code> 需要高精度 Cody-Waite 或 Payne-Hanek 模 $2\pi$ 归约）。因此它们通常<strong>无法直接由单条 <code>MUFU</code> 完成</strong>，而是编译为 $15\text{–}40$ 条 <code>FFMA</code>/<code>FMUL</code>/<code>IADD3</code>/位操作多项式逼近指令，同时占用大量寄存器（推高 Register Pressure，可能压低 SM Occupancy）。</li>
+</ol>
+<h3 id="32-工业级实战为何-flashattention-softmax-必须用-exp2-替代-expf">3.2 工业级实战：为何 FlashAttention / Softmax 必须用 <code>exp2</code> 替代 <code>expf</code>？</h3>
+<p>在 Transformer 自注意力机制中，Safe Softmax 对每个注意力分数 $S_{ij}$ 执行：</p>
+<p>\[P_{ij} = \exp\big(\alpha \cdot S_{ij} - m_i\big), \qquad \alpha = \frac{1}{\sqrt{d_k}}\]</p>
+<p>如果直接在内核中调用标准 <code>expf(alpha * s - m)</code>：</p>
+<ul>
+<li><strong>瓶颈 1</strong>：<code>expf</code> 编译为约 20 条高精度指令序列，耗尽 FP32 与寄存器资源。</li>
+<li><strong>瓶颈 2</strong>：即便改为 <code>__expf(alpha * s - m)</code>，编译器底层会拆成两条指令：先执行 <code>FMUL t, x, log2(e)</code>，再执行 <code>MUFU.EX2 r, t</code>。</li>
+</ul>
+<p>FlashAttention-2/3 的核心数值变换是利用恒等式 $e^x = 2^{x \cdot \log_2 e}$，将常量因子 $\log_2 e \approx 1.4426950408889634\text{f}$ <strong>提前吸收到缩放系数 $\alpha$ 与行最大值 $m_i$ 中</strong>：</p>
+<p>\[
+\alpha_{\log_2} = \frac{\log_2 e}{\sqrt{d_k}}, \qquad
+m_{i,\log_2} = \max_j (\alpha_{\log_2} S_{ij}), \qquad
+P_{ij} = 2^{\,\alpha_{\log_2} S_{ij} - m_{i,\log_2}}
+\]</p>
+<p>这样在 $O(N^2)$ 的最内层 Softmax 循环中：</p>
+<ol>
+<li><code>FFMA</code> 一条指令同时完成缩放与减最大值：<code>t = fmaf(s, alpha_log2, -m_log2)</code>；</li>
+<li>直接送入单条硬件 SFU 指令 <code>exp2f</code>（在 <code>-use_fast_math</code> 下或通过内联 PTX <code>ex2.approx.ftz.f32</code> 直接发射为 <code>MUFU.EX2</code>），彻底消除了标准 <code>expf</code> 的软件多项式，也省去了每元素一次乘以 $\log_2 e$ 的 <code>FMUL</code>！</li>
+</ol>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// FlashAttention 风格：将 log2(e) 折叠进 scale，内层直达单条 MUFU.EX2</span>
+<span class="hljs-function">__device__ __forceinline__ <span class="hljs-type">float</span> <span class="hljs-title">fast_exp2_ftz</span><span class="hljs-params">(<span class="hljs-type">float</span> x)</span> </span>{
+    <span class="hljs-type">float</span> res;
+    <span class="hljs-keyword">asm</span>(<span class="hljs-string">&quot;ex2.approx.ftz.f32 %0, %1;&quot;</span> : <span class="hljs-string">&quot;=f&quot;</span>(res) : <span class="hljs-string">&quot;f&quot;</span>(x));
+    <span class="hljs-keyword">return</span> res;
+}
+
+<span class="hljs-comment">// 内层循环（m_scaled 已按 scale * M_LOG2E 缩放）：</span>
+<span class="hljs-comment">// 仅需 1 条 FFMA + 1 条 MUFU.EX2，且完全不依赖全局 --use_fast_math！</span>
+<span class="hljs-type">float</span> p = <span class="hljs-built_in">fast_exp2_ftz</span>(<span class="hljs-built_in">fmaf</span>(score, scale_log2e, -m_scaled));
+</code></pre>
+<div class="callout"><p><strong>性能与精度双赢法则：显式 PTX / 内建函数 + 保留全局默认精度</strong></p>
+<p>在高性能 AI 内核（FlashAttention、Fused Softmax、LayerNorm/RMSNorm）中，通过上例所示的局部显式 <code>ex2.approx.ftz.f32</code> 或 <code>__expf</code> / <code>rsqrtf</code>（配合 1 步牛顿迭代或直接用于归一化）即可拿满 SFU 硬件峰值吞吐，同时整个工程<strong>绝不需要</strong>开启全局 <code>--use_fast_math</code>，从而确保 Loss 计算、AdamW 权重更新、梯度裁剪与几何坐标运算依然保持严格的 IEEE-754 精度。</p>
+</div>
+<h2 id="4-fma-收缩结合律破坏与-ulp-误差传播数学分析">4. FMA 收缩、结合律破坏与 ULP 误差传播数学分析</h2>
+<h3 id="41-fma-为何消除相消误差又为何破坏代码对称性">4.1 FMA 为何消除相消误差，又为何破坏代码对称性？</h3>
+<p>标准单精度乘法 <code>rn(a * b)</code> 会把 $24\text{ bit} \times 24\text{ bit} = 48\text{ bit}$ 的精确乘积截断舍入回 $24\text{ bit}$；而单条 <code>FFMA</code> 指令（<code>fmaf(a, b, c)</code>）在硬件内部保留完整的 $48\text{ bit}$ 乘积与 $c$ 对齐相加，<strong>全过程仅执行最后一次 IEEE-754 舍入</strong>。</p>
+<p>回到官方指南第 5.6.1.5 节的二进制示例，将其展开到具体比特位：</p>
+<ul>
+<li>$A = 1 + 2^{-23}$，则精确平方为：
+\[A^2 = (1 + 2^{-23})^2 = 1 + 2^{-22} + 2^{-46}\]</li>
+<li>$B = -(1 + 2^{-22})$。</li>
+<li><strong>独立乘加（两次舍入）</strong>：$A^2$ 的最低项 $2^{-46}$ 落在第 23 位尾数之外，首先被 <code>rn(A * A)</code> 舍弃为 $1 + 2^{-22}$；随后加上 $B$，高位完全抵消，结果为 $0$（相对误差 $100\%$）。</li>
+<li><strong>融合乘加（一次舍入）</strong>：内部 $48\text{ bit}$ 乘积完整保留了 $2^{-46}$，与 $B = -(1 + 2^{-22})$ 相消后，恰好剩下精确无误差的 $2^{-46}$！</li>
+</ul>
+<p>然而，正是由于 <code>nvcc</code> <strong>默认开启 <code>-fmad=true</code></strong>，编译器会自由地将 <code>a * d - b * c</code> 收缩为两条不对称指令：先算 <code>t = FMUL(b, c)</code>（舍入一次），再算 <code>FFMA(a, d, -t)</code>（<code>a * d</code> 未舍入，而 <code>t</code> 已舍入）。当 $a=b=c=d$ 时，原本数学上恒为 $0$ 的表达式可能算出非零残差（详见练习 3 完整推导）！若算法依赖严格对称性或需要复现无 FMA 的 CPU 结果，必须使用：</p>
+<ul>
+<li>局部屏障：<code>__fmul_rn(a, d)</code> 与 <code>__fsub_rn(...)</code>（官方明确保证编译器<strong>绝不</strong>将 <code>__fmul_*</code> 与 <code>__fadd_*</code>/<code>__fsub_*</code> 合并为 <code>FFMA</code>）；</li>
+<li>或编译期关闭：<code>-fmad=false</code>。</li>
+</ul>
+<h3 id="42-什么是-ulp为何-expfx-的误差随-x-线性扩张">4.2 什么是 ULP？为何 <code>__expf(x)</code> 的误差随 $|x|$ 线性扩张？</h3>
+<p>依据 Jean-Michel Muller 的标准定义，对于任意非零有限实数 $x \in [2^e, 2^{e+1})$，在 $p$ 位有效精度的浮点系统中（FP32 为 $p=24$，FP64 为 $p=53$），末位单元（Unit in the Last Place）定义为：</p>
+<p>\[\mathrm{ulp}(x) = 2^{\max(e,\, e_{\min}) - (p - 1)}\]</p>
+<p>因此，任意规格化数 $x$ 的 $1\text{ ULP}$ 对应的相对误差满足严格区间：</p>
+<p>\[\frac{1}{2} \cdot 2^{-(p-1)} < \frac{\mathrm{ulp}(x)}{\lvert x \rvert} \le 2^{-(p-1)}\]</p>
+<p>对于 FP32（$2^{-23} \approx 1.19 \times 10^{-7}$），当 $x$ 刚过 2 的幂次（如 $1.0$）时，$1\text{ ULP}$ 对应相对误差 $2^{-23}$；当 $x$ 紧贴下一个 2 的幂次下方（如 $2.0 - 2^{-23}$）时，$1\text{ ULP}$ 仅对应约 $2^{-24}$ 的相对误差。</p>
+<p>由此立刻可以理解表 5.6.9.2 中一条令人困惑的公式——为何标准 <code>expf(x)</code> 全域仅 $2\text{ ULP}$，而 <code>__expf(x)</code> 的误差上界却是 $2 + \lfloor \lvert 1.173 \cdot x \rvert \rfloor$ ULP？</p>
+<p>因为 <code>__expf(x)</code> 计算 $e^x = 2^{x \log_2 e}$ 时，把实数常数 $\log_2 e$ 截断为 32 位浮点数并与 $x$ 相乘（<code>y = x * log2e</code>），在指数位上引入了与 $\lvert x \rvert$ 成正比的输入误差 $\Delta y \propto \lvert x \rvert \cdot 2^{-23}$。而指数函数 $2^y$ 的条件数（Condition Number）为：</p>
+<p>\[\kappa_{\exp_2}(y) = \left\lvert \frac{y \cdot (2^y)'}{2^y} \right\rvert = (\ln 2) \lvert y \rvert = \lvert x \rvert\]</p>
+<p>输入端的微小相对误差会被条件数 $\lvert x \rvert$ 直接放大！标准 <code>expf(x)</code> 通过 Cody-Waite 双精度拆分（将 $\ln 2$ 拆分为高位精确部分与低位残差部分 <code>LN2_HI + LN2_LO</code>）消除了指数缩放引入的线性误差；而 <code>__expf(x)</code> 为追求 2 条指令的极限速度省略了该步骤，导致输出 ULP 误差随 $\lvert x \rvert$ 线性增长。</p>
+<h3 id="43-usefastmath-的翻译单元爆炸半径与工程选型决策表">4.3 <code>--use_fast_math</code> 的翻译单元“爆炸半径”与工程选型决策表</h3>
+<p>向 <code>nvcc</code> 传入 <code>--use_fast_math</code> 并非单纯“加速数学运算”，而是一个<strong>作用于整个编译单元（Translation Unit）的复合元标志</strong>，它同时隐式触发：</p>
+<ol>
+<li><code>-ftz=true</code>：单精度次规格化数全部刷新为零；</li>
+<li><code>-prec-div=false</code>：所有单精度 <code>/</code> 替换为 <code>__fdividef</code>（$2\text{ ULP}$，且当 $\lvert y \rvert > 2^{126}$ 时可能提前返回 <code>0</code> 而非正确商）；</li>
+<li><code>-prec-sqrt=false</code>：单精度 <code>sqrtf</code> 精度从 $0\text{ ULP}$ 放宽至 $1\text{ ULP}$；</li>
+<li><code>-fmad=true</code>：强制启用 FMA 收缩；</li>
+<li><strong>静默函数替换</strong>：将该 <code>.cu</code> 文件中所有直接调用或通过模板实例化（包括 <code>&lt;cuda/std/cmath&gt;</code>、Thrust、CUB 与第三方头文件！）的 12 个单精度函数（<code>sinf</code>、<code>cosf</code>、<code>tanf</code>、<code>sincosf</code>、<code>logf</code>、<code>log2f</code>、<code>log10f</code>、<code>expf</code>、<code>exp10f</code>、<code>powf</code>、<code>tanhf</code>、<code>fdividef</code>）全部替换为 <code>__*</code> 内建版本。</li>
+</ol>
+<p>更隐蔽的陷阱在于：<strong>对于极大输入参数的三角函数（如 <code>sinf(10000.0f)</code>），<code>__sinf</code> 不做高精度范围归约，误差会恶化到数量级完全失真</strong>；对于 <code>powf(x, y)</code> 替换成的 <code>__powf(x, y)</code>，由于直接展开为 <code>exp2f(y * __log2f(x))</code>，当底数 $x < 0$ 且指数 $y$ 为整数时（如 <code>powf(-2.0f, 3.0f)</code>），<code>__log2f(-2.0f)</code> 会直接产出 <code>NaN</code> 而非 <code>-8.0f</code>！</p>
+<p>下表给出生产级 CUDA 开发中三类数学实现路径的完整权衡决策矩阵：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">维度</th>
+<th style="text-align:left">标准 Math API / <code>cuda::std</code>（默认编译）</th>
+<th style="text-align:left">局部显式 Intrinsics（<code>__expf</code> / <code>ex2.approx</code> 等）</th>
+<th style="text-align:left">全局开启 <code>--use_fast_math</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>指令数与寄存器压力</strong></td>
+<td style="text-align:left">高（15–40 条指令，多项式+边界分支）</td>
+<td style="text-align:left">极低（1–3 条指令，直达 <code>MUFU</code> SFU）</td>
+<td style="text-align:left">极低（全局强制降级）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>FP32 精度保证</strong></td>
+<td style="text-align:left">基本运算 0 ULP；超越函数 1–4 ULP</td>
+<td style="text-align:left">随函数而异（如 <code>__expf</code> 为 $2 + \lfloor \lvert 1.173x \rvert \rfloor$ ULP）</td>
+<td style="text-align:left">同左，但静默波及所有内联模板库</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>边界与特殊值安全性</strong></td>
+<td style="text-align:left">完整支持次规格化数、负数整数次幂、大角度三角归约</td>
+<td style="text-align:left">开发者仅在已证明安全的局部区间调用（如 $x \le 0$ 的 Softmax）</td>
+<td style="text-align:left">极高风险：<code>powf(-2.f, 3.f) -&gt; NaN</code>、大角度 <code>__sinf</code> 失真、FTZ 截断</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>受 <code>-prec-div</code>/<code>-fmad</code> 影响</strong></td>
+<td style="text-align:left">是</td>
+<td style="text-align:left"><strong>否</strong>（仅受 <code>-ftz=true</code> 影响）</td>
+<td style="text-align:left">全部强制开启最激进选项</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>工程推荐场景</strong></td>
+<td style="text-align:left">科学计算、金融定价、优化器状态、几何谓词、默认基线</td>
+<td style="text-align:left"><strong>生产首选</strong>：FlashAttention、Softmax、GELU/SiLU、激活与归一化热路径</td>
+<td style="text-align:left">仅限对精度完全不敏感的图形渲染或快速原型压测，<strong>严禁用于通用基础库</strong></td>
+</tr>
+</tbody>
+</table></div>
+<div class="callout"><p><strong>可复现性（Determinism）检查清单</strong></p>
+<p>当遇到 CPU 与 GPU 结果不一致、或同一内核两次运行结果在最后几位波动时，按以下 4 步逐级定位（对应第 5.6.1.8 节）：</p>
+<ol>
+<li><strong>检查原子加</strong>：全局 <code>atomicAdd</code> 调度顺序非确定性，导致浮点加法结合顺序逐次变化；如需按位确定性，改用确定性两阶段分段规约（Tree Reduction）。</li>
+<li><strong>对齐 FMA 语义</strong>：CPU 若未开启 <code>-mfma</code>/<code>-mavx2</code> 而 GPU 默认 <code>-fmad=true</code>，两者必然存在 1 ULP 级偏差；排查时临时对 <code>nvcc</code> 加 <code>-fmad=false</code> 比对。</li>
+<li><strong>核查编译选项与库版本</strong>：确认是否混用了 <code>--use_fast_math</code>、<code>-ftz=true</code> 或不同版本的 <code>libm</code>（主机与设备超越函数独立实现，1–2 ULP 差异属正常预期）。</li>
+<li><strong>验证越界整型转换</strong>：检查是否存在将 <code>NaN</code>/<code>Inf</code> 或超范围浮点数直接强转为 <code>int</code> 的未定义行为（先用 <code>fminf</code>/<code>fmaxf</code> 钳位再转换）。</li>
+</ol>
+</div>
+<h2 id="5-深度推导与自测思考题">5. 深度推导与自测思考题</h2>
+<details class="problem-details"><summary>思考题 1：FlashAttention Softmax 中 <code>expf</code> 与 <code>MUFU.EX2</code> 的 SM 流水线吞吐配比推导</summary><div class="details-body"><p><strong>题目</strong>：以 NVIDIA H100 SXM（Hopper 架构）单个 SM 为例，其核心硬件每周期吞吐参数如下：</p>
+<ul>
+<li>4 个第四代 Tensor Core：FP16 稠密矩阵乘合计峰值 $4096\text{ FLOPs/cycle/SM}$；</li>
+<li>128 个 FP32 CUDA Core：合计 $128\text{ FFMA/cycle/SM}$；</li>
+<li>16 个 SFU（<code>MUFU</code>）通道（4 个子分区 $\times$ 4 通道）：合计 $16\text{ MUFU/cycle/SM}$。</li>
+</ul>
+<p>考虑 FlashAttention 中处理一个 $B_r \times B_c = 128 \times 128$ 的注意力分块，头维度为 $d$：</p>
+<ol>
+<li>当 $d = 128$ 时，计算该分块内两次 GEMM（$S = QK^T$ 与 $O \mathrel{+}= PV$）在 Tensor Core 上消耗的理论最小周期数 $C_{\text{TC}}$。</li>
+<li>计算该分块 Softmax 阶段（$128 \times 128 = 16384$ 个元素）分别采用以下两种方案时的理论周期下界：
+<ul>
+<li><strong>方案 A</strong>：将 $\log_2 e$ 吸收进缩放因子，内层每个元素仅执行 1 条 <code>MUFU.EX2</code>（<code>ex2.approx.ftz.f32</code>）；</li>
+<li><strong>方案 B</strong>：直接调用标准库 <code>expf(x)</code>（设其编译为约 20 条 FP32 算术/控制指令，不含额外分支发散）。</li>
+</ul>
+</li>
+<li>若头维度缩小至 $d = 64$，比较方案 A 下 $C_{\text{TC}}$ 与 $C_{\text{SFU}}$ 的比值，并说明为何 FlashAttention-3 在 H100 上必须采用 Warp Specialization 将 Tensor Core（WGMMA）与 SFU（Softmax）异步重叠执行。</li>
+</ol>
+<p><strong>解答</strong>：</p>
+<ol>
+<li>
+<p><strong>Tensor Core 理论周期数（$d = 128$）</strong>：</p>
+<ul>
+<li>单次 $128 \times 128 \times 128$ 矩阵乘的计算量为 $2 \times 128 \times 128 \times 128 = 4{,}194{,}304\text{ FLOPs}$。</li>
+<li>两次 GEMM 合计 $8{,}388{,}608\text{ FLOPs}$，在 $4096\text{ FLOPs/cycle/SM}$ 峰值下所需周期数为：
+\[C_{\text{TC}}(d=128) = \frac{8{,}388{,}608}{4096} = 2048\text{ cycles}\]</li>
+</ul>
+</li>
+<li>
+<p><strong>Softmax 指数运算理论周期下界（$16{,}384$ 个元素）</strong>：</p>
+<ul>
+<li><strong>方案 A（单条 <code>MUFU.EX2</code>）</strong>：
+\[C_{\text{SFU}} = \frac{16{,}384\text{ ops}}{16\text{ MUFU/cycle}} = 1024\text{ cycles}\]
+即便已优化至单条硬件指令，仅 <code>MUFU.EX2</code> 一项就消耗了 Tensor Core 全部 GEMM 时间的 <strong>$50\%$</strong>（$1024 / 2048$）！</li>
+<li><strong>方案 B（标准库 <code>expf(x)</code>，约 20 条 FP32 指令）</strong>：
+\[C_{\text{expf}} \approx \frac{16{,}384 \times 20\text{ ops}}{128\text{ FP32/cycle}} = 2560\text{ cycles}\]
+这甚至还忽略了指令依赖延迟、寄存器溢出（Register Spill）以及归约与 <code>FFMA</code> 缩放开销。可见，仅凭一个标准 <code>expf(x)</code> 调用，Softmax 耗时就已<strong>彻底超过两次 Tensor Core GEMM 的总耗时（$2560 > 2048$）</strong>，把整颗 H100 的 Tensor Core 利用率硬生生压到 $45\%$ 以下！</li>
+</ul>
+</li>
+<li>
+<p><strong>$d = 64$ 时的瓶颈反转与异步重叠必要性</strong>：</p>
+<ul>
+<li>当 $d = 64$ 时，GEMM 算量减半，$C_{\text{TC}}(d=64) = 1024\text{ cycles}$；而 Softmax 元素数仍为 $B_r \times B_c = 16{,}384$，$C_{\text{SFU}} = 1024\text{ cycles}$ 保持不变！</li>
+<li>此时 $C_{\text{SFU}} : C_{\text{TC}} = 1 : 1$。如果同一个 Warp Group 顺序执行“GEMM $\to$ Softmax $\to$ GEMM”，总周期将达到 $1024 + 1024 = 2048$ 周期，Tensor Core 利用率上限直接腰斩至 <strong>$50\%$</strong>。</li>
+<li>因此，FlashAttention-3 引入 <strong>Warp Group Ping-Pong 调度</strong>：当 Warp Group 0 占用 Tensor Core 管线执行 WGMMA 时，Warp Group 1 同时占用 SFU 管线执行 <code>MUFU.EX2</code> Softmax，随后通过异步屏障互换角色，将总耗时从 $C_{\text{TC}} + C_{\text{SFU}}$ 压缩至 $\max(C_{\text{TC}}, C_{\text{SFU}})$，从而在硬件物理极限上实现接近 $100\%$ 的双管线重叠。</li>
+</ul>
+</li>
+</ol>
+</div></details>
+<details class="problem-details"><summary>思考题 2：推导 <code>__expf(x)</code> 的线性 ULP 误差公式，并评估其在 Safe Softmax 中的安全性</summary><div class="details-body"><p><strong>题目</strong>：官方表 5.6.9.2 指出，单精度内建函数 <code>__expf(x)</code> 的最大 ULP 误差为 $2 + \lfloor \lvert 1.173 \cdot x \rvert \rfloor$。</p>
+<ol>
+<li>请从 <code>__expf(x)</code> 的硬件执行序列 <code>y = x * log2e_f32</code>（<code>FMUL.RN</code>）与 <code>z = MUFU.EX2(y)</code>（误差 $\le 2\text{ ULP}$）出发，定量推导为何输出 ULP 误差包含一项正比于 $\lvert x \rvert$ 的线性项（系数约 $1.17\text{–}1.22$）。</li>
+<li>分别计算 $x = -0.5$、$x = -20$ 与 $x = +80$ 时 <code>__expf(x)</code> 的最大 ULP 误差及对应最大相对误差。</li>
+<li>结合以上数值，严格论证为何在 Safe Softmax（$x_i = s_i - \max_j s_j \le 0$）中使用 <code>__expf</code> 对最终归一化概率几乎无精度损伤，而在未平移指数或科学计算大参数 $e^{80}$ 场景下开启 <code>--use_fast_math</code> 则极其危险。</li>
+</ol>
+<p><strong>解答</strong>：</p>
+<ol>
+<li>
+<p><strong>误差传播定量推导</strong>：</p>
+<ul>
+<li>单精度常数 <code>log2e_f32</code>（十六进制 <code>0x3fb8aa3b</code>）精确值为 $\hat{c} = \frac{12102203}{2^{23}} \approx 1.44269502163$，与真值 $\log_2 e \approx 1.44269504089$ 之间的截断误差为：
+\[\lvert \hat{c} - \log_2 e \rvert \approx 1.926 \times 10^{-8} \approx 0.1616 \cdot 2^{-23}\]</li>
+<li>计算 $y = \mathrm{rn}(x \cdot \hat{c})$ 引入两部分误差：常数误差与单次乘法向最近值舍入误差（$\le \frac{1}{2}\mathrm{ulp}(y)$）。由于对任意规格化数均有 $\mathrm{ulp}(y) \le \lvert y \rvert \cdot 2^{-23} = \lvert x \rvert (\log_2 e) \cdot 2^{-23}$，因此总输入偏差上界为：
+\[\lvert \Delta y \rvert \le \frac{1}{2} \lvert x \rvert (\log_2 e) \cdot 2^{-23} + \lvert x \rvert \cdot 0.1616 \cdot 2^{-23}\]</li>
+<li>输入误差 $\Delta y$ 经过 $z = 2^y$ 后的相对输出误差为 $\frac{\lvert 2^{y + \Delta y} - 2^y \rvert}{2^y} \approx (\ln 2) \lvert \Delta y \rvert$。</li>
+<li>将该相对误差换算为输出 $z$ 的 ULP 数量。最坏情形发生在 $z$ 紧贴 2 的整数次幂下方（此时 $\frac{z}{\mathrm{ulp}(z)} \to 2^{24} = 2 \cdot 2^{23}$）：
+\[\Delta_{\text{ULP}}^{\text{prop}}(z) = \frac{(\ln 2) \lvert \Delta y \rvert \cdot z}{\mathrm{ulp}(z)} \le 2 (\ln 2) \left(\frac{1}{2} \log_2 e + 0.1616\right) \lvert x \rvert\]</li>
+<li>注意 $(\ln 2)(\log_2 e) = 1$，代入 $2 \ln 2 \approx 1.3863$：
+\[\Delta_{\text{ULP}}^{\text{prop}}(z) \le \big(1.0 + 1.3863 \times 0.1616\big) \lvert x \rvert \approx 1.224 \lvert x \rvert\]
+（由于 $y$ 紧贴上边界与 $z$ 紧贴下边界无法同时取到极端最坏值，经全面测试紧缩后的实际经验斜率系数为 $1.173$。）</li>
+<li>再叠加硬件 <code>MUFU.EX2</code> 本身最高 $2\text{ ULP}$ 的查表插值误差，即得到官方手册给出的误差上界 $2 + \lfloor \lvert 1.173 \cdot x \rvert \rfloor$ ULP。</li>
+</ul>
+</li>
+<li>
+<p><strong>三组典型输入点的误差代入</strong>（取 $1\text{ ULP} \le 2^{-23} \approx 1.192 \times 10^{-7}$ 相对误差）：</p>
+<ul>
+<li>$x = -0.5$：$2 + \lfloor 0.5865 \rfloor = 2\text{ ULP}$，相对误差 $\le 2.38 \times 10^{-7}$（与标准 <code>expf</code> 完全同级）。</li>
+<li>$x = -20$：$2 + \lfloor 23.46 \rfloor = 25\text{ ULP}$，相对误差 $\le 2.98 \times 10^{-6}$。</li>
+<li>$x = +80$：$2 + \lfloor 93.84 \rfloor = 95\text{ ULP}$，相对误差 $\le 1.13 \times 10^{-5}$（损失近 7 位尾数有效精度！）。</li>
+</ul>
+</li>
+<li>
+<p><strong>Safe Softmax 安全性 vs 大参数危险性</strong>：</p>
+<ul>
+<li>在 Safe Softmax 中，最大值对应的项满足 $x_{\max} = 0$（$e^0 = 1$，误差 $\le 2\text{ ULP}$），所有决定概率分布主体的较大项集中在 $x_i \in [-5, 0]$，误差仅 $2\text{–}7\text{ ULP}$（约 $10^{-6}$ 量级，远小于 FP16/BF16 自身的 $10^{-3}\text{–}10^{-2}$ 量化噪声）。</li>
+<li>对于尾部极小项（如 $x_i = -20$），虽然其自身相对误差放大到 $25\text{ ULP} \approx 3 \times 10^{-6}$，但其绝对值仅为 $e^{-20} \approx 2.06 \times 10^{-9}$，绝对误差仅 $\sim 6 \times 10^{-15}$，在累加至分母 $\sum e^{x_j} \ge 1$ 时早已彻底低于 FP32 尾数第 23 位（$2^{-23} \approx 1.2 \times 10^{-7}$），对归一化结果影响严格为零。</li>
+<li>反之，若在物理/金融 PDE 求解或未平移的对数似然计算中出现 $x = +80$，大数值项主导总和，全局开启 <code>--use_fast_math</code> 会直接把有效精度从 7 位十进制数拉低至 5 位，引发迭代求解器发散或梯度异常。</li>
+</ul>
+</li>
+</ol>
+</div></details>
+<details class="problem-details"><summary>思考题 3：FMA 收缩引发的行列式对称性破缺与 Kahan 精确 FMA 算法验证</summary><div class="details-body"><p><strong>题目</strong>：考虑计算 $2 \times 2$ 矩阵的行列式 $\det = a \cdot d - b \cdot c$，在单精度 <code>float</code> 下取退化对称输入：
+\[a = b = c = d = 1 + 2^{-12}\]</p>
+<ol>
+<li>证明 $a$ 可在 FP32 中精确表示，并写出精确数学乘积 $a \cdot d$ 的二进制展开式。</li>
+<li>分别计算以下两种编译配置下 <code>float det = a * d - b * c;</code> 的精确单精度返回值：
+<ul>
+<li><strong>配置 1（<code>-fmad=false</code>）</strong>：<code>rn(rn(a * d) - rn(b * c))</code>；</li>
+<li><strong>配置 2（<code>nvcc</code> 默认 <code>-fmad=true</code>）</strong>：编译器先算 <code>t = rn(b * c)</code>，再收缩为 <code>fmaf(a, d, -t)</code>。</li>
+</ul>
+</li>
+<li>给出两种消除该非对称残差的工程方案：（a）利用 CUDA 基本内建函数阻止 FMA 合并；（b）利用 Kahan 补偿算法（仅需 2 次 <code>fmaf</code>）在保留硬件高速 <code>FFMA</code> 的同时获得 $\le 1.5\text{ ULP}$ 且严格对称的行列式计算。</li>
+</ol>
+<p><strong>解答</strong>：</p>
+<ol>
+<li>
+<p><strong>精确二进制展开</strong>：</p>
+<ul>
+<li>单精度 <code>float</code> 有 23 位显式尾数（最低位权值为 $2^{-23}$），因为 $-12 \ge -23$，故 $a = 1 + 2^{-12} = 1.\underbrace{00000000000}_{11}1\underbrace{00000000000}_{11}_2$ 可在 FP32 中无误差表示。</li>
+<li>其精确平方为：
+\[a \cdot d = (1 + 2^{-12})^2 = 1 + 2^{-11} + 2^{-24}\]</li>
+</ul>
+</li>
+<li>
+<p><strong>两种编译配置下的数值分歧</strong>：</p>
+<ul>
+<li>先求单次乘法舍入值 $\mathrm{rn}(a \cdot d)$：在区间 $[1, 2)$ 内，$\mathrm{ulp} = 2^{-23}$。$1 + 2^{-11}$ 是精确可表示的 FP32 数，且其第 23 位尾数（LSB）为 <code>0</code>（偶数）；下一个可表示数是 $1 + 2^{-11} + 2^{-23}$（LSB 为 <code>1</code>，奇数）。</li>
+<li>精确乘积 $1 + 2^{-11} + 2^{-24}$ 恰好位于两者正中点。依据 IEEE-754 <strong>向最近值舍入、平局向偶数舍入（rn）</strong>规则，必须向偶数 LSB 舍入：
+\[\mathrm{rn}(a \cdot d) = \mathrm{rn}(b \cdot c) = 1 + 2^{-11}\]</li>
+<li><strong>配置 1（<code>-fmad=false</code>）</strong>：
+\[\det_{\text{no-fma}} = \mathrm{rn}\big((1 + 2^{-11}) - (1 + 2^{-11})\big) = 0.0\text{f}\]</li>
+<li><strong>配置 2（默认 <code>-fmad=true</code>）</strong>：
+先算 $t = \mathrm{rn}(b \cdot c) = 1 + 2^{-11}$，再以单次舍入执行 <code>fmaf(a, d, -t)</code>：
+\[\det_{\text{fmad}} = \mathrm{rn}\Big((1 + 2^{-11} + 2^{-24}) - (1 + 2^{-11})\Big) = \mathrm{rn}(+2^{-24}) = +2^{-24} \approx +5.96 \times 10^{-8} \neq 0\]
+<strong>致命后果</strong>：一个数学上恒为零的退化行列式，在默认 <code>nvcc</code> 编译下不仅算出非零正数，而且一旦把代码顺序写成 <code>-(b * c - a * d)</code> 还会翻转为负数 $-2^{-24}$，彻底破坏几何方向谓词与叉积反对称性！</li>
+</ul>
+</li>
+<li>
+<p><strong>两种工程修复方案</strong>：</p>
+<ul>
+<li><strong>方案（a）：显式内建函数阻断 FMA 收缩</strong>（当仅需与无 FMA CPU 按位对齐或保证退化对称归零时）：<pre><code class="hljs language-cpp"><span class="hljs-type">float</span> det = __fsub_rn(__fmul_rn(a, d), __fmul_rn(b, c)); <span class="hljs-comment">// 编译器绝不合并为 FFMA</span>
+</code></pre>
+</li>
+<li><strong>方案（b）：Kahan 精确 FMA 行列式算法</strong>（同时保留高精度、抗相消误差与退化零值）：<pre><code class="hljs language-cpp"><span class="hljs-function">__device__ __forceinline__ <span class="hljs-type">float</span> <span class="hljs-title">kahan_det2x2</span><span class="hljs-params">(<span class="hljs-type">float</span> a, <span class="hljs-type">float</span> b, <span class="hljs-type">float</span> c, <span class="hljs-type">float</span> d)</span> </span>{
+    <span class="hljs-type">float</span> w = b * c;            <span class="hljs-comment">// w = rn(b * c)</span>
+    <span class="hljs-type">float</span> e = <span class="hljs-built_in">fmaf</span>(-b, c, w);   <span class="hljs-comment">// e = w - b&lt;em&gt;c，精确捕获 b&lt;/em&gt;c 的舍入误差！</span>
+    <span class="hljs-type">float</span> f = <span class="hljs-built_in">fmaf</span>(a, d, -w);   <span class="hljs-comment">// f = rn(a*d - w)</span>
+    <span class="hljs-keyword">return</span> f + e;               <span class="hljs-comment">// (a*d - w) + (w - b*c) = a*d - b*c</span>
+}
+</code></pre>
+代入本题验证：$w = 1 + 2^{-11}$，$e = (1 + 2^{-11}) - (1 + 2^{-11} + 2^{-24}) = -2^{-24}$，$f = (1 + 2^{-11} + 2^{-24}) - (1 + 2^{-11}) = +2^{-24}$，最终返回 $f + e = (+2^{-24}) + (-2^{-24}) = 0.0\text{f}$。在非退化输入下，该算法还可将全局相对误差严格压缩至 $1.5\text{ ULP}$ 以内。</li>
+</ul>
+</li>
+</ol>
+</div></details>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../05-05-compile-time/"><span class="pager-dir">← 上一节 (5.5)</span><span class="pager-title">5.5 编译时间优化</span></a>
+        <a class="pager-card next" href="../05-07-device-callable-apis/"><span class="pager-dir">下一节 (5.7) →</span><span class="pager-title">5.7 设备端 API 与内建函数</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#1-全栈定位与学习路径图">1. 全栈定位与学习路径图</a></li><li class="toc-h2"><a href="#2-浮点位级编码与多精度选型第一性原理">2. 浮点位级编码与多精度选型第一性原理</a></li><li class="toc-h3"><a href="#21-ai-与-hpc-混合精度的硬件权衡fp16-vs-bf16-vs-fp32-vs-fp64">2.1 AI 与 HPC 混合精度的硬件权衡：FP16 vs BF16 vs FP32 vs FP64</a></li><li class="toc-h3"><a href="#22-次规格化数特殊值与-gpu-硬件异常屏蔽模型">2.2 次规格化数、特殊值与 GPU 硬件异常屏蔽模型</a></li><li class="toc-h2"><a href="#3-sm-微架构剖析fp32-fma-管线-vs-特殊函数单元sfu-mufu">3. SM 微架构剖析：FP32 FMA 管线 vs 特殊函数单元（SFU / MUFU）</a></li><li class="toc-h3"><a href="#31-硬件-sfumufu到底算什么">3.1 硬件 SFU（MUFU）到底算什么？</a></li><li class="toc-h3"><a href="#32-工业级实战为何-flashattention-softmax-必须用-exp2-替代-expf">3.2 工业级实战：为何 FlashAttention / Softmax 必须用 exp2 替代 expf？</a></li><li class="toc-h2"><a href="#4-fma-收缩结合律破坏与-ulp-误差传播数学分析">4. FMA 收缩、结合律破坏与 ULP 误差传播数学分析</a></li><li class="toc-h3"><a href="#41-fma-为何消除相消误差又为何破坏代码对称性">4.1 FMA 为何消除相消误差，又为何破坏代码对称性？</a></li><li class="toc-h3"><a href="#42-什么是-ulp为何-expfx-的误差随-x-线性扩张">4.2 什么是 ULP？为何 __expf(x) 的误差随 $|x|$ 线性扩张？</a></li><li class="toc-h3"><a href="#43-usefastmath-的翻译单元爆炸半径与工程选型决策表">4.3 --use_fast_math 的翻译单元“爆炸半径”与工程选型决策表</a></li><li class="toc-h2"><a href="#5-深度推导与自测思考题">5. 深度推导与自测思考题</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../../assets/app.js"></script>
+  <script src="../../assets/widgets.js"></script>
+</body>
+</html>

@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2.5 异步执行模型（Asynchronous Execution） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="CUDA Streams、Events、默认流语义、计算/拷贝重叠与异步回调" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/02-05-asynchronous-execution/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link active" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">2.5 · 完整译文版</div>
+        <h1 class="chapter-title">2.5 异步执行模型（Asynchronous Execution）</h1>
+        <p class="chapter-subtitle">CUDA Streams、Events、默认流语义、计算/拷贝重叠与异步回调</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/02-05-asynchronous-execution/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>本节系统阐述 CUDA 的异步并发执行模型，涵盖流（CUDA Streams）、事件（CUDA Events）、流回调函数、流内保序与跨流同步语义、阻塞流与非阻塞流、默认流（Legacy 与 Per-thread）、流优先级以及基于流捕获的 CUDA Graphs 入门。</p>
+<h2 id="251-什么是异步并发执行">2.5.1. 什么是异步并发执行？</h2>
+<p>CUDA 允许多个任务并发（concurrent）或重叠（overlapping）执行，具体包括：</p>
+<ul>
+<li>主机端（Host）计算</li>
+<li>设备端（Device）计算</li>
+<li>主机到设备（Host-to-Device）的内存传输</li>
+<li>设备到主机（Device-to-Host）的内存传输</li>
+<li>同一设备内部的内存传输（Device-to-Device）</li>
+<li>多设备之间的内存传输（Peer-to-Peer）</li>
+</ul>
+<p>这种并发性通过异步接口（asynchronous interface）来表达：派发任务的函数调用或核函数启动（kernel launch）会立即返回。异步调用通常在所派发的操作完成之前就返回，甚至可能在该异步操作尚未开始执行之前就返回。随后，应用程序便可在原派发操作执行的同时自由执行其他任务。当应用程序需要使用最初派发操作的最终结果时，必须执行某种形式的同步，以确保目标操作已经完成。异步并发执行的一个典型模式是将主机与设备之间的内存传输与计算重叠，从而大幅降低乃至消除传输开销。</p>
+<figure class="book-figure"><img src="../assets/images/cuda_streams.png" alt="使用 CUDA 流实现异步并发执行" loading="lazy" /><figcaption>使用 CUDA 流实现异步并发执行</figcaption></figure>
+<p><em>图 20：使用 CUDA 流实现异步并发执行（Asynchronous Concurrent Execution with CUDA streams）。主机线程通过非阻塞调用向多个 CUDA 流派发传输与计算任务，设备硬件在满足依赖与资源约束的前提下并发重叠执行各流中的操作。</em></p>
+<p>一般而言，异步接口通常提供三种主要的同步方式以配合已派发的操作：</p>
+<ul>
+<li><strong>阻塞方式（blocking approach）</strong>：应用程序调用一个同步函数并阻塞等待，直至目标操作完成；</li>
+<li><strong>非阻塞方式（non-blocking approach）</strong>，又称轮询方式（polling approach）：应用程序调用一个立即返回的函数，由该函数返回目标操作的当前执行状态；</li>
+<li><strong>回调方式（callback approach）</strong>：当目标操作完成时，自动触发执行一个预先注册的函数。</li>
+</ul>
+<p>尽管编程接口本身是异步的，但硬件实际能够并发执行哪些操作取决于所使用的 CUDA 版本以及硬件的计算能力（Compute Capability）——相关硬件细节将在本指南后续章节（参见 Compute Capabilities）中详述。</p>
+<p>在“CPU 与 GPU 同步”一节中，我们已经介绍了 CUDA 运行时函数 <code>cudaDeviceSynchronize()</code>，它是一个阻塞调用，会等待此前已提交的所有工作全部完成。之所以需要调用 <code>cudaDeviceSynchronize()</code>，正是因为核函数启动是异步的并且会立即返回。CUDA 为阻塞式与非阻塞式同步均提供了完备的 API，并且还支持主机端回调函数（host-side callback functions）。</p>
+<p>CUDA 异步执行的核心 API 组件是 <strong>CUDA 流（CUDA Streams）</strong> 和 <strong>CUDA 事件（CUDA Events）</strong>。本节余下内容将详细讲解如何使用这些组件在 CUDA 中表达异步执行。</p>
+<p>另一个密切相关的主题是 <strong>CUDA 图（CUDA Graphs）</strong>，它允许预先定义一张由异步操作组成的依赖图，随后以极低的开销反复执行。我们将在 2.5.9.2 节（使用流捕获初探 CUDA Graphs）中对 CUDA Graphs 进行入门介绍，并在第 4.1 节（CUDA Graphs）中展开全面深入的讨论。</p>
+<h2 id="252-cuda-流cuda-streams">2.5.2. CUDA 流（CUDA Streams）</h2>
+<p>在最基础的层面上，CUDA 流是一种供程序员表达操作序列的抽象。流的行为类似于一个工作队列（work-queue），程序可以向其中依次添加操作（例如内存拷贝或核函数启动）以按顺序执行。位于某个流队列前端的操作会被执行并出队，从而让下一个排队的操作移动到队首等待调度执行。同一个流内部各操作的执行顺序是严格串行的，严格按照它们入队到该流中的先后顺序执行。</p>
+<p>应用程序可以同时使用多个流。在这种情况下，运行时（runtime）会根据 GPU 资源的当前状态，从所有存在待执行任务的流中选择任务加以执行。开发者还可以为流分配优先级（priority），作为提示（hint）来影响运行时的调度决策，但优先级并不保证特定的执行顺序。</p>
+<p>在流中执行的 API 函数调用与核函数启动相对于主机线程而言都是异步的。应用程序既可以通过等待某个流中的任务全部清空来与该流同步，也可以在设备级别进行全局同步。</p>
+<p>CUDA 提供了一个<strong>默认流（default stream）</strong>：所有未显式指定流的操作和核函数启动，都会被隐式入队到该默认流中。此前未指定流的代码示例实际上都在隐式使用这个默认流。默认流具有若干特定的同步语义，将在“阻塞流、非阻塞流与默认流”一小节中详细讨论。</p>
+<h3 id="2521-创建与销毁-cuda-流">2.5.2.1. 创建与销毁 CUDA 流</h3>
+<p>可以使用 <code>cudaStreamCreate()</code> 函数创建 CUDA 流。该函数会初始化一个流句柄（stream handle），供后续 API 调用用来标识该流：</p>
+<pre><code class="hljs language-c">cudaStream_t stream;        <span class="hljs-comment">// Stream handle</span>
+cudaStreamCreate(&amp;stream);  <span class="hljs-comment">// Create a new stream</span>
+
+<span class="hljs-comment">// stream based operations ...</span>
+
+cudaStreamDestroy(stream);  <span class="hljs-comment">// Destroy the stream</span>
+</code></pre>
+<p>如果应用程序调用 <code>cudaStreamDestroy()</code> 时，设备仍在流 <code>stream</code> 中执行任务，则该流会先完成其队列中的所有任务，随后再被真正销毁。</p>
+<h3 id="2522-在-cuda-流中启动核函数">2.5.2.2. 在 CUDA 流中启动核函数</h3>
+<p>常规的三尖括号语法（triple-chevron syntax）同样可用于将核函数启动到指定的流中，只需将流句柄作为核函数启动配置中的第四个附加参数传入。在下例中，名为 <code>kernel</code> 的核函数被启动到类型为 <code>cudaStream_t</code>、且假定已预先创建好的流 <code>stream</code> 中：</p>
+<pre><code class="hljs language-c">kernel&lt;&lt;&lt;grid, block, shared_mem_size, stream&gt;&gt;&gt;(...);
+</code></pre>
+<p>核函数启动是异步的，调用后会立即返回。假定启动成功，该核函数将在流 <code>stream</code> 中执行，而应用程序在此期间可以自由地在 CPU 上或 GPU 的其他流中执行其他任务。</p>
+<h3 id="2523-在-cuda-流中发起内存传输">2.5.2.3. 在 CUDA 流中发起内存传输</h3>
+<p>要在指定流中发起内存传输，可以使用 <code>cudaMemcpyAsync()</code> 函数。它与 <code>cudaMemcpy()</code> 类似，但多了一个参数用于指定承担此次传输的流。下面的代码片段在流 <code>stream</code> 中将 <code>size</code> 字节数据从主机内存指针 <code>src</code> 拷贝至设备内存指针 <code>dst</code>：</p>
+<pre><code class="hljs language-c"><span class="hljs-comment">// Copy `size` bytes from `src` to `dst` in stream `stream`</span>
+cudaMemcpyAsync(dst, src, size, cudaMemcpyHostToDevice, stream);
+</code></pre>
+<p>与其他异步函数调用一样，<code>cudaMemcpyAsync()</code> 会立即返回；而 <code>cudaMemcpy()</code> 则会阻塞，直到内存传输完成才返回。为了安全地访问传输结果，应用程序必须通过某种同步机制确认该传输操作已经完成。</p>
+<p>其他 CUDA 内存传输函数（例如 <code>cudaMemcpy2D()</code>）同样提供了对应的异步版本。</p>
+<div class="callout"><p><strong>注意（Note）</strong>：为了使涉及 CPU 内存的拷贝操作能够真正异步执行，主机端缓冲区必须是<strong>固定内存 / 页锁定内存（pinned and page-locked memory）</strong>。如果向 <code>cudaMemcpyAsync()</code> 传入未经页锁定的普通主机内存，调用依然能够正确完成拷贝，但会退化为<strong>同步行为</strong>，无法与其他任务重叠执行，从而抵消异步内存传输带来的性能收益。建议程序使用 <code>cudaMallocHost()</code> 来分配用于与 GPU 收发数据的主机缓冲区。</p>
+</div>
+<h3 id="2524-流同步">2.5.2.4. 流同步</h3>
+<p>与单个流同步的最简单方法是等待该流中的任务队列被清空。这可以通过两种方式实现：使用 <code>cudaStreamSynchronize()</code> 函数或 <code>cudaStreamQuery()</code> 函数。</p>
+<p><code>cudaStreamSynchronize()</code> 会阻塞当前主机线程，直到指定流中的所有已入队工作全部完成：</p>
+<pre><code class="hljs language-c"><span class="hljs-comment">// Wait for the stream to be empty of tasks</span>
+cudaStreamSynchronize(stream);
+
+<span class="hljs-comment">// At this point the stream is done</span>
+<span class="hljs-comment">// and we can access the results of stream operations safely</span>
+</code></pre>
+<p>如果不希望阻塞线程，而只想快速探查某个流是否已经清空，则可以使用 <code>cudaStreamQuery()</code> 函数：</p>
+<pre><code class="hljs language-c"><span class="hljs-comment">// Have a peek at the stream</span>
+<span class="hljs-comment">// returns cudaSuccess if the stream is empty</span>
+<span class="hljs-comment">// returns cudaErrorNotReady if the stream is not empty</span>
+cudaError_t status = cudaStreamQuery(stream);
+
+<span class="hljs-keyword">switch</span> (status) {
+    <span class="hljs-keyword">case</span> cudaSuccess:
+        <span class="hljs-comment">// The stream is empty</span>
+        <span class="hljs-built_in">std</span>::<span class="hljs-built_in">cout</span> &lt;&lt; <span class="hljs-string">&quot;The stream is empty&quot;</span> &lt;&lt; <span class="hljs-built_in">std</span>::<span class="hljs-built_in">endl</span>;
+        <span class="hljs-keyword">break</span>;
+    <span class="hljs-keyword">case</span> cudaErrorNotReady:
+        <span class="hljs-comment">// The stream is not empty</span>
+        <span class="hljs-built_in">std</span>::<span class="hljs-built_in">cout</span> &lt;&lt; <span class="hljs-string">&quot;The stream is not empty&quot;</span> &lt;&lt; <span class="hljs-built_in">std</span>::<span class="hljs-built_in">endl</span>;
+        <span class="hljs-keyword">break</span>;
+    <span class="hljs-keyword">default</span>:
+        <span class="hljs-comment">// An error occurred - we should handle this</span>
+        <span class="hljs-keyword">break</span>;
+};
+</code></pre>
+<h2 id="253-cuda-事件cuda-events">2.5.3. CUDA 事件（CUDA Events）</h2>
+<p>CUDA 事件是一种向 CUDA 流中插入标记（marker）的机制，其作用类似于示踪粒子，可用于精确追踪流中任务的执行进度。设想我们在同一个流中依次启动了两个核函数。若没有此类追踪事件，我们只能判断整个流是否已经为空；如果第三个操作（无论位于 CPU 端还是另一个流中）只依赖第一个核函数的输出，我们也不得不等到整个流完全清空（即两个核函数都已执行完毕）才能安全地启动它。</p>
+<p>借助 CUDA 事件，我们可以实现更细粒度的同步。只需紧跟在第一个核函数之后、第二个核函数之前向流中插入一个事件，就可以让 CPU 线程或另一个流专门等待该事件抵达队首（即完成）。一旦该事件完成，我们便能确知第一个核函数已经结束，从而在第二个核函数尚未开始或尚未结束之前，立即安全地启动依赖任务。通过这种方式使用 CUDA 事件，可以在不同操作与不同流之间构建起一张完整的依赖关系图——这一图模型将直接对应到后续讨论的 CUDA Graphs。</p>
+<p>此外，CUDA 事件还会记录时间戳信息，可用于精确测量核函数启动与内存传输的执行耗时。</p>
+<h3 id="2531-创建与销毁-cuda-事件">2.5.3.1. 创建与销毁 CUDA 事件</h3>
+<p>CUDA 事件使用 <code>cudaEventCreate()</code> 和 <code>cudaEventDestroy()</code> 进行创建与销毁：</p>
+<pre><code class="hljs language-c">cudaEvent_t event;
+
+<span class="hljs-comment">// Create the event</span>
+cudaEventCreate(&amp;event);
+
+<span class="hljs-comment">// do some work involving the event</span>
+
+<span class="hljs-comment">// Once the work is done and the event is no longer needed</span>
+<span class="hljs-comment">// we can destroy the event</span>
+cudaEventDestroy(event);
+</code></pre>
+<p>当事件不再需要时，应用程序有责任调用 <code>cudaEventDestroy()</code> 将其销毁以释放资源。</p>
+<h3 id="2532-将事件插入-cuda-流">2.5.3.2. 将事件插入 CUDA 流</h3>
+<p>使用 <code>cudaEventRecord()</code> 函数可以将 CUDA 事件插入指定流中：</p>
+<pre><code class="hljs language-c">cudaEvent_t event;
+cudaStream_t stream;
+
+<span class="hljs-comment">// Create the event</span>
+cudaEventCreate(&amp;event);
+
+<span class="hljs-comment">// Insert the event into the stream</span>
+cudaEventRecord(event, stream);
+</code></pre>
+<h3 id="2533-使用事件对-cuda-流中的操作计时">2.5.3.3. 使用事件对 CUDA 流中的操作计时</h3>
+<p>CUDA 事件可用于测量包括核函数在内的各类流操作的执行时间。当事件推进到流队首并完成时，硬件会记录一个时间戳。通过在流中用两个事件将核函数包裹起来，即可获得核函数执行耗时的精确测量值，如下方代码所示：</p>
+<pre><code class="hljs language-c">cudaStream_t stream;
+cudaStreamCreate(&amp;stream);
+
+cudaEvent_t start;
+cudaEvent_t stop;
+
+<span class="hljs-comment">// create the events</span>
+cudaEventCreate(&amp;start);
+cudaEventCreate(&amp;stop);
+
+ <span class="hljs-comment">// record the start event</span>
+cudaEventRecord(start, stream);
+
+<span class="hljs-comment">// launch the kernel</span>
+kernel&lt;&lt;&lt;grid, block, <span class="hljs-number">0</span>, stream&gt;&gt;&gt;(...);
+
+<span class="hljs-comment">// record the stop event</span>
+cudaEventRecord(stop, stream);
+
+<span class="hljs-comment">// wait for the stream to complete</span>
+<span class="hljs-comment">// both events will have been triggered</span>
+cudaStreamSynchronize(stream);
+
+<span class="hljs-comment">// get the timing</span>
+<span class="hljs-type">float</span> elapsedTime;
+cudaEventElapsedTime(&amp;elapsedTime, start, stop);
+<span class="hljs-built_in">std</span>::<span class="hljs-built_in">cout</span> &lt;&lt; <span class="hljs-string">&quot;Kernel execution time: &quot;</span> &lt;&lt; elapsedTime &lt;&lt; <span class="hljs-string">&quot; ms&quot;</span> &lt;&lt; <span class="hljs-built_in">std</span>::<span class="hljs-built_in">endl</span>;
+
+<span class="hljs-comment">// clean up</span>
+cudaEventDestroy(start);
+cudaEventDestroy(stop);
+cudaStreamDestroy(stream);
+</code></pre>
+<h3 id="2534-查询-cuda-事件的状态">2.5.3.4. 查询 CUDA 事件的状态</h3>
+<p>与检查流状态类似，CUDA 事件的完成状态同样支持阻塞与非阻塞两种检查方式。</p>
+<p><code>cudaEventSynchronize()</code> 会阻塞当前主机线程，直到目标事件完成。在下面的代码中，我们向流中依次提交了第一个核函数、一个事件以及第二个核函数。随后调用 <code>cudaEventSynchronize()</code> 等待第一个核函数后的事件完成，从而在原则上可以在 <code>kernel2</code> 尚未结束之前就立即启动依赖 <code>kernel</code> 输出的 CPU 任务：</p>
+<pre><code class="hljs language-c">cudaEvent_t event;
+cudaStream_t stream;
+
+<span class="hljs-comment">// create the stream</span>
+cudaStreamCreate(&amp;stream);
+
+<span class="hljs-comment">// create the event</span>
+cudaEventCreate(&amp;event);
+
+<span class="hljs-comment">// launch a kernel into the stream</span>
+kernel&lt;&lt;&lt;grid, block, <span class="hljs-number">0</span>, stream&gt;&gt;&gt;(...);
+
+<span class="hljs-comment">// Record the event</span>
+cudaEventRecord(event, stream);
+
+<span class="hljs-comment">// launch a kernel into the stream</span>
+kernel2&lt;&lt;&lt;grid, block, <span class="hljs-number">0</span>, stream&gt;&gt;&gt;(...);
+
+<span class="hljs-comment">// Wait for the event to complete</span>
+<span class="hljs-comment">// Kernel 1 will be  guaranteed to have completed</span>
+<span class="hljs-comment">// and we can launch the dependent task.</span>
+cudaEventSynchronize(event);
+dependentCPUtask();
+
+<span class="hljs-comment">// Wait for the stream to be empty</span>
+<span class="hljs-comment">// Kernel 2 is guaranteed to have completed</span>
+cudaStreamSynchronize(stream);
+
+<span class="hljs-comment">// destroy the event</span>
+cudaEventDestroy(event);
+
+<span class="hljs-comment">// destroy the stream</span>
+cudaStreamDestroy(stream);
+</code></pre>
+<p>若要以非阻塞方式轮询事件是否完成，可以使用 <code>cudaEventQuery()</code> 函数。在下例中，我们在 <code>stream1</code> 中依次入队 <code>kernel1</code>、事件 <code>event</code> 与 <code>kernel2</code>。其中 <code>kernel1</code> 会生成需要拷回主机的数据，同时 CPU 端自身也有计算任务要处理。主循环在分块执行 CPU 计算的过程中周期性地调用 <code>cudaEventQuery(event)</code> 探查 <code>kernel1</code> 是否已完成；一旦完成，立即向 <code>stream2</code> 发起异步的设备到主机（D2H）拷贝。这种模式实现了 CPU 计算、GPU 核函数执行以及设备到主机内存传输的三方重叠：</p>
+<pre><code class="hljs language-c">cudaEvent_t event;
+cudaStream_t stream1;
+cudaStream_t stream2;
+
+<span class="hljs-type">size_t</span> size = LARGE_NUMBER;
+<span class="hljs-type">float</span>* d_data;
+<span class="hljs-type">float</span>* h_data;
+
+<span class="hljs-comment">// Create some data</span>
+cudaMalloc(&amp;d_data, size);
+cudaMallocHost(&amp;h_data, size);
+
+<span class="hljs-comment">// create the streams</span>
+cudaStreamCreate(&amp;stream1);   <span class="hljs-comment">// Processing stream</span>
+cudaStreamCreate(&amp;stream2);   <span class="hljs-comment">// Copying stream</span>
+<span class="hljs-type">bool</span> copyStarted = <span class="hljs-literal">false</span>;
+
+<span class="hljs-comment">//  create the event</span>
+cudaEventCreate(&amp;event);
+
+<span class="hljs-comment">// launch kernel1 into the stream</span>
+kernel1&lt;&lt;&lt;grid, block, <span class="hljs-number">0</span>, stream1&gt;&gt;&gt;(d_data, size);
+<span class="hljs-comment">// enqueue an event following kernel1</span>
+cudaEventRecord(event, stream1);
+
+<span class="hljs-comment">// launch kernel2 into the stream</span>
+kernel2&lt;&lt;&lt;grid, block, <span class="hljs-number">0</span>, stream1&gt;&gt;&gt;();
+
+<span class="hljs-comment">// while the kernels are running do some work on the CPU</span>
+<span class="hljs-comment">// but check if kernel1 has completed because then we will start</span>
+<span class="hljs-comment">// a device to host copy in stream2</span>
+<span class="hljs-keyword">while</span> ( not allCPUWorkDone() || not copyStarted ) {
+    doNextChunkOfCPUWork();
+
+    <span class="hljs-comment">// peek to see if kernel 1 has completed</span>
+    <span class="hljs-comment">// if so enqueue a non-blocking copy into stream2</span>
+    <span class="hljs-keyword">if</span> ( not copyStarted ) {
+        <span class="hljs-keyword">if</span>( cudaEventQuery(event) == cudaSuccess ) {
+            cudaMemcpyAsync(h_data, d_data, size, cudaMemcpyDeviceToHost, stream2);
+            copyStarted = <span class="hljs-literal">true</span>;
+        }
+    }
+}
+
+<span class="hljs-comment">// wait for both streams to be done</span>
+cudaStreamSynchronize(stream1);
+cudaStreamSynchronize(stream2);
+
+<span class="hljs-comment">// destroy the event</span>
+cudaEventDestroy(event);
+
+<span class="hljs-comment">// destroy the streams and free the data</span>
+cudaStreamDestroy(stream1);
+cudaStreamDestroy(stream2);
+cudaFree(d_data);
+<span class="hljs-built_in">free</span>(h_data);
+</code></pre>
+<div class="callout"><p><strong>译注（工程纠偏）</strong>：上方官方示例最后一行写成了 <code>free(h_data);</code>，但前面 <code>h_data</code> 是通过 <code>cudaMallocHost(&amp;h_data, size)</code> 分配的页锁定内存。在实际工程代码中，由 <code>cudaMallocHost()</code> 分配的内存<strong>必须</strong>使用 <code>cudaFreeHost(h_data)</code> 释放，混用标准库的 <code>free()</code> 会导致未定义行为或内存泄漏。</p>
+</div>
+<h2 id="254-流中的回调函数">2.5.4. 流中的回调函数</h2>
+<p>CUDA 提供了一种从流内部触发执行主机端（Host）函数的机制。目前有两个相关 API：<code>cudaLaunchHostFunc()</code> 与 <code>cudaStreamAddCallback()</code>（原文此处亦写作 <code>cudaAddCallback()</code>）。由于 <code>cudaStreamAddCallback()</code> 已被列入弃用计划，所有应用程序都应当使用 <code>cudaLaunchHostFunc()</code>。</p>
+<h3 id="使用-cudalaunchhostfunc">使用 <code>cudaLaunchHostFunc()</code></h3>
+<p><code>cudaLaunchHostFunc()</code> 的函数签名如下：</p>
+<pre><code class="hljs language-c">cudaError_t <span class="hljs-title function_">cudaLaunchHostFunc</span><span class="hljs-params">(cudaStream_t stream, <span class="hljs-type">void</span> (*func)(<span class="hljs-type">void</span> *), <span class="hljs-type">void</span> *data)</span>;
+</code></pre>
+<p>其中各参数含义如下：</p>
+<ul>
+<li><code>stream</code>：要将回调函数入队的目标流；</li>
+<li><code>func</code>：待执行的主机端回调函数指针；</li>
+<li><code>data</code>：传递给回调函数的数据指针。</li>
+</ul>
+<p>主机回调函数本身是一个普通的 C 函数，签名如下：</p>
+<pre><code class="hljs language-c"><span class="hljs-type">void</span> <span class="hljs-title function_">hostFunction</span><span class="hljs-params">(<span class="hljs-type">void</span> *data)</span>;
+</code></pre>
+<p>参数 <code>data</code> 指向用户自定义的数据结构，供函数内部解析使用。使用此类流回调函数时存在若干重要限制，尤其需要注意：<strong>主机回调函数内部绝对不能调用任何 CUDA API</strong>。</p>
+<p>为了与统一内存（Unified Memory）配合使用，CUDA 对流中的主机函数提供了以下四项执行保证：</p>
+<ol>
+<li><strong>执行期间流视为空闲</strong>：在主机函数执行期间，其所在的流被视为空闲（idle）状态。因此，该函数始终可以安全地访问绑定（attached）到该流的统一内存。</li>
+<li><strong>等效于紧邻前序事件的同步</strong>：主机函数开始执行的效果，等同于对其入队位置之前紧邻记录的一个事件执行同步操作。因此，它也会一并同步在该函数之前已经“汇合（joined）”的其他流。</li>
+<li><strong>跨流设备任务不会提前激活流</strong>：在所有位于前序的主机函数与流回调执行完毕之前，向任何流中添加设备端工作都不会使当前流变为活跃（active）状态。因此，只要其他流中新增的设备工作通过事件被排序在该主机函数之后，该函数就可以安全访问全局绑定的（global attached）统一内存。</li>
+<li><strong>函数完成本身不激活流</strong>：除上述情形外，主机函数的完成不会导致流变为活跃状态。如果该函数之后没有紧随设备端工作，流将继续保持空闲；在连续多个主机函数或流回调之间若无设备工作间隔，流也会持续保持空闲。利用这一保证，可以通过在流末尾的主机函数中发出信号来实现流同步。</li>
+</ol>
+<h3 id="2541-使用-cudastreamaddcallback">2.5.4.1. 使用 <code>cudaStreamAddCallback()</code></h3>
+<div class="callout"><p><strong>注意（Note）</strong>：<code>cudaStreamAddCallback()</code> 已计划弃用并最终移除，此处列出仅出于文档完整性以及应对遗留代码阅读需要。所有新旧应用程序都应使用或迁移至 <code>cudaLaunchHostFunc()</code>。</p>
+</div>
+<p><code>cudaStreamAddCallback()</code> 的函数签名如下：</p>
+<pre><code class="hljs language-c">cudaError_t <span class="hljs-title function_">cudaStreamAddCallback</span><span class="hljs-params">(cudaStream_t stream, cudaStreamCallback_t callback, <span class="hljs-type">void</span>* userData, <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> flags)</span>;
+</code></pre>
+<p>各参数含义如下：</p>
+<ul>
+<li><code>stream</code>：要插入回调函数的流；</li>
+<li><code>callback</code>：待执行的回调函数；</li>
+<li><code>userData</code>：传递给回调函数的用户数据指针；</li>
+<li><code>flags</code>：为保证未来兼容性，当前必须设为 <code>0</code>。</li>
+</ul>
+<p>其回调函数的签名与 <code>cudaLaunchHostFunc()</code> 略有不同，形式如下：</p>
+<pre><code class="hljs language-c"><span class="hljs-type">void</span> <span class="hljs-title function_">callbackFunction</span><span class="hljs-params">(cudaStream_t stream, cudaError_t status, <span class="hljs-type">void</span> *userData)</span>;
+</code></pre>
+<p>回调被调用时会接收以下三个参数：</p>
+<ul>
+<li><code>stream</code>：触发该回调的流句柄；</li>
+<li><code>status</code>：触发回调时该流操作的状态码；</li>
+<li><code>userData</code>：注册时传入的用户数据指针。</li>
+</ul>
+<p>特别地，<code>status</code> 参数包含了该流当前的错误状态（可能由前序操作设置）。与 <code>cudaLaunchHostFunc()</code> 类似，在该主机回调执行完成之前，流不会处于活跃状态也不会继续推进后续任务，且回调函数内部同样禁止调用任何 CUDA 函数。</p>
+<h3 id="2542-异步错误处理">2.5.4.2. 异步错误处理</h3>
+<p>在 CUDA 流中，任何操作（包括核函数启动和内存传输）都可能产生错误。在运行时，这些错误可能不会立即反馈给调用者，而是在流发生同步时（例如等待事件或调用 <code>cudaStreamSynchronize()</code>）才传播回用户代码。有两种方式可以获取流中可能已经发生的错误：</p>
+<ul>
+<li><strong><code>cudaGetLastError()</code></strong>：返回并<strong>清除</strong>当前上下文中任意流所遇到的最后一个错误。如果在两次调用之间未发生新错误，紧接着第二次调用 <code>cudaGetLastError()</code> 将返回 <code>cudaSuccess</code>。</li>
+<li><strong><code>cudaPeekAtLastError()</code></strong>：返回当前上下文中的最后一个错误，但<strong>不清除</strong>该错误状态。</li>
+</ul>
+<p>这两个函数都返回类型为 <code>cudaError_t</code> 的错误码。可以使用 <code>cudaGetErrorName()</code> 和 <code>cudaGetErrorString()</code> 获取可读的错误名称与详细描述字符串。</p>
+<p>以下清单展示了这两个函数的使用示例（Listing 1：<code>cudaGetLastError()</code> 与 <code>cudaPeekAtLastError()</code> 用法示例）：</p>
+<pre><code class="hljs language-c"><span class="hljs-comment">// Some work occurs in streams.</span>
+cudaStreamSynchronize(stream);
+
+<span class="hljs-comment">// Look at the last error but do not clear it</span>
+cudaError_t err = cudaPeekAtLastError();
+<span class="hljs-keyword">if</span> (err != cudaSuccess) {
+    <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Error with name: %s\n&quot;</span>, cudaGetErrorName(err));
+    <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Error description: %s\n&quot;</span>, cudaGetErrorString(err));
+}
+
+<span class="hljs-comment">// Look at the last error and clear it</span>
+cudaError_t err2 = cudaGetLastError();
+<span class="hljs-keyword">if</span> (err2 != cudaSuccess) {
+    <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Error with name: %s\n&quot;</span>, cudaGetErrorName(err2));
+    <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Error description: %s\n&quot;</span>, cudaGetErrorString(err2));
+}
+
+<span class="hljs-keyword">if</span> (err2 != err) {
+    <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;As expected, cudaPeekAtLastError() did not clear the error\n&quot;</span>);
+}
+
+<span class="hljs-comment">// Check again</span>
+cudaError_t err3 = cudaGetLastError();
+<span class="hljs-keyword">if</span> (err3 == cudaSuccess) {
+    <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;As expected, cudaGetLastError() cleared the error\n&quot;</span>);
+}
+</code></pre>
+<div class="callout"><p><strong>译注（上游代码勘误）</strong>：上方官方清单第 18 行写作 <code>if (err2 != err)</code>，结合打印语句含义可知这是官方文档的一处笔误，逻辑上应为 <code>if (err2 == err)</code>（因为 <code>cudaPeekAtLastError()</code> 未清除错误，所以随后 <code>cudaGetLastError()</code> 读到的 <code>err2</code> 应与 <code>err</code> 相同）。</p>
+</div>
+<div class="callout"><p><strong>提示（Tip）</strong>：当错误在同步点暴露出来时——尤其是在包含大量操作的流中——通常很难准确定位究竟是流中的哪一个操作触发了错误。调试此类问题的一个实用技巧是设置环境变量 <code>CUDA_LAUNCH_BLOCKING=1</code> 后再运行程序。该环境变量会强制在每一次核函数启动后执行同步，从而帮助你精确追踪引发错误的核函数或传输操作。需要注意，同步代价高昂，启用该变量后程序运行速度通常会显著变慢。</p>
+</div>
+<h2 id="255-cuda-流的排序语义cuda-stream-ordering">2.5.5. CUDA 流的排序语义（CUDA Stream Ordering）</h2>
+<p>在讨论了流、事件与回调函数这些基础机制之后，必须清晰把握流内异步操作的排序语义（ordering semantics），以便应用程序员以安全、确定的方式推理操作次序。在某些特定性能优化场景下，CUDA 允许放宽严格的流内串行语义，例如：</p>
+<ul>
+<li><strong>编程式依赖核函数启动（Programmatic Dependent Kernel Launch, PDL）</strong>：通过特定属性与核函数启动机制，允许同一个流中的两个依赖核函数部分重叠执行；</li>
+<li><strong>异步批量内存拷贝（asynchronous batched memory copy）</strong>：对互不重叠的批量内存传输，运行时可以并发执行各批次拷贝。</li>
+</ul>
+<p>除上述显式放宽的特例外，最核心的原则是：<strong>CUDA 流是严格按序执行的流（in-order streams）</strong>。这意味着同一个流中各操作的执行顺序必然与它们入队的顺序一致，排在后面的操作绝不会“蛙跳（leap-frog）”超越前面的操作。内存操作（如拷贝）由运行时全程追踪，保证在后续操作开始前完成，从而确保依赖该数据的后续核函数能够安全访问目标数据。</p>
+<h2 id="256-阻塞流非阻塞流与默认流">2.5.6. 阻塞流、非阻塞流与默认流</h2>
+<p>在 CUDA 中，流分为两类：<strong>阻塞流（blocking streams）</strong>与<strong>非阻塞流（non-blocking streams）</strong>。这一命名容易令人误解，因为此处的“阻塞/非阻塞”<strong>仅指该流如何与默认流（default stream）同步</strong>，而不涉及流自身对主机线程的异步性。默认情况下，通过 <code>cudaStreamCreate()</code> 创建的流都是阻塞流。若要创建非阻塞流，必须使用 <code>cudaStreamCreateWithFlags()</code> 并传入 <code>cudaStreamNonBlocking</code> 标志：</p>
+<pre><code class="hljs language-c">cudaStream_t stream;
+cudaStreamCreateWithFlags(&amp;stream, cudaStreamNonBlocking);
+</code></pre>
+<p>非阻塞流同样使用常规的 <code>cudaStreamDestroy()</code> 进行销毁。</p>
+<h3 id="2561-传统默认流legacy-default-stream">2.5.6.1. 传统默认流（Legacy Default Stream）</h3>
+<p>阻塞流与非阻塞流的关键区别在于它们与<strong>默认流</strong>的同步关系。CUDA 提供了一个传统默认流（又称 NULL 流或流 ID 0），当核函数启动未指定流或调用阻塞式 <code>cudaMemcpy()</code> 时，操作都会进入该默认流。这个由所有主机线程共享的传统默认流本身是一个阻塞流：每当有操作提交到传统默认流时，它会与所有其他阻塞流发生隐式同步——换言之，默认流中的操作必须等待所有其他阻塞流中的前序任务全部完成后才能开始执行，而其他阻塞流中后续提交的任务也必须等待该默认流操作完成后才能执行。</p>
+<pre><code class="hljs language-c">cudaStream_t stream1, stream2;
+cudaStreamCreate(&amp;stream1);
+cudaStreamCreate(&amp;stream2);
+
+kernel1&lt;&lt;&lt;grid, block, <span class="hljs-number">0</span>, stream1&gt;&gt;&gt;(...);
+kernel2&lt;&lt;&lt;grid, block&gt;&gt;&gt;(...);
+kernel3&lt;&lt;&lt;grid, block, <span class="hljs-number">0</span>, stream2&gt;&gt;&gt;(...);
+
+cudaDeviceSynchronize();
+</code></pre>
+<p>上述默认流行为意味着：在这段代码中，<code>kernel2</code> 必须等待 <code>kernel1</code> 执行完毕，<code>kernel3</code> 又必须等待 <code>kernel2</code> 执行完毕——即便从硬件和数据依赖角度看，这三个核函数原本完全可以并发执行。通过改用非阻塞流可以消除这种隐式同步。在下面这段代码中，我们创建了两个非阻塞流，传统默认流不再与它们同步，因此原则上三个核函数可以并发执行。相应地，此时我们不能对三个核函数的执行顺序做任何假设，而必须执行显式同步（例如这里使用的较重型的 <code>cudaDeviceSynchronize()</code>）以确保所有核函数均已完成：</p>
+<pre><code class="hljs language-c">cudaStream_t stream1, stream2;
+cudaStreamCreateWithFlags(&amp;stream1, cudaStreamNonBlocking);
+cudaStreamCreateWithFlags(&amp;stream2, cudaStreamNonBlocking);
+
+kernel1&lt;&lt;&lt;grid, block, <span class="hljs-number">0</span>, stream1&gt;&gt;&gt;(...);
+kernel2&lt;&lt;&lt;grid, block&gt;&gt;&gt;(...);
+kernel3&lt;&lt;&lt;grid, block, <span class="hljs-number">0</span>, stream2&gt;&gt;&gt;(...);
+
+cudaDeviceSynchronize();
+</code></pre>
+<h3 id="2562-每线程默认流per-thread-default-stream">2.5.6.2. 每线程默认流（Per-thread Default Stream）</h3>
+<p>从 CUDA 7 开始，CUDA 允许每个主机线程拥有各自独立的默认流，而不再共享同一个传统默认流。要启用该模式，只需在编译时传入 <code>nvcc</code> 选项 <code>--default-stream per-thread</code>，或在包含 CUDA 头文件前定义预处理宏 <code>CUDA_API_PER_THREAD_DEFAULT_STREAM</code>。启用每线程默认流后，每个主机线程的默认流相互独立，且不再像传统默认流那样与其他普通流发生隐式同步。在此模式下，上一小节中“传统默认流”的代码示例将表现出与“非阻塞流”示例完全相同的并发行为。</p>
+<h2 id="257-显式同步explicit-synchronization">2.5.7. 显式同步（Explicit Synchronization）</h2>
+<p>CUDA 提供了多种显式同步机制用于协调主机与流、以及流与流之间的执行：</p>
+<ul>
+<li><strong><code>cudaDeviceSynchronize()</code></strong>：阻塞等待当前设备上所有主机线程、所有流中此前提交的全部命令执行完成。</li>
+<li><strong><code>cudaStreamSynchronize()</code></strong>：接受一个流句柄作为参数，阻塞等待该流中此前提交的全部命令完成。它可用于让主机仅与某一个特定流同步，同时允许其他流继续在设备上并发执行。</li>
+<li><strong><code>cudaStreamWaitEvent()</code></strong>：接受一个流句柄和一个事件句柄作为参数（事件说明参见 2.5.3 节），使得在调用 <code>cudaStreamWaitEvent()</code> 之后添加到该流的所有后续命令都延迟执行，直至指定事件完成。</li>
+<li><strong><code>cudaStreamQuery()</code></strong>：提供一种非阻塞方式，供应用程序查询指定流中此前提交的全部命令是否已经完成。</li>
+</ul>
+<h2 id="258-隐式同步implicit-synchronization">2.5.8. 隐式同步（Implicit Synchronization）</h2>
+<p>如果在来自两个不同流的操作之间，向 NULL 流（传统默认流）提交了任意 CUDA 操作，那么这两个不同流中的操作将无法并发执行——除非这两个流均是带有 <code>cudaStreamNonBlocking</code> 标志创建的非阻塞流。</p>
+<p>为最大化核函数并发执行的潜力，应用程序应当遵循以下两条准则：</p>
+<ul>
+<li>优先提交所有彼此独立的操作，然后再提交存在依赖关系的操作；</li>
+<li>尽可能延迟任何形式的同步操作。</li>
+</ul>
+<h2 id="259-其他高级主题">2.5.9. 其他高级主题</h2>
+<h3 id="2591-流优先级stream-prioritization">2.5.9.1. 流优先级（Stream Prioritization）</h3>
+<p>如前所述，开发者可以为 CUDA 流指定优先级。带优先级的流必须使用 <code>cudaStreamCreateWithPriority()</code> 函数创建。该函数接收流句柄、标志位以及优先级数值，其通用约定是：<strong>数值越小，优先级越高</strong>。可以通过 <code>cudaDeviceGetStreamPriorityRange()</code> 查询当前设备与上下文所支持的优先级范围。流的默认优先级为 <code>0</code>。</p>
+<pre><code class="hljs language-c"><span class="hljs-type">int</span> minPriority, maxPriority;
+
+<span class="hljs-comment">// Query the priority range for the device</span>
+cudaDeviceGetStreamPriorityRange(&amp;minPriority, &amp;maxPriority);
+
+<span class="hljs-comment">// Create two streams with different priorities</span>
+<span class="hljs-comment">// cudaStreamDefault indicates the stream should be created with default flags</span>
+<span class="hljs-comment">// in other words they will be blocking streams with respect to the legacy default stream</span>
+<span class="hljs-comment">// One could also use the option `cudaStreamNonBlocking` here to create a non-blocking streams</span>
+cudaStream_t stream1, stream2;
+cudaStreamCreateWithPriority(&amp;stream1, cudaStreamDefault, minPriority);  <span class="hljs-comment">// Lowest priority</span>
+cudaStreamCreateWithPriority(&amp;stream2, cudaStreamDefault, maxPriority);  <span class="hljs-comment">// Highest priority</span>
+</code></pre>
+<p>需要注意：流优先级仅仅是对运行时的一个<strong>调度提示（hint）</strong>，且通常主要作用于核函数启动，对内存传输操作未必生效。流优先级<strong>不会抢占（preempt）</strong>已经在执行中的工作，也不保证任何严格确定的执行顺序。</p>
+<h3 id="2592-使用流捕获初探-cuda-graphs">2.5.9.2. 使用流捕获初探 CUDA Graphs</h3>
+<p>CUDA 流允许程序按顺序组织一系列核函数或内存拷贝操作；结合多个流以及 <code>cudaStreamWaitEvent()</code> 所表达的跨流依赖，应用程序可以构建出一整张有向无环图（Directed Acyclic Graph, DAG）。许多应用在运行过程中需要将同一条操作序列或同一张操作 DAG 反复执行成百上千次。</p>
+<p>针对这一场景，CUDA 提供了 <strong>CUDA Graphs</strong> 特性。本节简要介绍 CUDA Graphs 及其一种创建机制——<strong>流捕获（stream capture）</strong>（完整深入的讲解参见第 4.1 节 CUDA Graphs）。捕获或显式构建图能够显著降低主机线程反复调用同一串 API 带来的延迟与 CPU 开销：只需一次性调用 API 定义图中的所有操作，之后即可反复高效地启动这张图。</p>
+<p>CUDA Graphs 的工作流程分为三个阶段：</p>
+<ol>
+<li><strong>捕获（Capture）</strong>：应用程序在首次执行时捕获图的拓扑结构（也可以通过 CUDA Graph API 手动拼接构建图）。</li>
+<li><strong>实例化（Instantiate）</strong>：图捕获完成后一次性执行实例化。该步骤预先完成执行这张图所需的全部运行时数据结构初始化与校验，以使后续启动各组件的速度达到最快。</li>
+<li><strong>重复执行（Launch）</strong>：在随后的所有迭代步骤中，按需反复启动已预实例化的图实例。由于全部运行时结构已就绪，执行图操作的 CPU 端发射开销被压缩至最低。</li>
+</ol>
+<p>下方代码展示了使用 CUDA Graphs 捕获、实例化并执行一个简单线性图的三个阶段（Listing 2，摘自 CUDA Developer Technical Blog, A. Gray, 2019）：</p>
+<pre><code class="hljs language-c"><span class="hljs-meta">#<span class="hljs-keyword">define</span> N 500000 <span class="hljs-comment">// tuned such that kernel takes a few microseconds</span></span>
+
+<span class="hljs-comment">// A very lightweight kernel</span>
+__global__ <span class="hljs-type">void</span> <span class="hljs-title function_">shortKernel</span><span class="hljs-params">(<span class="hljs-type">float</span> * out_d, <span class="hljs-type">float</span> * in_d)</span>{
+    <span class="hljs-type">int</span> idx=blockIdx.x*blockDim.x+threadIdx.x;
+    <span class="hljs-keyword">if</span>(idx&lt;N) out_d[idx]=<span class="hljs-number">1.23</span>*in_d[idx];
+}
+
+<span class="hljs-type">bool</span> graphCreated=<span class="hljs-literal">false</span>;
+cudaGraph_t graph;
+cudaGraphExec_t instance;
+
+<span class="hljs-comment">// The graph will be executed NSTEP times</span>
+<span class="hljs-keyword">for</span>(<span class="hljs-type">int</span> istep=<span class="hljs-number">0</span>; istep&lt;NSTEP; istep++){
+    <span class="hljs-keyword">if</span>(!graphCreated){
+        <span class="hljs-comment">// Capture the graph</span>
+        cudaStreamBeginCapture(stream, cudaStreamCaptureModeGlobal);
+
+        <span class="hljs-comment">// Launch NKERNEL kernels</span>
+        <span class="hljs-keyword">for</span>(<span class="hljs-type">int</span> ikrnl=<span class="hljs-number">0</span>; ikrnl&lt;NKERNEL; ikrnl++){
+            shortKernel&lt;&lt;&lt;blocks, threads, <span class="hljs-number">0</span>, stream&gt;&gt;&gt;(out_d, in_d);
+        }
+
+        <span class="hljs-comment">// End the capture</span>
+        cudaStreamEndCapture(stream, &amp;graph);
+
+        <span class="hljs-comment">// Instantiate the graph</span>
+        cudaGraphInstantiate(&amp;instance, graph, <span class="hljs-literal">NULL</span>, <span class="hljs-literal">NULL</span>, <span class="hljs-number">0</span>);
+        graphCreated=<span class="hljs-literal">true</span>;
+    }
+
+    <span class="hljs-comment">// Launch the graph</span>
+    cudaGraphLaunch(instance, stream);
+
+    <span class="hljs-comment">// Synchronize the stream</span>
+    cudaStreamSynchronize(stream);
+}
+</code></pre>
+<p>关于 CUDA Graphs 的更多进阶特性（包括图更新、条件节点与设备端图启动），请参阅本指南的 CUDA Graphs 专题章节。</p>
+<h2 id="2510-异步执行核心要点总结">2.5.10. 异步执行核心要点总结</h2>
+<p>本节核心要点归纳如下：</p>
+<ul>
+<li>异步 API 允许开发者表达任务的并发执行与多类操作的相互重叠，但最终能够达到的实际并发度取决于可用硬件资源与设备计算能力（Compute Capability）。</li>
+<li>CUDA 异步执行的核心抽象包括<strong>流（Streams）</strong>、<strong>事件（Events）</strong>以及<strong>回调函数（Callback Functions）</strong>。</li>
+<li>同步可以在三个粒度上进行：<strong>事件级</strong>（<code>cudaEventSynchronize</code> / <code>cudaStreamWaitEvent</code>）、<strong>流级</strong>（<code>cudaStreamSynchronize</code> / <code>cudaStreamQuery</code>）以及<strong>设备级</strong>（<code>cudaDeviceSynchronize</code>）。</li>
+<li>传统默认流是一个阻塞流，会与所有其他阻塞流发生隐式同步，但不会与使用 <code>cudaStreamNonBlocking</code> 创建的非阻塞流同步。</li>
+<li>可以通过编译选项 <code>--default-stream per-thread</code> 或预处理宏 <code>CUDA_API_PER_THREAD_DEFAULT_STREAM</code> 启用每线程默认流，从而消除传统默认流的跨流隐式串行化。</li>
+<li>可以为流设置不同的优先级，但优先级仅作为运行时的调度提示，且通常不对内存传输生效。</li>
+<li>CUDA 还提供了 <strong>CUDA Graphs</strong>、<strong>异步批量内存传输（Batched Memory Transfers）</strong> 以及 <strong>编程式依赖核函数启动（Programmatic Dependent Kernel Launch, PDL）</strong> 等高级机制，用于进一步消除核函数启动与内存传输开销或实现更激进的重叠。</li>
+</ul>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../02-04-writing-tile-kernels/"><span class="pager-dir">← 上一节 (2.4)</span><span class="pager-title">2.4 编写 Tile 内核</span></a>
+        <a class="pager-card next" href="../02-06-understanding-memory/"><span class="pager-dir">下一节 (2.6) →</span><span class="pager-title">2.6 统一与系统内存</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#251-什么是异步并发执行">2.5.1. 什么是异步并发执行？</a></li><li class="toc-h2"><a href="#252-cuda-流cuda-streams">2.5.2. CUDA 流（CUDA Streams）</a></li><li class="toc-h3"><a href="#2521-创建与销毁-cuda-流">2.5.2.1. 创建与销毁 CUDA 流</a></li><li class="toc-h3"><a href="#2522-在-cuda-流中启动核函数">2.5.2.2. 在 CUDA 流中启动核函数</a></li><li class="toc-h3"><a href="#2523-在-cuda-流中发起内存传输">2.5.2.3. 在 CUDA 流中发起内存传输</a></li><li class="toc-h3"><a href="#2524-流同步">2.5.2.4. 流同步</a></li><li class="toc-h2"><a href="#253-cuda-事件cuda-events">2.5.3. CUDA 事件（CUDA Events）</a></li><li class="toc-h3"><a href="#2531-创建与销毁-cuda-事件">2.5.3.1. 创建与销毁 CUDA 事件</a></li><li class="toc-h3"><a href="#2532-将事件插入-cuda-流">2.5.3.2. 将事件插入 CUDA 流</a></li><li class="toc-h3"><a href="#2533-使用事件对-cuda-流中的操作计时">2.5.3.3. 使用事件对 CUDA 流中的操作计时</a></li><li class="toc-h3"><a href="#2534-查询-cuda-事件的状态">2.5.3.4. 查询 CUDA 事件的状态</a></li><li class="toc-h2"><a href="#254-流中的回调函数">2.5.4. 流中的回调函数</a></li><li class="toc-h3"><a href="#使用-cudalaunchhostfunc">使用 cudaLaunchHostFunc()</a></li><li class="toc-h3"><a href="#2541-使用-cudastreamaddcallback">2.5.4.1. 使用 cudaStreamAddCallback()</a></li><li class="toc-h3"><a href="#2542-异步错误处理">2.5.4.2. 异步错误处理</a></li><li class="toc-h2"><a href="#255-cuda-流的排序语义cuda-stream-ordering">2.5.5. CUDA 流的排序语义（CUDA Stream Ordering）</a></li><li class="toc-h2"><a href="#256-阻塞流非阻塞流与默认流">2.5.6. 阻塞流、非阻塞流与默认流</a></li><li class="toc-h3"><a href="#2561-传统默认流legacy-default-stream">2.5.6.1. 传统默认流（Legacy Default Stream）</a></li><li class="toc-h3"><a href="#2562-每线程默认流per-thread-default-stream">2.5.6.2. 每线程默认流（Per-thread Default Stream）</a></li><li class="toc-h2"><a href="#257-显式同步explicit-synchronization">2.5.7. 显式同步（Explicit Synchronization）</a></li><li class="toc-h2"><a href="#258-隐式同步implicit-synchronization">2.5.8. 隐式同步（Implicit Synchronization）</a></li><li class="toc-h2"><a href="#259-其他高级主题">2.5.9. 其他高级主题</a></li><li class="toc-h3"><a href="#2591-流优先级stream-prioritization">2.5.9.1. 流优先级（Stream Prioritization）</a></li><li class="toc-h3"><a href="#2592-使用流捕获初探-cuda-graphs">2.5.9.2. 使用流捕获初探 CUDA Graphs</a></li><li class="toc-h2"><a href="#2510-异步执行核心要点总结">2.5.10. 异步执行核心要点总结</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

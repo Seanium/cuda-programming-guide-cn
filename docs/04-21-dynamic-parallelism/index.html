@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4.21 CUDA 动态并行（CUDA Dynamic Parallelism） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="设备端嵌套启动子网格、Fire-and-Forget 与 Tail Launch 执行模型" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/04-21-dynamic-parallelism/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link active" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">4.21 · 完整译文版</div>
+        <h1 class="chapter-title">4.21 CUDA 动态并行（CUDA Dynamic Parallelism）</h1>
+        <p class="chapter-subtitle">设备端嵌套启动子网格、Fire-and-Forget 与 Tail Launch 执行模型</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/04-21-dynamic-parallelism/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p><em>CUDA 动态并行</em>（CUDA Dynamic Parallelism，常缩写为 <strong>CDP</strong>）是 CUDA 编程模型的一项核心特性，它允许正在 GPU 上运行的设备端代码直接创建新的 GPU 计算任务，从而使网格启动配置能够由设备线程在运行时动态决定。</p>
+<h2 id="4211-简介introduction">4.21.1 简介（Introduction）</h2>
+<h3 id="42111-概述overview">4.21.1.1 概述（Overview）</h3>
+<p>CUDA 动态并行（CDP）使运行在 GPU 上的代码能够创建新的 GPU 工作负载，即直接从已在 GPU 上执行的设备端代码中发起额外的核函数启动（Kernel Launch）。由于启动配置决策可以由在设备上执行的线程在运行时动态做出，这一特性能够减少主机（Host）与设备（Device）之间来回传递执行控制权与数据的需求。</p>
+<p>核函数可以在运行时动态生成数据依赖型（Data-dependent）的并行任务。在 CUDA 引入 CDP 之前，许多算法和编程模式必须经过改写，以消除递归、不规则循环结构或其他不适合扁平单层并行（Flat, Single-level Parallelism）的程序结构。借助 CUDA 动态并行，这些程序结构能够以更加自然的方式直接表达。</p>
+<blockquote>
+<p><strong>注意</strong>：本节记录的是更新版的 CUDA 动态并行（有时称为 <strong>CDP2</strong>），它是 CUDA 12.0 及后续版本的默认实现。在计算能力（Compute Capability，CC）9.0 及更高版本的设备上，CDP2 是唯一可用的 CUDA 动态并行版本。对于计算能力低于 9.0 的设备，开发者仍可通过编译参数 <code>-DCUDA_FORCE_CDP1_IF_SUPPORTED</code> 显式选择旧版 CUDA 动态并行（CDP1）。CDP1 的相关文档可参阅旧版《CUDA 编程指南》。CDP1 已计划在未来的 CUDA 版本中移除。</p>
+</blockquote>
+<hr>
+<h2 id="4212-执行环境execution-environment">4.21.2 执行环境（Execution Environment）</h2>
+<p>CUDA 中的动态并行允许 GPU 线程配置、启动并隐式同步新的网格（Grid）。一个<strong>网格</strong>（Grid）是一次核函数启动的具体实例，包含线程块（Thread Block）的具体形状以及由线程块组成的网格维度。在阅读以下各节时，务必清晰区分<em>核函数本身</em>（Kernel Function）与该核函数的<em>某一次具体调用实例</em>（即网格 Grid）。</p>
+<h3 id="42121-父网格与子网格parent-and-child-grids">4.21.2.1 父网格与子网格（Parent and Child Grids）</h3>
+<p>负责配置并启动新网格的设备线程属于<strong>父网格</strong>（Parent Grid），而由此次调用创建出来的新网格则称为<strong>子网格</strong>（Child Grid）。</p>
+<p>子网格的调用与完成严格遵循<strong>恰当嵌套</strong>（Properly Nested）语义：也就是说，只有当父网格中所有线程创建的全部子网格都执行完毕之后，父网格才被视为执行完成；并且 CUDA 运行时保证父网格与子网格之间存在<strong>隐式同步</strong>（Implicit Synchronization）。</p>
+<figure class="book-figure"><img src="../assets/images/parent-child-launch-nesting.png" alt="图 57：父网格与子网格启动嵌套关系示意图，展示了父网格在启动多个子网格后，必须等待所有嵌套子网格全部执行完毕并完成隐式同步，父网格才算真正结束" loading="lazy" /><figcaption>图 57：父网格与子网格启动嵌套关系示意图，展示了父网格在启动多个子网格后，必须等待所有嵌套子网格全部执行完毕并完成隐式同步，父网格才算真正结束</figcaption></figure>
+<p><em>图 57：父网格与子网格的启动嵌套（Parent-Child Launch Nesting）</em></p>
+<h3 id="42122-cuda-原语的作用域scope-of-cuda-primitives">4.21.2.2 CUDA 原语的作用域（Scope of CUDA Primitives）</h3>
+<p>CUDA 动态并行依赖于 <strong>CUDA 设备运行时</strong>（CUDA Device Runtime），它允许在设备端代码中调用一组在语法上与主机端 CUDA 运行时 API（CUDA Runtime API）相似的受限 API。设备运行时 API 的行为与其主机端对应接口基本类似，但存在若干差异，这些差异汇总在 API 参考章节的对照表中。</p>
+<p>无论在主机端还是设备端，CUDA 运行时都提供了用于启动核函数以及借助流（Stream）和事件（Event）追踪启动间依赖关系的 API。在设备端，已启动的核函数以及创建的 CUDA 对象对<strong>发起调用的整个网格内的所有线程均可见</strong>。例如，某一个线程创建的流可以被同一网格内的任何其他线程使用。但是，通过设备端 API 调用创建的流和事件等 CUDA 对象，<strong>仅在创建它们的网格内部有效</strong>。</p>
+<h3 id="42123-流与事件streams-and-events">4.21.2.3 流与事件（Streams and Events）</h3>
+<p>CUDA <em>流</em>（Streams）与<em>事件</em>（Events）用于控制核函数启动之间的依赖关系：启动到同一个流中的核函数按序执行（In-order），而事件可用于在不同流之间建立依赖关系。在设备端创建的流和事件承担着完全相同的作用。</p>
+<p>在网格内部创建的流和事件具有<strong>网格作用域</strong>（Grid Scope），若在创建它们的网格之外使用，则会产生未定义行为（Undefined Behavior）。如前所述，由网格启动的所有工作都会在该网格退出时完成隐式同步；提交到流中的工作同样包含在这一隐式同步范围内，且所有流内及流间依赖都会被正确解析。对已在网格作用域之外被修改过的流执行操作同样属于未定义行为。</p>
+<p>在主机端创建的流和事件，在任何核函数中使用都将产生未定义行为；同理，由父网格创建的流和事件，若在子网格中使用也会导致未定义行为。</p>
+<h3 id="42124-执行顺序与并发性ordering-and-concurrency">4.21.2.4 执行顺序与并发性（Ordering and Concurrency）</h3>
+<p>来自设备运行时的核函数启动顺序遵循 CUDA 流排序语义（CUDA Stream Ordering Semantics）。在同一个网格内，提交到同一个流中的所有核函数启动（<strong>即发即忘流</strong> <code>cudaStreamFireAndForget</code> 除外）均按提交顺序依次执行。当同一网格中的多个线程向同一个流发起启动时，流内的实际排列顺序取决于网格内线程的调度顺序，开发者可使用 <code>__syncthreads()</code> 等同步原语对其进行显式控制。</p>
+<p>需要特别注意的是：<strong>具名流</strong>（Named Streams）由网格内的所有线程共享，而<strong>隐式空流</strong>（Implicit <em>NULL</em> Stream）仅由<strong>单个线程块内的所有线程共享</strong>。如果同一个线程块内的多个线程向隐式空流发起启动，这些启动将按序执行；但如果来自<strong>不同线程块</strong>的线程向隐式空流发起启动，这些启动则可能会<strong>并发执行</strong>。如果希望同一线程块内多个线程发起的启动能够并发执行，则应当显式创建并使用具名流。</p>
+<p>设备运行时并未在 CUDA 执行模型中引入任何新的并发保证。也就是说，设备上的任意数量的不同线程块之间都不保证一定能够并发执行。</p>
+<p>这种缺乏并发保证的特性同样适用于父网格与其子网格之间。当父网格启动一个子网格时，只要流依赖得到满足且硬件资源可用，子网格就<em>可能</em>开始执行，但在父网格到达隐式同步点之前，<strong>并不保证</strong>子网格一定会开始执行。</p>
+<p>并发程度会随设备配置、应用程序工作负载以及运行时调度的不同而变化。因此，依赖不同线程块之间的任何并发性都是不安全的。</p>
+<hr>
+<h2 id="4213-内存一致性与连贯性memory-coherence-and-consistency">4.21.3 内存一致性与连贯性（Memory Coherence and Consistency）</h2>
+<p>父网格与子网格共享相同的全局内存（Global Memory）和常量内存（Constant Memory）存储空间，但各自拥有独立的局部内存（Local Memory）和共享内存（Shared Memory）。下表列出了父网格与子网格是否能够通过相同的指针访问各类内存空间。子网格永远无法访问父网格的局部内存或共享内存，父网格也同样无法访问子网格的局部内存或共享内存。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>内存空间（Memory Space）</th>
+<th>父/子网格能否使用相同指针？（Parent/Child use same pointers?）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>全局内存（Global Memory）</td>
+<td>是（Yes）</td>
+</tr>
+<tr>
+<td>映射内存（Mapped Memory）</td>
+<td>是（Yes）</td>
+</tr>
+<tr>
+<td>局部内存（Local Memory）</td>
+<td>否（No）</td>
+</tr>
+<tr>
+<td>共享内存（Shared Memory）</td>
+<td>否（No）</td>
+</tr>
+<tr>
+<td>纹理内存（Texture Memory）</td>
+<td>是，仅限只读（Yes (read-only)）</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="42131-全局内存global-memory">4.21.3.1 全局内存（Global Memory）</h3>
+<p>父网格与子网格对全局内存拥有连贯（Coherent）的访问能力，但在父子之间仅提供<strong>弱一致性</strong>（Weak Consistency）保证。在子网格的整个执行周期中，其内存视图与父线程完全一致的时刻仅有一个：<strong>父线程调用并启动该子网格的瞬间</strong>。</p>
+<p>父线程在启动子网格之前执行的所有全局内存操作，对该子网格均可见。随着设备端 <code>cudaDeviceSynchronize()</code> 的移除，父网格中已无法访问子网格线程所做的内存修改。在父网格退出之前，访问子网格线程所做修改的唯一途径，是向 <code>cudaStreamTailLaunch</code> 流启动一个尾部核函数（Tail Kernel）。</p>
+<p>在下面的示例中，执行 <code>child_launch</code> 的子网格仅保证能看到在子网格启动之前对 <code>data</code> 所做的修改。由于是父网格的 0 号线程（<code>threadIdx.x == 0</code>）执行了子网格启动，子网格将与父网格 0 号线程所看到的内存视图保持一致。得益于前面的 <code>__syncthreads()</code> 调用，子网格能够保证看到 <code>data[0]=0</code>、<code>data[1]=1</code>、……、<code>data[255]=255</code>（如果没有该 <code>__syncthreads()</code> 调用，则仅保证子网格能看到 <code>data[0]=0</code>）。由于子网格仅在隐式同步点保证完成返回，子网格线程对内存所做的修改永远无法保证对父网格自身可见。为了访问 <code>child_launch</code> 的修改结果，示例向 <code>cudaStreamTailLaunch</code> 流启动了一个 <code>tail_launch</code> 核函数。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">tail_launch</span><span class="hljs-params">(<span class="hljs-type">int</span> *data)</span> </span>{
+   data[threadIdx.x] = data[threadIdx.x]<span class="hljs-number">+1</span>;
+}
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">child_launch</span><span class="hljs-params">(<span class="hljs-type">int</span> *data)</span> </span>{
+   data[threadIdx.x] = data[threadIdx.x]<span class="hljs-number">+1</span>;
+}
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">parent_launch</span><span class="hljs-params">(<span class="hljs-type">int</span> *data)</span> </span>{
+   data[threadIdx.x] = threadIdx.x;
+
+   __syncthreads();
+
+   <span class="hljs-keyword">if</span> (threadIdx.x == <span class="hljs-number">0</span>) {
+       child_launch&lt;&lt;&lt; <span class="hljs-number">1</span>, <span class="hljs-number">256</span> &gt;&gt;&gt;(data);
+       tail_launch&lt;&lt;&lt; <span class="hljs-number">1</span>, <span class="hljs-number">256</span>, <span class="hljs-number">0</span>, cudaStreamTailLaunch &gt;&gt;&gt;(data);
+   }
+}
+
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">host_launch</span><span class="hljs-params">(<span class="hljs-type">int</span> *data)</span> </span>{
+    parent_launch&lt;&lt;&lt; <span class="hljs-number">1</span>, <span class="hljs-number">256</span> &gt;&gt;&gt;(data);
+}
+</code></pre>
+<h3 id="42132-映射内存mapped-memory">4.21.3.2 映射内存（Mapped Memory）</h3>
+<p>映射系统内存（Mapped System Memory）与全局内存具有完全相同的连贯性与一致性保证，并遵循上述所有语义。核函数不能在设备端自行分配或释放映射内存，但可以使用由主机程序传入的指向映射内存的指针。</p>
+<h3 id="42133-共享内存与局部内存shared-and-local-memory">4.21.3.3 共享内存与局部内存（Shared and Local Memory）</h3>
+<p>共享内存和局部内存分别私有于单个线程块或单个线程，在父网格与子网格之间既不可见也不连贯。在对象所属作用域之外引用位于共享内存或局部内存中的对象将引发未定义行为，并可能导致运行时错误。</p>
+<p>NVIDIA 编译器会尽可能检测是否将指向局部内存或共享内存的指针作为参数传递给核函数启动，并在检测到时发出警告。在运行时，程序员也可以使用 <code>__isGlobal()</code> 内建函数（Intrinsic）判断某个指针是否指向全局内存，从而确认其是否可以安全地传递给子网格启动。</p>
+<p>调用 <code>cudaMemcpy*Async()</code> 或 <code>cudaMemset*Async()</code> 时，设备运行时可能会为了保持流语义而在设备端隐式启动新的子核函数。因此，将共享内存或局部内存指针传递给这些异步内存拷贝/填充 API 是非法的，调用将返回错误。</p>
+<h3 id="42134-局部内存local-memory">4.21.3.4 局部内存（Local Memory）</h3>
+<p>局部内存是单个正在执行的线程的私有存储空间，在该线程外部不可见。在启动子核函数时，将指向局部内存的指针作为启动参数传递是非法的。在子网格中解引用此类局部内存指针的结果是未定义的。</p>
+<p>例如，下面的代码是非法的，如果 <code>child_launch</code> 访问了 <code>x_array</code>，将会导致未定义行为：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-type">int</span> x_array[<span class="hljs-number">10</span>];       <span class="hljs-comment">// Creates x_array in parent&#x27;s local memory</span>
+child_launch&lt;&lt;&lt; <span class="hljs-number">1</span>, <span class="hljs-number">1</span> &gt;&gt;&gt;(x_array);
+</code></pre>
+<p>程序员有时很难察觉某个变量何时会被编译器放置到局部内存中。作为一般准则，凡是准备传递给子核函数的存储空间，都应当显式地从全局内存堆中分配——例如通过 <code>cudaMalloc()</code>、<code>new()</code>，或者在全局作用域中声明为 <code>__device__</code> 变量。示例如下：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Correct - &quot;value&quot; is global storage</span>
+__device__ <span class="hljs-type">int</span> value;
+<span class="hljs-function">__device__ <span class="hljs-type">void</span> <span class="hljs-title">x</span><span class="hljs-params">()</span> </span>{
+    value = <span class="hljs-number">5</span>;
+    child&lt;&lt;&lt; <span class="hljs-number">1</span>, <span class="hljs-number">1</span> &gt;&gt;&gt;(&amp;value);
+}
+</code></pre>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Invalid - &quot;value&quot; is local storage</span>
+<span class="hljs-function">__device__ <span class="hljs-type">void</span> <span class="hljs-title">y</span><span class="hljs-params">()</span> </span>{
+    <span class="hljs-type">int</span> value = <span class="hljs-number">5</span>;
+    child&lt;&lt;&lt; <span class="hljs-number">1</span>, <span class="hljs-number">1</span> &gt;&gt;&gt;(&amp;value);
+}
+</code></pre>
+<h4>4.21.3.4.1 纹理内存（Texture Memory）</h4>
+<p>对纹理所映射的底层全局内存区域执行写操作时，相对于纹理读取访问而言是不连贯的（Incoherent）。纹理内存的连贯性仅在<strong>子网格启动时</strong>以及<strong>子网格完成时</strong>强制刷新保证。这意味着：在启动子核函数之前对全局内存进行的写入，会反映在子网格的纹理内存读取中。与前述全局内存类似，子网格对内存的写入永远无法保证反映在父网格的纹理内存读取中。在父网格退出之前，访问子网格线程所做修改的唯一方法是通过向 <code>cudaStreamTailLaunch</code> 流启动核函数。父网格与子网格的并发访问可能会导致读到不一致的数据。</p>
+<hr>
+<h2 id="4214-编程接口programming-interface">4.21.4 编程接口（Programming Interface）</h2>
+<h3 id="42141-基础示例basics">4.21.4.1 基础示例（Basics）</h3>
+<p>以下示例展示了一个结合动态并行的简单 <em>Hello World</em> 程序：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;stdio.h&gt;</span></span>
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">childKernel</span><span class="hljs-params">()</span>
+</span>{
+    <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Hello &quot;</span>);
+}
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">tailKernel</span><span class="hljs-params">()</span>
+</span>{
+    <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;World!\n&quot;</span>);
+}
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">parentKernel</span><span class="hljs-params">()</span>
+</span>{
+    <span class="hljs-comment">// launch child</span>
+    childKernel&lt;&lt;&lt;<span class="hljs-number">1</span>,<span class="hljs-number">1</span>&gt;&gt;&gt;();
+    <span class="hljs-keyword">if</span> (cudaSuccess != <span class="hljs-built_in">cudaGetLastError</span>()) {
+        <span class="hljs-keyword">return</span>;
+    }
+
+    <span class="hljs-comment">// launch tail into cudaStreamTailLaunch stream</span>
+    <span class="hljs-comment">// implicitly synchronizes: waits for child to complete</span>
+    tailKernel&lt;&lt;&lt;<span class="hljs-number">1</span>,<span class="hljs-number">1</span>,<span class="hljs-number">0</span>,cudaStreamTailLaunch&gt;&gt;&gt;();
+
+}
+
+<span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">main</span><span class="hljs-params">(<span class="hljs-type">int</span> argc, <span class="hljs-type">char</span> *argv[])</span>
+</span>{
+    <span class="hljs-comment">// launch parent</span>
+    parentKernel&lt;&lt;&lt;<span class="hljs-number">1</span>,<span class="hljs-number">1</span>&gt;&gt;&gt;();
+    <span class="hljs-keyword">if</span> (cudaSuccess != <span class="hljs-built_in">cudaGetLastError</span>()) {
+        <span class="hljs-keyword">return</span> <span class="hljs-number">1</span>;
+    }
+
+    <span class="hljs-comment">// wait for parent to complete</span>
+    <span class="hljs-keyword">if</span> (cudaSuccess != <span class="hljs-built_in">cudaDeviceSynchronize</span>()) {
+        <span class="hljs-keyword">return</span> <span class="hljs-number">2</span>;
+    }
+
+    <span class="hljs-keyword">return</span> <span class="hljs-number">0</span>;
+}
+</code></pre>
+<p>该程序可以通过以下命令行指令一步完成编译与链接：</p>
+<pre><code class="hljs language-text">$ nvcc -arch=sm_75 -rdc=true hello_world.cu -o hello -lcudadevrt
+</code></pre>
+<h3 id="42142-面向-cdp-的-c-语言接口c-language-interface-for-cdp">4.21.4.2 面向 CDP 的 C++ 语言接口（C++ Language Interface for CDP）</h3>
+<p>供使用 CUDA C++ 动态并行的核函数所调用的语言接口与 API 统称为 <strong>CUDA 设备运行时</strong>（CUDA Device Runtime）。</p>
+<p>在尽可能的情况下，设备运行时保留了主机端 CUDA 运行时 API 的语法和语义，以便于同时在主机端和设备端环境中运行的例程能够轻松实现代码复用。</p>
+<p>与 CUDA C++ 中的所有其他代码一样，此处介绍的 API 与代码均是<strong>按单线程执行</strong>（Per-thread）的。这使得每个线程都可以独立地做出动态决策，决定下一步要启动什么核函数或执行什么操作。调用任何设备运行时 API 均<strong>不要求线程块内线程之间进行同步</strong>，这意味着设备运行时 API 函数可以在任意发生控制流分化（Divergent）的核函数代码中安全调用，而不会引发死锁。</p>
+<h4>4.21.4.2.1 设备端核函数启动（Device-Side Kernel Launch）</h4>
+<p>设备端可以使用标准的 CUDA <code>&lt;&lt;&lt; &gt;&gt;&gt;</code> 语法启动核函数：</p>
+<pre><code class="hljs language-cpp">kernel_name&lt;&lt;&lt; Dg, Db, Ns, S &gt;&gt;&gt;([kernel arguments]);
+</code></pre>
+<ul>
+<li><code>Dg</code>：<code>dim3</code> 类型，用于指定网格的维度和大小（线程块数量）。</li>
+<li><code>Db</code>：<code>dim3</code> 类型，用于指定每个线程块的维度和大小（每个块内的线程数）。</li>
+<li><code>Ns</code>：<code>size_t</code> 类型，用于指定本次调用为每个线程块动态分配的共享内存字节数（位于静态分配共享内存之外）。<code>Ns</code> 为可选参数，默认值为 <code>0</code>。</li>
+<li><code>S</code>：<code>cudaStream_t</code> 类型，用于指定与本次启动关联的流。该流必须是在当前发起调用的同一个网格内分配的。<code>S</code> 为可选参数，默认值为空流（<code>NULL</code> stream）。</li>
+</ul>
+<h5>4.21.4.2.1.1 启动的异步性（Launches are Asynchronous）</h5>
+<p>与主机端启动完全相同，所有设备端核函数启动相对于发起启动的线程而言都是<strong>异步的</strong>（Asynchronous）。也就是说，<code>&lt;&lt;&lt;&gt;&gt;&gt;</code> 启动指令会立即返回，发起线程会继续执行后续指令，直到抵达某个隐式启动同步点——例如向 <code>cudaStreamTailLaunch</code> 流（尾部启动流，The Tail Launch Stream）提交的核函数处。子网格在启动后的任意时刻都可能开始执行，但在发起线程抵达隐式启动同步点之前，并不保证子网格一定会开始运行。</p>
+<p>同样与主机端启动类似，提交到不同流中的工作可以并发运行，但实际并发性并不受保证。任何依赖子核函数之间必然并发执行的程序都不受 CUDA 编程模型支持，并且会产生未定义行为。</p>
+<h5>4.21.4.2.1.2 启动环境配置（Launch Environment Configuration）</h5>
+<p>所有全局设备配置项（例如由 <code>cudaDeviceGetCacheConfig()</code> 返回的共享内存与 L1 缓存划分配置，以及由 <code>cudaDeviceGetLimit()</code> 返回的各类设备限制）都会直接从父网格继承。同样，诸如线程栈大小（Stack Size）之类的设备限制也将保持已配置的值不变。</p>
+<p>对于主机端启动的核函数，从主机端设置的单核函数专属配置（Per-kernel Configuration）优先级高于全局配置。当该核函数改为从设备端启动时，这些单核函数专属配置依然生效。设备端不支持重新配置核函数的运行环境。</p>
+<h4>4.21.4.2.2 事件（Events）</h4>
+<p>设备端仅支持 CUDA 事件的<strong>跨流同步</strong>（Inter-stream Synchronization）能力。这意味着支持 <code>cudaStreamWaitEvent()</code>，但<strong>不支持</strong> <code>cudaEventSynchronize()</code>、<code>cudaEventElapsedTime()</code> 和 <code>cudaEventQuery()</code>。由于不支持 <code>cudaEventElapsedTime()</code>，设备端事件必须通过 <code>cudaEventCreateWithFlags()</code> 创建，且必须传入 <code>cudaEventDisableTiming</code> 标志位。</p>
+<p>与流类似，事件对象可以在创建它的网格内被所有线程共享，但仅限于该网格局部有效，不得传递给其他核函数。事件句柄在不同网格之间不保证唯一，因此在非创建网格中使用某个事件句柄会导致未定义行为。</p>
+<h4>4.21.4.2.3 同步（Synchronization）</h4>
+<p>如果调用线程需要与其他线程所启动的子网格进行同步，应用程序必须自行执行充分的线程间同步（例如借助 CUDA 事件）。</p>
+<p>由于无法从父线程显式同步子网格的工作，因此不存在任何方法能够保证子网格中发生的状态变更对父网格内的线程可见。</p>
+<h4>4.21.4.2.4 设备管理（Device Management）</h4>
+<p>核函数只能控制其当前所运行的这一个设备。这意味着设备运行时不支持 <code>cudaSetDevice()</code> 等切换设备的 API。在 GPU 上通过 <code>cudaGetDevice()</code> 返回的当前活动设备编号与主机系统看到的设备编号完全一致。<code>cudaDeviceGetAttribute()</code> 可以查询其他设备的信息，因为该 API 允许将目标设备 ID 作为参数显式传入。注意，设备运行时不提供打包式的 <code>cudaGetDeviceProperties()</code> API——各项设备属性必须逐一单独查询。</p>
+<hr>
+<h2 id="4215-编程指南programming-guidelines">4.21.5 编程指南（Programming Guidelines）</h2>
+<h3 id="42151-性能performance">4.21.5.1 性能（Performance）</h3>
+<h4>4.21.5.1.1 启用动态并行的核函数开销（Dynamic-parallelism-enabled Kernel Overhead）</h4>
+<p>在控制动态启动时处于活跃状态的系统软件，可能会对当时正在运行的<strong>任何核函数</strong>都引入一定开销，无论该核函数自身是否实际发起了子核函数启动。这种开销源自设备运行时的执行追踪与管理软件，并可能导致整体性能下降。通常而言，只要应用程序链接了设备运行时库（<code>cudadevrt</code>），就会产生此类开销。</p>
+<h3 id="42152-实现约束与限制implementation-restrictions-and-limitations">4.21.5.2 实现约束与限制（Implementation Restrictions and Limitations）</h3>
+<p>动态并行严格保证本文档中描述的所有语义；然而，某些硬件和软件资源属于具体实现相关的受限资源，它们会限制使用设备运行时的程序规模、性能及其他行为特性。</p>
+<h4>4.21.5.2.1 运行时（Runtime）</h4>
+<h5>4.21.5.2.1.1 内存占用（Memory Footprint）</h5>
+<p>设备运行时系统软件会为各类管理用途预留显存空间，尤其是用于追踪待处理网格启动（Pending Grid Launches）的预留池。开发者可通过配置选项来缩减这部分预留内存的大小，以换取相应的启动数量上限约束（详见下方的配置选项说明）。</p>
+<h5>4.21.5.2.1.2 待处理核函数启动（Pending Kernel Launches）</h5>
+<p>每当一个核函数被启动时，与其关联的所有配置和参数数据都必须一直被追踪，直到该核函数执行完毕。这些数据存放在一个由系统管理的<strong>启动池</strong>（Launch Pool）中。</p>
+<p>这个固定大小启动池的容量可以在主机端通过调用 <code>cudaDeviceSetLimit()</code> 并指定 <code>cudaLimitDevRuntimePendingLaunchCount</code> 来进行配置。</p>
+<h3 id="42153-兼容性与互操作性compatibility-and-interoperability">4.21.5.3 兼容性与互操作性（Compatibility and Interoperability）</h3>
+<p>CDP2 是当前默认模式。在计算能力低于 9.0 的设备上，编译函数时可通过添加 <code>-DCUDA_FORCE_CDP1_IF_SUPPORTED</code> 选项退出 CDP2 并回退至 CDP1。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>维度</th>
+<th>使用 CUDA 12.0 及更新版本编译的函数（默认）</th>
+<th>使用 CUDA 12.0 之前版本编译，或使用 CUDA 12.0 及更新版本并指定 <code>-DCUDA_FORCE_CDP1_IF_SUPPORTED</code> 编译的函数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>编译阶段（Compilation）</strong></td>
+<td>如果设备端代码引用了 <code>cudaDeviceSynchronize</code>，则产生编译错误。</td>
+<td>如果代码引用了 <code>cudaStreamTailLaunch</code> 或 <code>cudaStreamFireAndForget</code>，则产生编译错误。如果设备端代码引用了 <code>cudaDeviceSynchronize</code> 且目标架构编译为 <code>sm_90</code> 或更新架构，则产生编译错误。</td>
+</tr>
+<tr>
+<td><strong>计算能力 &lt; 9.0</strong></td>
+<td>使用新接口（CDP2）。</td>
+<td>使用旧接口（CDP1）。</td>
+</tr>
+<tr>
+<td><strong>计算能力 ≥ 9.0</strong></td>
+<td>使用新接口（CDP2）。</td>
+<td>使用新接口（CDP2）。如果函数在设备端代码中引用了 <code>cudaDeviceSynchronize</code>，则在加载该函数时会返回 <code>cudaErrorSymbolNotFound</code>（当代码针对计算能力低于 9.0 的架构编译，但通过 JIT 在计算能力 9.0 或更高的设备上运行时可能发生此情况）。</td>
+</tr>
+</tbody>
+</table></div>
+<p>使用 CDP1 的函数与使用 CDP2 的函数可以在同一个 CUDA 上下文（Context）中同时加载并运行。CDP1 函数能够使用 CDP1 特有功能（例如设备端 <code>cudaDeviceSynchronize</code>），而 CDP2 函数能够使用 CDP2 特有功能（例如尾部启动 <code>cudaStreamTailLaunch</code> 与即发即忘启动 <code>cudaStreamFireAndForget</code>）。</p>
+<p><strong>使用 CDP1 的函数不能启动使用 CDP2 的函数，反之亦然。</strong> 如果某个采用 CDP1 的函数在其调用图（Call Graph）中包含了采用 CDP2 的函数（或相反），在函数加载阶段将返回 <code>cudaErrorCdpVersionMismatch</code> 错误。</p>
+<p>旧版 CDP1 的具体行为未包含在本文档中。有关 CDP1 的信息，请参阅旧版《CUDA 编程指南》。</p>
+<hr>
+<h2 id="4216-从-ptx-发起设备端启动device-side-launch-from-ptx">4.21.6 从 PTX 发起设备端启动（Device-side Launch from PTX）</h2>
+<p>前几节讨论了如何通过 CUDA 设备运行时实现动态并行。动态并行同样可以直接从 <strong>PTX</strong>（Parallel Thread Execution）层面发起。面向以 PTX 为编译目标、并计划在其编程语言中支持动态并行的语言与编译器实现者，本节提供了在 PTX 级别支持核函数启动的底层技术细节。</p>
+<h3 id="42161-核函数启动-apikernel-launch-apis">4.21.6.1 核函数启动 API（Kernel Launch APIs）</h3>
+<p>设备端核函数启动可通过 PTX 层可访问的两个 API 实现：<code>cudaLaunchDevice()</code> 和 <code>cudaGetParameterBuffer()</code>。<code>cudaLaunchDevice()</code> 使用由 <code>cudaGetParameterBuffer()</code> 获取并已填充目标核函数实参的参数缓冲区（Parameter Buffer）来启动指定核函数。如果待启动的核函数不接受任何参数，则参数缓冲区可直接传为 <code>NULL</code>，无需调用 <code>cudaGetParameterBuffer()</code>。</p>
+<h4>4.21.6.1.1 <code>cudaLaunchDevice</code></h4>
+<p>在 PTX 级别，使用 <code>cudaLaunchDevice()</code> 之前必须按以下形式进行声明（依据地址位宽选择对应的声明形式；此处展示 64 位地址形式）：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// PTX-level Declaration of cudaLaunchDevice() when .address_size is 64</span>
+.<span class="hljs-keyword">extern</span> .<span class="hljs-built_in">func</span>(.param .b32 func_retval0) <span class="hljs-built_in">cudaLaunchDevice</span>
+(
+  .param .b64 func,
+  .param .b64 parameterBuffer,
+  .param .align <span class="hljs-number">4</span> .b8 gridDimension[<span class="hljs-number">12</span>],
+  .param .align <span class="hljs-number">4</span> .b8 blockDimension[<span class="hljs-number">12</span>],
+  .param .b32 sharedMemSize,
+  .param .b64 stream
+)
+;
+</code></pre>
+<p>下方所示的 CUDA C++ 级声明映射到上述 PTX 级声明之一，定义于系统头文件 <code>cuda_device_runtime_api.h</code> 中。该函数的具体实现位于 <code>cudadevrt</code> 系统库中，使用设备端核函数启动功能的程序必须链接此库。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// CUDA-level declaration of cudaLaunchDevice()</span>
+<span class="hljs-keyword">extern</span> <span class="hljs-string">&quot;C&quot;</span> <span class="hljs-function">__device__
+cudaError_t <span class="hljs-title">cudaLaunchDevice</span><span class="hljs-params">(<span class="hljs-type">void</span> *func, <span class="hljs-type">void</span> *parameterBuffer,
+                             dim3 gridDimension, dim3 blockDimension,
+                             <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> sharedMemSize,
+                             cudaStream_t stream)</span></span>;
+</code></pre>
+<p>第一个参数是指向待启动核函数的指针；第二个参数是存放该核函数实际参数的参数缓冲区指针（参数缓冲区的内存布局见下文“参数缓冲区布局”一节）。其余参数指定了本次启动的配置信息，包括网格维度（<code>gridDimension</code>）、线程块维度（<code>blockDimension</code>）、动态共享内存字节数（<code>sharedMemSize</code>）以及关联的 CUDA 流（<code>stream</code>）；关于启动配置的详细说明请参阅核函数配置相关章节。</p>
+<h4>4.21.6.1.2 <code>cudaGetParameterBuffer</code></h4>
+<p>在 PTX 级别，使用 <code>cudaGetParameterBuffer()</code> 之前同样必须依据地址位宽按如下形式进行声明（此处展示 64 位地址形式）：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// PTX-level Declaration of cudaGetParameterBuffer() when .address_size is 64</span>
+.<span class="hljs-keyword">extern</span> .<span class="hljs-built_in">func</span>(.param .b64 func_retval0) <span class="hljs-built_in">cudaGetParameterBuffer</span>
+(
+  .param .b64 alignment,
+  .param .b64 size
+)
+;
+</code></pre>
+<p>以下 CUDA C++ 级声明映射到上述 PTX 级声明：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// CUDA-level Declaration of cudaGetParameterBuffer()</span>
+<span class="hljs-keyword">extern</span> <span class="hljs-string">&quot;C&quot;</span> <span class="hljs-function">__device__
+<span class="hljs-type">void</span> *<span class="hljs-title">cudaGetParameterBuffer</span><span class="hljs-params">(<span class="hljs-type">size_t</span> alignment, <span class="hljs-type">size_t</span> size)</span></span>;
+</code></pre>
+<p>第一个参数指定参数缓冲区的对齐要求（Alignment），第二个参数指定所需的字节大小（Size）。在当前实现中，<code>cudaGetParameterBuffer()</code> 返回的参数缓冲区始终保证为 <strong>64 字节对齐</strong>，且对齐要求参数实际上会被忽略。不过，官方仍建议传入正确的对齐要求值——即待放入参数缓冲区的所有参数中的最大对齐要求——以确保代码在未来架构与版本中的可移植性。</p>
+<h3 id="42162-参数缓冲区布局parameter-buffer-layout">4.21.6.2 参数缓冲区布局（Parameter Buffer Layout）</h3>
+<p>参数缓冲区中<strong>禁止对参数进行重排</strong>（Parameter Reordering），并且放入参数缓冲区的每一个参数都必须满足对齐要求。具体而言，每个参数必须放置在参数缓冲区的第 $n$ 个字节处，其中 $n$ 是<strong>大于前一个参数所占最后一个字节偏移量的、当前参数大小的最小整数倍</strong>。参数缓冲区的最大容量为 <strong>4 KB</strong>。</p>
+<p>关于 CUDA 编译器所生成 PTX 代码的更详细说明，请参阅《PTX 3.5 规范》（PTX-3.5 Specification）。</p>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../04-20-extended-gpu-memory/"><span class="pager-dir">← 上一节 (4.20)</span><span class="pager-title">4.20 扩展 GPU 内存 (EGM)</span></a>
+        <a class="pager-card next" href="../04-22-graphics-interop/"><span class="pager-dir">下一节 (4.22) →</span><span class="pager-title">4.22 图形 API 互操作</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#4211-简介introduction">4.21.1 简介（Introduction）</a></li><li class="toc-h3"><a href="#42111-概述overview">4.21.1.1 概述（Overview）</a></li><li class="toc-h2"><a href="#4212-执行环境execution-environment">4.21.2 执行环境（Execution Environment）</a></li><li class="toc-h3"><a href="#42121-父网格与子网格parent-and-child-grids">4.21.2.1 父网格与子网格（Parent and Child Grids）</a></li><li class="toc-h3"><a href="#42122-cuda-原语的作用域scope-of-cuda-primitives">4.21.2.2 CUDA 原语的作用域（Scope of CUDA Primitives）</a></li><li class="toc-h3"><a href="#42123-流与事件streams-and-events">4.21.2.3 流与事件（Streams and Events）</a></li><li class="toc-h3"><a href="#42124-执行顺序与并发性ordering-and-concurrency">4.21.2.4 执行顺序与并发性（Ordering and Concurrency）</a></li><li class="toc-h2"><a href="#4213-内存一致性与连贯性memory-coherence-and-consistency">4.21.3 内存一致性与连贯性（Memory Coherence and Consistency）</a></li><li class="toc-h3"><a href="#42131-全局内存global-memory">4.21.3.1 全局内存（Global Memory）</a></li><li class="toc-h3"><a href="#42132-映射内存mapped-memory">4.21.3.2 映射内存（Mapped Memory）</a></li><li class="toc-h3"><a href="#42133-共享内存与局部内存shared-and-local-memory">4.21.3.3 共享内存与局部内存（Shared and Local Memory）</a></li><li class="toc-h3"><a href="#42134-局部内存local-memory">4.21.3.4 局部内存（Local Memory）</a></li><li class="toc-h2"><a href="#4214-编程接口programming-interface">4.21.4 编程接口（Programming Interface）</a></li><li class="toc-h3"><a href="#42141-基础示例basics">4.21.4.1 基础示例（Basics）</a></li><li class="toc-h3"><a href="#42142-面向-cdp-的-c-语言接口c-language-interface-for-cdp">4.21.4.2 面向 CDP 的 C++ 语言接口（C++ Language Interface for CDP）</a></li><li class="toc-h2"><a href="#4215-编程指南programming-guidelines">4.21.5 编程指南（Programming Guidelines）</a></li><li class="toc-h3"><a href="#42151-性能performance">4.21.5.1 性能（Performance）</a></li><li class="toc-h3"><a href="#42152-实现约束与限制implementation-restrictions-and-limitations">4.21.5.2 实现约束与限制（Implementation Restrictions and Limitations）</a></li><li class="toc-h3"><a href="#42153-兼容性与互操作性compatibility-and-interoperability">4.21.5.3 兼容性与互操作性（Compatibility and Interoperability）</a></li><li class="toc-h2"><a href="#4216-从-ptx-发起设备端启动device-side-launch-from-ptx">4.21.6 从 PTX 发起设备端启动（Device-side Launch from PTX）</a></li><li class="toc-h3"><a href="#42161-核函数启动-apikernel-launch-apis">4.21.6.1 核函数启动 API（Kernel Launch APIs）</a></li><li class="toc-h3"><a href="#42162-参数缓冲区布局parameter-buffer-layout">4.21.6.2 参数缓冲区布局（Parameter Buffer Layout）</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

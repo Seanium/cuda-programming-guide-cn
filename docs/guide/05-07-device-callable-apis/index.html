@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>5.7 设备端可调用 API 与内建原语（Device-Callable APIs &amp; Intrinsics） · 交互精学版 · CUDA Programming Guide</title>
+  <meta name="description" content="Warp Vote/Match/Shuffle、位操作、Fence、时钟计数器与设备端 printf/malloc" />
+  <link rel="stylesheet" href="../../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>交互精学版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="./" class="active">交互精学版</a>
+        <a href="../../05-07-device-callable-apis/" class="">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link active" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">5.7 · 交互精学版</div>
+        <h1 class="chapter-title">5.7 设备端可调用 API 与内建原语（Device-Callable APIs &amp; Intrinsics）</h1>
+        <p class="chapter-subtitle">Warp Vote/Match/Shuffle、位操作、Fence、时钟计数器与设备端 printf/malloc</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../../05-07-device-callable-apis/">切换至完整译文版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>本精学指南围绕 <strong>CUDA 设备端可调用 API 与硬件原语（Section 5.7）</strong> 展开系统级拆解。传统 CUDA C++ 代码高度依赖编译器将高级语句翻译为 SASS 指令，但在大模型推理（INT4/FP4/FP8 反量化、FlashAttention 异步流水线）、高性能 GEMM、稀疏流压缩与动态任务图调度等极限场景下，开发者必须直接驾驭底层硬件原语：<strong>异步内存屏障（<code>__mbarrier_*</code>）、异步全局-共享拷贝流水线（<code>__pipeline_*</code> / <code>LDGSTS</code>）、协作组硬件集合原语（<code>REDUX</code> / <code>MATCH</code> / <code>DSMEM</code>）、设备端运行时续体调度（CDP2 <code>cudaStreamTailLaunch</code>）以及 PTX/SASS 级计算、位操作与缓存控制内建函数</strong>。</p>
+<h2 id="1-架构定位与系统级原语全景">1. 架构定位与系统级原语全景</h2>
+<p>在现代 NVIDIA GPU（Ampere / Hopper / Blackwell）的微架构中，SM 内部并非单一标量流水线，而是由 <strong>INT32/FP32 ALU、Tensor Core、SFU、LSU（含 <code>LDGSTS</code> 异步引擎）、Warp 集合硬件单元（<code>REDUX</code> / <code>VOTE</code> / <code>SHFL</code>）以及共享内存硬件屏障单元（<code>mbarrier</code>）</strong> 协同构成的异构执行引擎。设备端 API 与 Intrinsics 的核心价值在于：<strong>跳过高级语言的抽象损耗，将软件语义 1:1 绑定到特定的硬件执行单元与 SASS 指令</strong>。</p>
+<h3 id="11-cuda-设备端原语-ptx-sass-指令映射全景表">1.1 CUDA 设备端原语 → PTX / SASS 指令映射全景表</h3>
+<p>下表将 Section 5.7 涉及的同步/流水线/协作组 API，以及高性能 Kernel 中最关键的字节重排、位操作、向量半精度算术与缓存控制 Intrinsics 直接映射至底层 PTX 与 SASS 指令：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>类别</th>
+<th>CUDA C++ API / Intrinsic</th>
+<th>对应 PTX 指令</th>
+<th>典型 SASS 指令</th>
+<th>硬件微架构作用与性能关键点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>硬件异步屏障</strong></td>
+<td><code>__mbarrier_init</code> / <code>__mbarrier_inval</code></td>
+<td><code>mbarrier.init.shared</code> / <code>mbarrier.inval.shared</code></td>
+<td><code>MEMBAR</code> / 硬件 SMEM 屏障初始化</td>
+<td>在 SMEM 分配 64-bit 硬件屏障状态机（含预期计数、待到达计数、1-bit Phase Parity）</td>
+</tr>
+<tr>
+<td><strong>硬件异步屏障</strong></td>
+<td><code>__mbarrier_arrive</code> / <code>__mbarrier_try_wait_parity</code></td>
+<td><code>mbarrier.arrive.shared</code> / <code>mbarrier.try_wait.parity</code></td>
+<td><code>SYNCS.ARRIVE</code> / <code>SYNCS.PHASECHK</code> + 休眠</td>
+<td>Split-phase 到达-等待分离；<code>try_wait</code> 可挂起 Warp 释放发射槽与功耗，避免自旋忙等</td>
+</tr>
+<tr>
+<td><strong>异步拷贝流水线</strong></td>
+<td><code>__pipeline_memcpy_async(..., 16, zfill)</code></td>
+<td><code>cp.async.cg.shared.global</code></td>
+<td><code>LDGSTS.E.BYPASS.LTC128B.128</code></td>
+<td><strong>彻底绕过寄存器堆（RF）</strong>，经 L2 直接写入 SMEM；16B 模式可旁路 L1（<code>.cg</code>）并支持硬件零填充</td>
+</tr>
+<tr>
+<td><strong>异步拷贝流水线</strong></td>
+<td><code>__pipeline_commit</code> / <code>__pipeline_wait_prior(N)</code></td>
+<td><code>cp.async.commit_group</code> / <code>cp.async.wait_group N</code></td>
+<td><code>LDGDEPBAR</code> / <code>DEPBAR.LE SB0, N</code></td>
+<td>以硬件记分牌（Scoreboard）追踪批次，仅等待 <code>L - N</code> 之前的批次完成，隐藏 GMEM 延迟</td>
+</tr>
+<tr>
+<td><strong>Warp 硬件规约</strong></td>
+<td><code>cg::reduce(tile, val, cg::plus&lt;int&gt;())</code></td>
+<td><code>redux.sync.add.s32</code></td>
+<td><code>REDUX.SUM.S32</code></td>
+<td>CC 8.0+ 专用规约树硬件，单条指令完成 32 线程 4B 整型规约（替代 5 轮 <code>SHFL</code>）</td>
+</tr>
+<tr>
+<td><strong>Warp 聚合划分</strong></td>
+<td><code>cg::labeled_partition</code> / <code>__match_any_sync</code></td>
+<td><code>match.any.sync.b32</code></td>
+<td><code>MATCH.ANY</code></td>
+<td>CC 7.0+ 硬件全相联比较器，单指令输出持有相同键值线程的 32-bit 掩码</td>
+</tr>
+<tr>
+<td><strong>Warp 寄存器洗牌</strong></td>
+<td><code>tile.shfl_xor</code> / <code>__shfl_xor_sync</code></td>
+<td><code>shfl.sync.bfly.b32</code></td>
+<td><code>SHFL.BFLY</code></td>
+<td>线程间通过 Crossbar 直接交换寄存器，零 SMEM 带宽占用</td>
+</tr>
+<tr>
+<td><strong>字节重排 / 视频</strong></td>
+<td><code>__byte_perm(x, y, selector)</code></td>
+<td><code>prmt.b32</code></td>
+<td><code>PRMT</code></td>
+<td>从 8 个输入字节中任选 4 字节重组为 32-bit 寄存器，低比特权重解包核心指令</td>
+</tr>
+<tr>
+<td><strong>整型点积加速</strong></td>
+<td><code>__dp4a(a, b, c)</code></td>
+<td><code>dp4a.s32.s32</code></td>
+<td><code>IDP4A</code> / <code>IMMA</code></td>
+<td>单周期完成 4 对 INT8 乘加累加至 INT32，4× INT8 吞吐</td>
+</tr>
+<tr>
+<td><strong>位级操作原语</strong></td>
+<td><code>__popc</code> / <code>__clz</code> / <code>__brev</code> / <code>__funnelshift_l</code></td>
+<td><code>popc.b32</code> / <code>clz.b32</code> / <code>brev.b32</code> / <code>shf.l.wrap</code></td>
+<td><code>POPC</code> / <code>FLO</code> / <code>BREV</code> / <code>SHF</code></td>
+<td>位图压缩、前导零定位、FFT 位反转、跨寄存器任意位宽拼接（INT3/INT5/INT6 解包）</td>
+</tr>
+<tr>
+<td><strong>三输入位逻辑</strong></td>
+<td>内联 PTX <code>lop3.b32 d, a, b, c, imm</code></td>
+<td><code>lop3.b32</code></td>
+<td><code>LOP3.LUT</code></td>
+<td>单周期任意 3 输入布尔真值表运算（如 <code>(a &amp; b) | c</code>），压缩位掩码与指数拼接</td>
+</tr>
+<tr>
+<td><strong>压缩半精度算术</strong></td>
+<td><code>__hfma2</code> / <code>__hadd2</code> / <code>__hmul2</code></td>
+<td><code>fma.rn.f16x2</code> / <code>add.f16x2</code> / <code>mul.f16x2</code></td>
+<td><code>HFMA2</code> / <code>HADD2</code> / <code>HMUL2</code></td>
+<td>单指令双路 FP16/BF16 SIMD 融合乘加，实现反量化 <code>s * (q - z)</code> 零额外开销</td>
+</tr>
+<tr>
+<td><strong>FP8 类型转换</strong></td>
+<td><code>__nv_cvt_fp8x2_to_halfraw2</code></td>
+<td><code>cvt.rn.f16x2.e4m3x2</code></td>
+<td><code>F2FP</code> / 硬件格式转换</td>
+<td>CC 8.9/9.0+ 原生 FP8 (E4M3/E5M2) ↔ FP16x2 硬件打包转换</td>
+</tr>
+<tr>
+<td><strong>缓存控制加载</strong></td>
+<td><code>__ldg</code> / <code>__ldcs</code> / <code>__ldlu</code></td>
+<td><code>ld.global.nc</code> / <code>ld.global.cs</code> / <code>ld.global.lu</code></td>
+<td><code>LDG.E.CONSTANT</code> / <code>LDG.E.CS</code> / <code>LDG.E.LU</code></td>
+<td>只读非一致性缓存路径 / 流式优先驱逐（防缓存污染） / 末次使用即失效</td>
+</tr>
+<tr>
+<td><strong>缓存控制存储</strong></td>
+<td><code>__stcs</code> / <code>__stwt</code> / <code>__stcg</code></td>
+<td><code>st.global.cs</code> / <code>st.global.wt</code> / <code>st.global.cg</code></td>
+<td><code>STG.E.CS</code> / <code>STG.E.WT</code> / <code>STG.E.CG</code></td>
+<td>流式写（防写分配挤占 L1/L2） / 写直达（绕过写回缓冲立即对 L2 可见） / 旁路 L1</td>
+</tr>
+</tbody>
+</table></div>
+<hr>
+<h2 id="2-异步内存屏障mbarrier与-cpasync-流水线深度剖析">2. 异步内存屏障（<code>__mbarrier_*</code>）与 <code>cp.async</code> 流水线深度剖析</h2>
+<h3 id="21-硬件-mbarrier-的状态机模型与-phase-parity-机制">2.1 硬件 <code>mbarrier</code> 的状态机模型与 Phase Parity 机制</h3>
+<p>传统的 <code>__syncthreads()</code>（<code>BAR.SYNC</code>）是<strong>全阻塞式（all-or-nothing）</strong>的：所有线程必须在同一屏障点停滞，直到最慢的线程到达。这导致两类结构性浪费：</p>
+<ol>
+<li><strong>同步延迟无法隐藏</strong>：到达屏障的线程在等待期间无法执行与共享数据无关的寄存器计算（例如索引计算、累加器缩放、局部状态更新）。</li>
+<li><strong>异步拷贝无法解耦</strong>：硬件异步拷贝引擎（<code>cp.async</code> / TMA）本身不是 CUDA 线程，无法调用 <code>__syncthreads()</code>，必须通过 <code>__mbarrier_t</code> 的到达计数协议通知消费线程。</li>
+</ol>
+<p>在 SMEM 中，每个 <code>__mbarrier_t</code> 占用 8 字节（64-bit 对齐），硬件维护以下三个核心状态字段：</p>
+<p>\[\text{mbarrier state} = \big(\underbrace{\text{expected\_count}}_{\text{下一阶段重置值}},\;\underbrace{\text{pending\_count}}_{\text{当前阶段剩余到达数}},\;\underbrace{\text{phase\_parity} \in \{0, 1\}}_{\text{当前阶段奇偶位}}\big)\]</p>
+<p>状态演进遵循严格的原子跃迁规则：</p>
+<ol>
+<li><strong>初始化</strong>：<code>__mbarrier_init(bar, E)</code> 将 <code>expected_count = E</code>、<code>pending_count = E</code>、<code>phase_parity = 0</code>。</li>
+<li><strong>到达（Arrive）</strong>：每次线程调用 <code>__mbarrier_arrive(bar)</code>，硬件在递减前瞬间捕获当前状态打包为 <code>__mbarrier_token_t</code> 返回，并原子执行 <code>pending_count -= 1</code>。若使用 <code>__mbarrier_arrive_and_drop(bar)</code>，则会同时将 <code>expected_count -= 1</code>，适用于后续阶段提前退出循环的线程。</li>
+<li><strong>阶段翻转（Phase Flip）</strong>：当 <code>pending_count</code> 归零的瞬间，硬件原子性地完成两件事：
+<ul>
+<li><code>phase_parity ^= 1</code>（偶数阶段 <code>0</code> ↔ 奇数阶段 <code>1</code>）</li>
+<li><code>pending_count = expected_count</code>（自动为下一轮重装计数器，无需重新初始化）</li>
+</ul>
+</li>
+<li><strong>追踪异步拷贝</strong>：<code>__pipeline_arrive_on(bar)</code> 会将当前 <code>pending_count</code> <strong>加 1</strong>，待该线程此前提交的所有 <code>cp.async</code> 全部落盘 SMEM 后，硬件拷贝引擎自动将 <code>pending_count</code> <strong>减 1</strong>——净增量为 0，从而将异步 DMA 完成事件无缝纳入屏障阶段翻转条件。</li>
+<li><strong>等待（Wait）</strong>：
+<ul>
+<li><code>test_wait</code> / <code>test_wait_parity</code>：非阻塞轮询，若目标阶段已翻转则返回 <code>true</code>。</li>
+<li><code>try_wait</code> / <code>try_wait_parity</code>：允许硬件挂起当前 Warp（最长 <code>max_sleep_nanosec</code>），释放 SM 指令发射槽给其他就绪 Warp；必须包裹在 <code>while (!__mbarrier_try_wait_parity(bar, phase, 1000000)) {}</code> 循环中以处理超时唤醒。</li>
+</ul>
+</li>
+<li><strong>强制失效（Invalidation）</strong>：复用存放 <code>__mbarrier_t</code> 的 SMEM 前必须调用 <code>__mbarrier_inval(bar)</code>，以通知硬件屏障子系统清除内部跟踪元数据，防止产生静默硬件状态损坏。</li>
+</ol>
+<h3 id="22-cpasyncldgsts零寄存器搬运与多级双缓冲时序">2.2 <code>cp.async</code>（<code>LDGSTS</code>）零寄存器搬运与多级双缓冲时序</h3>
+<p>传统全局内存到共享内存搬运必须走 <code>LDG (GMEM -&gt; RF)</code> + <code>STS (RF -&gt; SMEM)</code> 两步路径，不仅多消耗一倍指令发射带宽，还会强占大量 32-bit 通用寄存器（压低 SM 占用率）。CC 8.0+ 引入的 <code>__pipeline_memcpy_async</code>（<code>cp.async</code> / <code>LDGSTS</code>）彻底改变了数据通路：</p>
+<pre><code class="hljs language-text">传统搬运路径 (LDG + STS):
+  [GMEM] ---&gt; [L2] ---&gt; [L1] ---&gt; [Register File (RF)] ---&gt; [SMEM]
+                                    ▲ 占用大量寄存器 + 指令发射槽
+
+异步拷贝路径 (__pipeline_memcpy_async, size_and_align = 16):
+  [GMEM] ---&gt; [L2] ============(bypass L1 &amp; RF)===========&gt; [SMEM]
+                   └─ 若 zfill &gt; 0，末尾 zfill 字节由 LSU 硬件直接填 0
+</code></pre>
+<p>在多级流水线（以 $S = 2$ 双缓冲为例）中，<code>__pipeline_commit()</code> 将本轮提交的 <code>cp.async</code> 封装为一个批次（batch），而 <code>__pipeline_wait_prior(N)</code>（对应 <code>cg::wait_prior&lt;N&gt;</code>）确保所有编号 $\le L - N$ 的批次已经写回 SMEM：</p>
+<pre><code class="hljs language-text">时间轴 ──►  Stage 0 (Prologue)     Iter k=0                 Iter k=1                 Epilogue
+──────────────────────────────────────────────────────────────────────────────────────────────────
+SMEM[0]   : [cp.async tile 0] ──► [Compute tile 0] ──────► [cp.async tile 2] ──► [Compute tile 2]
+SMEM[1]   : (idle)                 [cp.async tile 1] ──► [Compute tile 1] ──► [cp.async tile 3]
+同步动作  : commit(0)              commit(1)                commit(2)            wait_prior(0)
+                                   wait_prior(1)            wait_prior(1)        (drain all)
+                                   ▲ 等 batch 0 完成        ▲ 等 batch 1 完成
+                                     此时 batch 1 在飞!       此时 batch 2 在飞!
+</code></pre>
+<div class="callout"><p><strong>工程陷阱：<code>wait_prior&lt;1&gt;</code> 并不足以保护下一次覆盖写（WAR 竞态）！</strong><br>
+注意 Section 5.7.3.2.2 官方示例代码中的关键注释：<code>// A cg::sync(tb) might be needed here</code>。<code>__pipeline_wait_prior(1)</code>（以及单个线程级 <code>__pipeline_wait_prior</code>）只保证<strong>上一轮写入完成（RAW 依赖）</strong>；如果不同线程/Warp 交叉读取 <code>local_smem[stage]</code>（如矩阵分块 GEMM 中所有线程共享整块 Tile），在下一轮循环向 <code>local_smem[stage]</code> 发起新的 <code>cp.async</code> 写入之前，必须插入 <code>tb.sync()</code>（或 <code>__syncthreads()</code>）防止快 Warp 提前覆写慢 Warp 尚未读完的 SMEM 数据（WAR 冒险）！</p>
+</div>
+<hr>
+<h2 id="3-cooperative-groups-分层执行模型与硬件加速边界">3. Cooperative Groups 分层执行模型与硬件加速边界</h2>
+<p>Cooperative Groups 将 GPU 从 Warp 内分歧线程到整个 Grid 统一抽象为五级可组合作用域。理解每一级的<strong>底层硬件同步机制</strong>与<strong>性能边界</strong>至关重要：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Group 类型</th>
+<th>作用域规模</th>
+<th>底层硬件同步机制</th>
+<th>关键特性与硬件约束</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>coalesced_group</code></td>
+<td>$\le 32$（Warp 内活跃子集）</td>
+<td><code>SYNCWARP</code>（<code>bar.warp.sync mask</code>）</td>
+<td>通过 <code>coalesced_threads()</code> / <code>binary_partition</code> / <code>labeled_partition</code>（<code>MATCH.ANY</code>）构造，仅同步活跃掩码内的线程</td>
+</tr>
+<tr>
+<td><code>thread_block_tile&lt;Size&gt;</code></td>
+<td>$1,2,4,8,16,32$（或 $64\sim 512$）</td>
+<td>$\le 32$：<code>SYNCWARP</code>；$> 32$：SMEM 屏障（CC $\le 7.5$ 需 <code>block_tile_memory</code>）</td>
+<td>编译期常量尺寸，<code>shfl/ballot/match</code> 无运行期分支开销；$>32$ 时 <code>shfl</code> 要求所有线程传入相同 <code>src_rank</code></td>
+</tr>
+<tr>
+<td><code>thread_block</code></td>
+<td>$\le 1024$（单 SM）</td>
+<td><code>BAR.SYNC</code> / <code>mbarrier</code></td>
+<td>支持 <code>barrier_arrive()</code> / <code>barrier_wait()</code> 拆分同步隐藏延迟</td>
+</tr>
+<tr>
+<td><code>cluster_group</code></td>
+<td>多 SM 集群（CC 9.0+）</td>
+<td>GPC 硬件分布式屏障（<code>barrier.cluster.arrive/wait</code>）</td>
+<td>通过 <code>map_shared_rank(addr, rank)</code> 直接经 SM-to-SM 网络访问邻居 Block 的 <strong>DSMEM（分布式共享内存）</strong></td>
+</tr>
+<tr>
+<td><code>grid_group</code></td>
+<td>全 GPU 常驻 Grid</td>
+<td>GMEM 原子计数器 + L2 刷新</td>
+<td>必须通过 <code>cudaLaunchCooperativeKernel</code> 启动，且 <code>gridDim &lt;= numSM * maxActiveBlocksPerSM</code> 以防死锁</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="31-cgreduce-触发-redux-硬件指令的严格条件">3.1 <code>cg::reduce</code> 触发 <code>REDUX</code> 硬件指令的严格条件</h3>
+<p>CC 8.0+ 在 SM 内新增了单指令规约硬件 <code>REDUX</code>（<code>redux.sync.{add,min,max,and,or,xor}.{s32,u32,b32}</code>），将 32 线程 Warp 规约从 5 条依赖链 <code>SHFL.BFLY</code> + 5 条 ALU 指令（共 10 指令、延迟 ~25–30 周期）压缩为 <strong>1 条 <code>REDUX</code> 指令</strong>。但编译器只能在同时满足以下 4 个条件时分发至 <code>REDUX</code>：</p>
+<ol>
+<li>架构目标为 <code>sm_80</code> 及以上；</li>
+<li>数据类型为 <strong>4 字节整型</strong>（<code>int</code> / <code>unsigned int</code>）；<code>float</code>、<code>double</code>、<code>int64_t</code>、<code>int4</code> 均会回退到 <code>SHFL</code> 树；</li>
+<li>算子必须是 <code>cg::plus&lt;T&gt;()</code>、<code>cg::less&lt;T&gt;()</code>、<code>cg::greater&lt;T&gt;()</code>、<code>cg::bit_and&lt;T&gt;()</code>、<code>cg::bit_or&lt;T&gt;()</code>、<code>cg::bit_xor&lt;T&gt;()</code> 中的具名函数对象（注意 <code>cg::less</code>/<code>cg::greater</code> 返回的是极值而非 <code>bool</code>！）；</li>
+<li><strong>严禁使用 Lambda</strong>（即使内容完全等同于 <code>[](int l, int r){ return l + r; }</code>），因为模板元编程无法反射任意 Lambda 语义来匹配硬件指令。</li>
+</ol>
+<h3 id="32-cgexclusivescanupdate将全局原子争用降低-32times">3.2 <code>cg::exclusive_scan_update</code>：将全局原子争用降低 $32\times$</h3>
+<p>在稀疏流压缩、动态队列追加、变长缓冲区分配（如 MoE Token 路由、稀疏图邻接表构建）中，若 32 个线程各自直接调用 <code>atomicAdd(&amp;buffer_used, buf_needed)</code>，会在 SMEM Bank 或 L2 原子单元上制造严重的 32 路串行化排队。</p>
+<p><code>cg::exclusive_scan_update(tile, atomic, val)</code> 在底层自动执行 <strong>Warp 聚合原子操作（Warp-Aggregated Atomics）</strong>：</p>
+<ol>
+<li>利用 <code>SHFL.UP</code> 蝶形/前缀扫描同时算出各线程的 Warp 内局部偏移 <code>local_off</code> 和整组总和 <code>total</code>（无需额外归约）；</li>
+<li>仅由组内单个主线程（leader）对 <code>atomic</code> 执行 <strong>1 次</strong> <code>atomicAdd</code> 获取全局基址 <code>old</code>；</li>
+<li>通过单条 <code>SHFL.IDX</code> 将 <code>old</code> 广播给组内全部线程，各线程返回 <code>old + local_off</code>。</li>
+</ol>
+<p>结果：原子事务压力直接下降 $32\times$，且所有线程拿到的缓冲区偏移天然连续，极大改善后续写回的全局内存合并访问（coalescing）。</p>
+<h3 id="33-clustergroup-的-split-phase-barrier-与-dsmem-延迟隐藏">3.3 <code>cluster_group</code> 的 Split-Phase Barrier 与 DSMEM 延迟隐藏</h3>
+<p>在 Hopper/Blackwell 架构中，<code>cluster.map_shared_rank(&amp;array[0], peer_rank)</code> 允许本 Block 直接用普通 Load/Store（<code>LDS</code>/<code>STS</code> 映射到 Distributed SMEM 地址空间）读写同一 Cluster 内其他 SM 上的共享内存。但跨 SM 同步的延迟远高于单 SM 内的 <code>__syncthreads()</code>。Section 5.7.3.6.1 的标准模式给出了最优解：</p>
+<ol>
+<li><code>init_shared_data()</code> 完成本 Block SMEM 初始化；</li>
+<li>立即调用 <code>auto token = cluster.barrier_arrive();</code>——<strong>不阻塞</strong>，只向 Cluster 硬件屏障控制器发出到达信号；</li>
+<li>在等待其他 SM 完成初始化的窗口期内，执行 <code>local_processing(block)</code>（完全依赖本 Block 数据的计算）以隐藏跨 SM 屏障延迟；</li>
+<li>在真正解引用 <code>dsmem</code> 之前调用 <code>cluster.barrier_wait(std::move(token))</code> 确保所有远端 SM 的初始化已完成。</li>
+</ol>
+<hr>
+<h2 id="4-设备端核心-intrinsics-深度拆解量化-llm-寄存器反量化与缓存控制">4. 设备端核心 Intrinsics 深度拆解：量化 LLM 寄存器反量化与缓存控制</h2>
+<p>在现代大模型推理（W4A16、W4A8、FP4、FP8）和极限带宽受限 Kernel 中，直接调用底层 Intrinsics（<code>__byte_perm</code>、<code>LOP3</code>、<code>__hfma2</code>、<code>__dp4a</code>、<code>__popc</code>/<code>__clz</code>/<code>__funnelshift_l</code> 以及 <code>__ldg</code>/<code>__ldcs</code>/<code>__stcs</code>/<code>__stwt</code>）往往决定了 Kernel 能否触及硬件 Roofline 上限。</p>
+<h3 id="41-为什么低比特量化-llm-核函数严禁使用标量类型转换">4.1 为什么低比特量化 LLM 核函数严禁使用标量类型转换？</h3>
+<p>考虑典型的 <strong>W4A16（4-bit 权重、FP16 激活）</strong> 大模型 Decode 阶段 GEMV/GEMM 核函数：权重在显存中按 8 个 UINT4 打包进 1 个 32-bit <code>uint32_t</code>（节省 $4\times$ 显存带宽），读入寄存器后必须快速反量化为 <code>half2</code> 喂给 Tensor Core（<code>HMMA</code>）或 <code>HFMA2</code> 单元。</p>
+<p>如果采用朴素的标量 C++ 写法：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// 极慢的反面教材：每个权重需要移位 + 掩码 + I2F 转换 + F2H 转换 + 标量乘加</span>
+<span class="hljs-type">uint32_t</span> w = (q_packed &gt;&gt; (<span class="hljs-number">4</span> * i)) &amp; <span class="hljs-number">0xF</span>;
+half h = __hmul(__int2half_rn((<span class="hljs-type">int</span>)w - zero_point), scale);
+</code></pre>
+<p>编译器会为<strong>每个权重</strong>生成 <code>SHR</code> + <code>LOP3</code> + <code>I2F.F32.S32</code> + <code>F2F.F16.F32</code> + <code>HMUL</code> 等多达 5–8 条标量指令，8 个权重需要 <strong>40–60+ 条 SASS 指令</strong>！更致命的是，SM 上的 <code>I2F</code> / <code>XU</code> 转换单元吞吐远低于普通 <code>INT32</code>/<code>FP16x2</code> 流水线，导致计算被反量化彻底卡死（Compute-bound on ALU conversion stalls）。</p>
+<h3 id="42-int4-fp16-寄存器极速反量化prmt-lop3-hfma2-逐位推导">4.2 INT4 → FP16 寄存器极速反量化：<code>PRMT</code> + <code>LOP3</code> + <code>HFMA2</code> 逐位推导</h3>
+<p>高性能库（CUTLASS、TensorRT-LLM、FasterTransformer、Marlin）利用 <strong>IEEE-754 FP16 浮点位布局</strong> 构造“魔法指数偏置（Magic-Bias）”，彻底消灭所有 <code>I2F</code> 转换指令！</p>
+<h4>数学推导：IEEE-754 FP16 精确整数区间</h4>
+<p>IEEE-754 FP16（16 位）格式为：<code>[15]</code> 符号位 $S$、<code>[14:10]</code> 指数位 $E$（偏置 15）、<code>[9:0]</code> 尾数位 $M$（10 位），其数值定义为：</p>
+<p>\[v = (-1)^S \times 2^{E - 15} \times \left(1 + \frac{M}{2^{10}}\right)\]</p>
+<p>观察两个关键的指数常量：</p>
+<ol>
+<li><strong>针对低 4 位权重 $q_{\text{lo}} \in [0, 15]$（位于字节的 bits <code>[3:0]</code>）</strong>：
+令 $S = 0,\; E = 25 = (11001)_2$，则高 6 位为 <code>0x6400</code>。将 $q_{\text{lo}}$ 直接按位或入尾数 bits <code>[3:0]</code>，此时 $M = q_{\text{lo}}$：
+\[\text{fp16}(\texttt{0x6400} \mid q_{\text{lo}}) = 2^{25 - 15} \times \left(1 + \frac{q_{\text{lo}}}{1024}\right) = 1024 + q_{\text{lo}}\]</li>
+<li><strong>针对高 4 位权重 $q_{\text{hi}} \in [0, 15]$（原位保留在字节的 bits <code>[7:4]</code>，无需右移！）</strong>：
+令 $S = 0,\; E = 21 = (10101)_2$，则高 6 位为 <code>0x5400</code>。将原位的 $q_{\text{hi}} \ll 4$ 直接按位或入尾数 bits <code>[7:4]</code>，此时 $M = 16 \cdot q_{\text{hi}}$：
+\[\text{fp16}(\texttt{0x5400} \mid (q_{\text{hi}} \ll 4)) = 2^{21 - 15} \times \left(1 + \frac{16 \cdot q_{\text{hi}}}{1024}\right) = 64 \times \left(1 + \frac{q_{\text{hi}}}{64}\right) = 64 + q_{\text{hi}}\]</li>
+</ol>
+<p>最后，将减偏置、减零点 $z$、乘缩放因子 $s$ <strong>全部合并进单条 <code>HFMA2</code> 指令</strong>：</p>
+<p>\[\begin{aligned}
+w_{\text{lo}} &= (1024 + q_{\text{lo}}) \cdot s + \underbrace{\big(-s \cdot (1024 + z)\big)}_{\text{预计算常量 } b_{1024}} = s \cdot (q_{\text{lo}} - z) \\
+w_{\text{hi}} &= (64 + q_{\text{hi}}) \cdot s + \underbrace{\big(-s \cdot (64 + z)\big)}_{\text{预计算常量 } b_{64}} = s \cdot (q_{\text{hi}} - z)
+\end{aligned}\]</p>
+<h4>硬件寄存器位流与指令级 ASCII 图解</h4>
+<p>设 32-bit 寄存器 <code>q_packed</code> 紧凑存储了 8 个 UINT4 权重（每个字节存 2 个权重：<code>b0 = [w1|w0]</code>, <code>b1 = [w3|w2]</code>, <code>b2 = [w5|w4]</code>, <code>b3 = [w7|w6]</code>）：</p>
+<pre><code class="hljs language-text">输入 32-bit 寄存器 q_packed:
+┌─────────┬─────────┬─────────┬─────────┐
+│ byte 3  │ byte 2  │ byte 1  │ byte 0  │
+│ [w7|w6] │ [w5|w4] │ [w3|w2] │ [w1|w0] │
+└─────────┴─────────┴─────────┴─────────┘
+                            │         │
+  Step 1: __byte_perm(q_packed, 0, 0x4140)   ──► 1 条 SASS: PRMT
+  (从 x 取 byte 1, byte 0；从 y=0 取 byte 4 = 0x00 填充高字节)
+                            ▼
+┌─────────┬─────────┬─────────┬─────────┐
+│  0x00   │ [w3|w2] │  0x00   │ [w1|w0] │   = t01 (双 16-bit 槽已对齐!)
+└─────────┴─────────┴─────────┴─────────┘
+         │                                       │
+         │ Step 2a: LOP3 (LUT=0xEA)              │ Step 2b: LOP3 (LUT=0xEA)
+         │ (t01 &amp; 0x000F000F) | 0x64006400       │ (t01 &amp; 0x00F000F0) | 0x54005400
+         ▼ 1 条 SASS: LOP3.LUT                   ▼ 1 条 SASS: LOP3.LUT
+┌───────────────────┬───────────────────┐ ┌───────────────────┬───────────────────┐
+│  0x640[w2] (fp16) │  0x640[w0] (fp16) │ │  0x54[w3]0 (fp16) │  0x54[w1]0 (fp16) │
+│    = 1024 + w2    │    = 1024 + w0    │ │     = 64 + w3     │     = 64 + w1     │
+└───────────────────┴───────────────────┘ └───────────────────┴───────────────────┘
+         │ Step 3a: __hfma2(..., s2, b1024)      │ Step 3b: __hfma2(..., s2, b64)
+         ▼ 1 条 SASS: HFMA2                      ▼ 1 条 SASS: HFMA2
+┌───────────────────┬───────────────────┐ ┌───────────────────┬───────────────────┐
+│   s * (w2 - z)    │   s * (w0 - z)    │ │   s * (w3 - z)    │   s * (w1 - z)    │
+└───────────────────┴───────────────────┘ └───────────────────┴───────────────────┘
+总计: 1 PRMT + 2 LOP3 + 2 HFMA2 = 5 条 SASS 指令解包并缩放 4 个权重 (1.25 指令/权重)!
+</code></pre>
+<p>对应的生产级 CUDA C++ 设备端代码实现（内联 <code>lop3.b32</code> 配合 <code>__byte_perm</code> 与 <code>__hfma2</code>）：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda_fp16.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cstdint&gt;</span></span>
+
+<span class="hljs-comment">// 3-input bitwise LUT: (a &amp; b) | c  -&gt; truth table 0xEA</span>
+<span class="hljs-function">__device__ __forceinline__ <span class="hljs-type">uint32_t</span> <span class="hljs-title">lop3_and_or</span><span class="hljs-params">(<span class="hljs-type">uint32_t</span> a, <span class="hljs-type">uint32_t</span> b, <span class="hljs-type">uint32_t</span> c)</span> </span>{
+    <span class="hljs-type">uint32_t</span> d;
+    <span class="hljs-keyword">asm</span>(<span class="hljs-string">&quot;lop3.b32 %0, %1, %2, %3, 0xEA;&quot;</span> : <span class="hljs-string">&quot;=r&quot;</span>(d) : <span class="hljs-string">&quot;r&quot;</span>(a), <span class="hljs-string">&quot;r&quot;</span>(b), <span class="hljs-string">&quot;r&quot;</span>(c));
+    <span class="hljs-keyword">return</span> d;
+}
+
+<span class="hljs-function">__device__ __forceinline__ <span class="hljs-type">void</span> <span class="hljs-title">dequant_u4x4_to_fp16x4</span><span class="hljs-params">(
+    <span class="hljs-type">uint32_t</span> q_packed, __half2 scale2, __half2 bias_1024, __half2 bias_64,
+    __half2 &amp;out_even, __half2 &amp;out_odd)</span>
+</span>{
+    <span class="hljs-comment">// 1. PRMT: 将低 2 字节 [w3|w2], [w1|w0] 扩展到两个 16-bit 半字槽位</span>
+    <span class="hljs-type">uint32_t</span> t01 = __byte_perm(q_packed, <span class="hljs-number">0</span>, <span class="hljs-number">0x4140</span>);
+
+    <span class="hljs-comment">// 2. LOP3: 并行构造 half2(1024+w0, 1024+w2) 与 half2(64+w1, 64+w3)，零移位、零 I2F</span>
+    <span class="hljs-type">uint32_t</span> raw_even = <span class="hljs-built_in">lop3_and_or</span>(t01, <span class="hljs-number">0x000F000Fu</span>, <span class="hljs-number">0x64006400u</span>);
+    <span class="hljs-type">uint32_t</span> raw_odd  = <span class="hljs-built_in">lop3_and_or</span>(t01, <span class="hljs-number">0x00F000F0u</span>, <span class="hljs-number">0x54005400u</span>);
+
+    <span class="hljs-comment">// 3. HFMA2: 单指令融合减魔数偏置、减零点与乘缩放因子</span>
+    out_even = __hfma2(*<span class="hljs-keyword">reinterpret_cast</span>&lt;__half2*&gt;(&amp;raw_even), scale2, bias_1024);
+    out_odd  = __hfma2(*<span class="hljs-keyword">reinterpret_cast</span>&lt;__half2*&gt;(&amp;raw_odd),  scale2, bias_64);
+}
+</code></pre>
+<blockquote>
+<p><strong>延伸至 FP4 (E2M1) 与 FP8 (E4M3/E5M2)</strong>：对于非硬件原生 FP4 架构（如 Ampere/Ada/Hopper 上的软件 FP4 解包），同样采用 <code>PRMT</code> + <code>LOP3</code> 直接将符号位 <code>[3]</code>、2 位指数 <code>[2:1]</code> 和 1 位尾数 <code>[0]</code> 移位拼接至 FP16 对应位域再乘以 $2^{14}$ 缩放常量修正指数偏置；而在 Blackwell（CC 10.0）或 Ada/Hopper 的 FP8 场景，则优先使用硬件指令 <code>cvt.rn.f16x2.e4m3x2</code> 或直接交由 Tensor Core 原生吞吐。</p>
+</blockquote>
+<h3 id="43-缓存控制-loadstore-intrinsicsldgldcsldlustcsstwt">4.3 缓存控制 Load/Store Intrinsics：<code>__ldg</code>、<code>__ldcs</code>、<code>__ldlu</code>、<code>__stcs</code>、<code>__stwt</code></h3>
+<p>在带宽受限（Memory-bound）的算子（如 LayerNorm、RoPE、Decode GEMV、大张量逐元素算子）中，默认缓存策略（<code>.ca</code>：cache at all levels）常会导致<strong>L1/L2 缓存颠簸（Cache Thrashing）</strong>：例如大权重矩阵仅读取一次，却将高频复用的输入激活向量或 KV Cache 挤出 L1/L2。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Intrinsic</th>
+<th>PTX 修饰符</th>
+<th>缓存层级行为</th>
+<th>典型工程适用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>__ldg(ptr)</code></td>
+<td><code>.nc</code> (Non-Coherent)</td>
+<td>走只读数据缓存通道（Read-Only Cache / Texture Cache），不参与写一致性监听</td>
+<td>整个 Kernel 期间只读的权重、查表索引（RoPE cos/sin 表）</td>
+</tr>
+<tr>
+<td><code>__ldcs(ptr)</code></td>
+<td><code>.cs</code> (Cache Streaming)</td>
+<td>L1/L2 标记为 <strong>Evict-First（优先驱逐）</strong>，读完即最先被替换</td>
+<td>Decode GEMV 中仅读一次的超大权重矩阵，保护 L2 中的 KV Cache / 激活不被驱逐</td>
+</tr>
+<tr>
+<td><code>__ldlu(ptr)</code></td>
+<td><code>.lu</code> (Last Use)</td>
+<td>读取后若缓存行干净则立即置无效，避免写回检查</td>
+<td>流式消费者读取一次性中间缓冲区</td>
+</tr>
+<tr>
+<td><code>__stcs(ptr, val)</code></td>
+<td><code>.cs</code> (Cache Streaming)</td>
+<td>流式写入，标记优先驱逐，避免写分配污染 L1/L2</td>
+<td>写入不会再被本 Kernel 读取的输出张量（如 GEMM 尾声写回）</td>
+</tr>
+<tr>
+<td><code>__stwt(ptr, val)</code></td>
+<td><code>.wt</code> (Write-Through)</td>
+<td>写直达，绕过 L1 写回缓冲直接推送至 L2</td>
+<td>跨 SM 生产者-消费者同步标志位写入（配合 <code>threadfence</code> / <code>release</code> 语义）</td>
+</tr>
+</tbody>
+</table></div>
+<div class="callout"><p><strong>工程准则：缓存提示与 <code>L2 Persisting Access Policy</code> 协同</strong><br>
+在 Ampere/Hopper/Blackwell 上，仅靠 <code>__ldcs</code> 可以避免流式数据在 L1/L2 中占据高优先级槽位；若需将特定常驻张量（如小型激活或高频 LUT）<strong>硬锁定</strong>在 L2 中，应结合主机端 <code>cudaStreamAttrValue::accessPolicyWindow</code>（详见 4.15 L2 缓存控制）与设备端 <code>__ldcs</code> / <code>__stcs</code> 配合使用，使流式数据流过 L2 而不触碰持久化窗口。</p>
+</div>
+<hr>
+<h2 id="5-cuda-设备端运行时cdp2架构与-cudastreamtaillaunch-范式">5. CUDA 设备端运行时（CDP2）架构与 <code>cudaStreamTailLaunch</code> 范式</h2>
+<p>Section 5.7.4 描述的 <strong>CUDA Device Runtime</strong> 是动态并行（CDP）与设备端图启动（Device Graph Launch）的底层支柱。现代 CUDA（CDP2，CUDA 12+ 默认且移除旧版 CDP1 的 <code>cudaDeviceSynchronize()</code>）的核心设计哲学是：<strong>严禁父核函数在 SM 上原地阻塞等待子核函数，而必须采用续体传递风格（Continuation-Passing Style, CPS）释放 SM 资源</strong>。</p>
+<h3 id="51-为什么设备端移除了同步等待转用-cudastreamtaillaunch">5.1 为什么设备端移除了同步等待，转用 <code>cudaStreamTailLaunch</code>？</h3>
+<p>在早期 CDP1 中，父核函数调用 <code>cudaDeviceSynchronize()</code> 会迫使硬件挂起整个父线程块并将其庞大的寄存器文件与共享内存上下文换出到外部显存（Backing Store），以腾出 SM 运行子网格——这不仅开销极高，而且极易耗尽预留内存池引发死锁。</p>
+<p>CDP2 通过两个专用零开销命名流彻底解决了该问题：</p>
+<pre><code class="hljs language-text">主机流:  ───► [ Parent Grid P ] ═════════════════════════════════════════════► [ Next Grid P2 ]
+                  │
+                  ├─ cudaStreamFireAndForget ──► [ C1 ] (立即并行发射，无流追踪开销)
+                  ├─ cudaStreamFireAndForget ──► [ C2 ] (立即并行发射，不依赖 C1)
+                  ├─ cudaStreamPerThread     ──► [ X  ]
+                  │
+                  │  (P 执行完毕立刻退出 SM，0 寄存器常驻开销!)
+                  │  (硬件隐式等待 P + C1 + C2 + X 及其全部后代完成)
+                  ▼
+                  └─ cudaStreamTailLaunch    ──► [ Tail Grid T ] ──► 完成后才放行 P2!
+</code></pre>
+<h3 id="52-设备端运行时-5-大高频工程红线">5.2 设备端运行时 5 大高频工程红线</h3>
+<ol>
+<li><strong>挂起启动池容量（<code>cudaLimitDevRuntimePendingLaunchCount</code>）</strong>：默认仅有 <strong>2048 个启动槽位</strong>（事件槽位为 $2\times = 4096$）。若递归分治或树状任务并发发射的子核函数超过 2048 个，设备端启动会静默失败（需靠每线程 <code>cudaGetLastError()</code> 捕获 <code>cudaErrorLaunchOutOfResources</code>）。必须在首个核函数启动前于主机端调大该限额。</li>
+<li><strong>主机与设备 <code>cudaMalloc</code> 堆完全隔离</strong>：设备端 <code>cudaMalloc</code> 实际走设备端 <code>malloc()</code> 堆，受 <code>cudaLimitMallocHeapSize</code> 限制；跨端调用 <code>cudaFree</code> 属于未定义行为/非法操作。</li>
+<li><strong>动态共享内存不可跨父子核函数传递</strong>：如 Section 5.7.4.2.2.1.3 的递归 <code>permute</code> 示例所示，父核函数必须先将 SMEM 数据写回 GMEM，再将 GMEM 指针传给子核函数，因为子网格的 SMEM 物理上完全独立（且可能被调度到不同 SM）。</li>
+<li><strong><code>%smid</code> 与 <code>%warpid</code> 的易变性</strong>：硬件抢占或动态重调度可能迁移线程块，<strong>绝对不能</strong>用 <code>%smid</code> 索引线程局部独占缓冲区而不加同步。</li>
+<li><strong>非阻塞流与事件标志强制要求</strong>：设备端无 <code>cudaStreamCreate()</code>，必须用 <code>cudaStreamCreateWithFlags(&amp;s, cudaStreamNonBlocking)</code>；事件必须带 <code>cudaEventDisableTiming</code>；且 <code>cudaStreamFireAndForget</code> 与 <code>cudaStreamTailLaunch</code> 严禁参与 <code>cudaEventRecord</code> / <code>cudaStreamWaitEvent</code>（返回 <code>cudaErrorInvalidValue</code>）。</li>
+</ol>
+<hr>
+<h2 id="6-深度推导与工程自测题">6. 深度推导与工程自测题</h2>
+<details class="problem-details"><summary>思考题 1：双缓冲 <code>cp.async</code> + <code>mbarrier</code> 流水线中的 Phase Parity 与 WAR 竞态分析</summary><div class="details-body"><p><strong>题目</strong>：某工程师在 SM80 上编写了一个 2 级（双缓冲）矩阵分块加载循环，在 SMEM 中分配了 <code>int smem[2][128]</code> 和 2 个 <code>__mbarrier_t bar[2]</code>，每个线程块有 128 个线程。</p>
+<ol>
+<li>初始化时 <code>bar[0]</code> 和 <code>bar[1]</code> 的 <code>expected_count</code> 均设为 <code>128</code>。在第 $k$ 轮迭代中，每个线程对 <code>smem[k &amp; 1]</code> 发起 1 次 <code>__pipeline_memcpy_async</code> 后调用 <code>__pipeline_arrive_on(&amp;bar[k &amp; 1])</code>，再调用 <code>__mbarrier_arrive(&amp;bar[k &amp; 1])</code>。请问这样是否合法？在 <code>__mbarrier_try_wait_parity(&amp;bar[stage], phase, 1000000)</code> 中，<code>phase</code> 应当如何更新？</li>
+<li>如果在第 $k+2$ 轮复用 <code>smem[stage]</code> 写入新数据前没有额外的同步机制，会发生什么问题？如何用最少屏障优雅解决？</li>
+</ol>
+<p><strong>解析与推导</strong>：</p>
+<ol>
+<li><strong>合法性与 <code>phase</code> 更新规律</strong>：
+<ul>
+<li><code>__pipeline_arrive_on(&amp;bar[s])</code> 会将 <code>pending_count</code> 临时加 1，待该线程的 <code>cp.async</code> 完成后自动减 1（净效果为 0），因此 128 个线程各调用一次 <code>__pipeline_arrive_on</code> + 一次 <code>__mbarrier_arrive</code>，在硬件层面的瞬时峰值到达计数不超过 $2 \times 128 = 256 \ll \text{mbarrier\_maximum\_count}()$，且<strong>当且仅当全部 128 个线程均已到达且全部 128 个异步拷贝均已落盘 SMEM 时，<code>pending_count</code> 才归零并触发 Phase Flip</strong>。完全合法！</li>
+<li>关键在于 <code>phase</code> 奇偶性追踪：每个缓冲区 <code>smem[s]</code> 有自己独立的 <code>bar[s]</code>，每经过 <strong>2 轮外层循环</strong>（即每次访问同一个 <code>bar[s]</code> 时），该 <code>bar[s]</code> 的阶段翻转一次！因此不能每轮外层循环都翻转 <code>phase</code>，而应该为每个 stage 维护独立奇偶位 <code>bool parity[2] = {false, false}</code>（或等价地 <code>bool parity = (k &gt;&gt; 1) &amp; 1</code>），在 <code>while (!__mbarrier_try_wait_parity(&amp;bar[s], parity[s], 1000000)) {}</code> 返回后执行 <code>parity[s] ^= true</code>。若错误地按 <code>k &amp; 1</code> 传入 <code>parity</code>，在 $k = 2$ 时 <code>bar[0]</code> 处于 Phase 1 而调用者却等待 Phase 0（刚完成的上一阶段），<code>try_wait_parity</code> 会<strong>立刻错误返回 <code>true</code> 导致读到未拷贝完的脏数据</strong>！</li>
+</ul>
+</li>
+<li><strong>WAR（Write-After-Read）竞态与解法</strong>：
+<ul>
+<li><code>bar[s]</code> 仅保证了 <strong>Producer → Consumer 的 RAW 依赖</strong>（写完再读）。当快线程算完第 $k$ 轮后冲入第 $k+2$ 轮并向 <code>smem[s]</code> 发起新的 <code>cp.async</code> 时，慢线程可能还在读取第 $k$ 轮的 <code>smem[s]</code>，从而触发严重的 WAR 数据覆写。</li>
+<li><strong>解法</strong>：在消费完 <code>smem[s]</code> 后执行 <code>__syncthreads()</code>（适合同构线程块）；或在 Hopper/Blackwell Warp-Specialized 架构下引入一对对称的 <code>empty_bar[s]</code>（消费者读完后 <code>arrive</code> <code>empty_bar[s]</code>，生产者发 <code>cp.async</code>/TMA 前先 <code>try_wait_parity</code> <code>empty_bar[s]</code>），彻底解耦生产 Warp 与消费 Warp！</li>
+</ul>
+</li>
+</ol>
+</div></details>
+<details class="problem-details"><summary>思考题 2：INT4 → FP16 寄存器反量化逐位手算验证与对称有符号（INT4）扩展</summary><div class="details-body"><p><strong>题目</strong>：假设 32-bit 寄存器 <code>q_packed = 0x0000_3A5C</code>（低 2 字节分别为 <code>b0 = 0x5C</code>, <code>b1 = 0x3A</code>，包含 4 个 UINT4 权重 $w_0 = 12, w_1 = 5, w_2 = 10, w_3 = 3$）。</p>
+<ol>
+<li>请逐步写出 <code>dequant_u4x4_to_fp16x4</code> 中 <code>t01</code>、<code>raw_even</code>、<code>raw_odd</code> 的 32 位十六进制值，并按 IEEE-754 FP16 公式验证解码后的精确浮点数。</li>
+<li>如果权重是有符号 4-bit 补码 <code>INT4</code>（范围 $[-8, 7]$）而非无符号 <code>UINT4</code>，在<strong>不增加任何符号扩展指令</strong>的前提下，如何用完全相同的 <code>PRMT</code> + <code>LOP3</code> + <code>HFMA2</code> 流水线完成反量化？</li>
+</ol>
+<p><strong>解析与推导</strong>：</p>
+<ol>
+<li><strong>逐位十六进制验证</strong>：
+<ul>
+<li><code>t01 = __byte_perm(0x00003A5C, 0, 0x4140)</code>：
+<ul>
+<li>输出 byte 0 = <code>x</code> 的 byte 0 = <code>0x5C</code>；byte 1 = <code>0x00</code></li>
+<li>输出 byte 2 = <code>x</code> 的 byte 1 = <code>0x3A</code>；byte 3 = <code>0x00</code></li>
+<li>因此 <code>t01 = 0x003A005C</code>。</li>
+</ul>
+</li>
+<li><code>raw_even = (0x003A005C &amp; 0x000F000F) | 0x64006400 = 0x640A_640C</code>：
+<ul>
+<li>低半字 <code>0x640C</code>：$S=0, E=25, M=12 \implies 2^{10}(1 + 12/1024) = 1036.0 = 1024 + w_0$。</li>
+<li>高半字 <code>0x640A</code>：$S=0, E=25, M=10 \implies 2^{10}(1 + 10/1024) = 1034.0 = 1024 + w_2$。</li>
+</ul>
+</li>
+<li><code>raw_odd = (0x003A005C &amp; 0x00F000F0) | 0x54005400 = 0x5430_5450</code>：
+<ul>
+<li>低半字 <code>0x5450</code>：$S=0, E=21, M=5 \times 16 = 80 \implies 2^6(1 + 80/1024) = 64 + 5 = 69.0 = 64 + w_1$。</li>
+<li>高半字 <code>0x5430</code>：$S=0, E=21, M=3 \times 16 = 48 \implies 2^6(1 + 48/1024) = 64 + 3 = 67.0 = 64 + w_3$。</li>
+</ul>
+</li>
+<li>经 <code>__hfma2</code> 分别减去 <code>1024</code> 与 <code>64</code> 并乘以 <code>scale</code>，结果与真实值 0 误差！</li>
+</ul>
+</li>
+<li><strong>有符号 <code>INT4</code> 的零开销处理技巧（XOR 符号位翻转）</strong>：
+<ul>
+<li>对 4-bit 二进制补码数 $x \in [-8, 7]$，直接将其最高位（符号位）与 <code>1</code> 异或（即 $u = x \oplus 8$），即可将其<strong>单调无损映射</strong>为无符号数 $u = x + 8 \in [0, 15]$！</li>
+<li>若在离线权重打包阶段预先执行 <code>q_packed ^= 0x88888888u</code>（或在加载后用 1 条 <code>LOP3</code> 与 <code>0x88888888u</code> 异或），随后运行完全相同的 <code>PRMT + LOP3 + HFMA2</code> 路径，仅需将 <code>HFMA2</code> 的预计算常量偏置多减 8（即 <code>bias_1024 = -s * 1032.0</code>，<code>bias_64 = -s * 72.0</code>），即可实现<strong>零额外指令</strong>的有符号 INT4 反量化！</li>
+</ul>
+</li>
+</ol>
+</div></details>
+<details class="problem-details"><summary>思考题 3：Warp 级原子聚合与 CDP2 <code>cudaStreamTailLaunch</code> 递归编排设计</summary><div class="details-body"><p><strong>题目</strong>：某图处理算子包含两个核心阶段：</p>
+<ul>
+<li><strong>阶段 A</strong>：在 256 线程的线程块内，每个线程动态产生 $k_i \in [0, 4]$ 个待扩展邻居节点，需要紧凑写入块级共享缓冲区 <code>smem_buf[]</code>。</li>
+<li><strong>阶段 B</strong>：当本层的父网格 <code>P</code> 对所有前沿节点并行发射了多个不定规模的子任务网格 <code>C_1, ..., C_m</code> 后，需要待 <code>P</code> 及全部 <code>C_1, ..., C_m</code> 完成后，再启动聚合汇总核函数 <code>ReduceNextFrontier</code>，且要求兼容 CDP2（不可在设备端调用 <code>cudaDeviceSynchronize()</code>）。</li>
+</ul>
+<p>请给出阶段 A 与阶段 B 的最优设备端 API 选型，并指出可能触发运行时错误的隐蔽限制。</p>
+<p><strong>解析与推导</strong>：</p>
+<ol>
+<li><strong>阶段 A 最优方案（<code>cg::exclusive_scan_update</code>）</strong>：
+<ul>
+<li>使用 <code>auto tile = cg::tiled_partition&lt;32&gt;(cg::this_thread_block());</code> 将 256 线程划分为 8 个 Warp。</li>
+<li>在共享内存中定义 <code>cuda::atomic&lt;int, cuda::thread_scope_block&gt; buf_used{0};</code>（注意作用域必须为 <code>thread_scope_block</code> 以覆盖全部 8 个并发访问该原子变量的 Warp！）。</li>
+<li>各 Warp 调用 <code>int my_off = cg::exclusive_scan_update(tile, buf_used, k_i);</code>。相比 256 线程直接争抢 <code>atomicAdd</code>，共享内存原子冲突从 256 次锐减至 <strong>8 次</strong>（降低 $32\times$），且每个 Warp 的输出区间连续无空洞。</li>
+</ul>
+</li>
+<li><strong>阶段 B 最优方案（<code>cudaStreamFireAndForget</code> + <code>cudaStreamTailLaunch</code>）</strong>：
+<ul>
+<li>在父核函数 <code>P</code> 中，所有子任务 <code>C_1, ..., C_m</code> 全部通过 <code>C_j&lt;&lt;&lt;..., cudaStreamFireAndForget&gt;&gt;&gt;(...)</code> 发射，最大化并发度并消除创建/销毁普通流的追踪开销。</li>
+<li>由 <code>P</code> 的指定主线程（例如 <code>grid.thread_rank() == 0</code>）向尾部流发射 <code>ReduceNextFrontier&lt;&lt;&lt;..., cudaStreamTailLaunch&gt;&gt;&gt;(...)</code>。根据 CDP2 语义，无论该语句出现在 <code>C_j</code> 发射之前还是之后，<code>ReduceNextFrontier</code> 都会自动等待 <code>P</code> 以及 <code>P</code> 发射的所有 <code>C_j</code>（含后代）全部完成后再启动，且在主机流中会被自然插入到 <code>P</code> 与其后续核函数之间。</li>
+</ul>
+</li>
+<li><strong>两个隐蔽限制检查清单</strong>：
+<ul>
+<li><strong>挂起启动槽位溢出</strong>：若 <code>m</code>（所有并发子任务总数）可能超过默认上限 <code>2048</code>，必须在主机端提前调用 <code>cudaDeviceSetLimit(cudaLimitDevRuntimePendingLaunchCount, max_pending)</code>，否则设备端启动会返回 <code>cudaErrorLaunchOutOfResources</code>。</li>
+<li><strong>64 位编译与事件禁用</strong>：<code>cudaStreamFireAndForget</code> 与 <code>cudaStreamTailLaunch</code> 均要求 64 位编译、禁止开启 <code>CUDA_FORCE_CDP1_IF_SUPPORTED</code>，且绝不能对其调用 <code>cudaEventRecord</code> / <code>cudaStreamWaitEvent</code>。</li>
+</ul>
+</li>
+</ol>
+</div></details>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../05-06-mathematical-functions/"><span class="pager-dir">← 上一节 (5.6)</span><span class="pager-title">5.6 浮点计算与数学精度</span></a>
+        <a class="pager-card next" href="../05-08-cuda-cpp-memory-model/"><span class="pager-dir">下一节 (5.8) →</span><span class="pager-title">5.8 CUDA C++ 内存模型</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#1-架构定位与系统级原语全景">1. 架构定位与系统级原语全景</a></li><li class="toc-h3"><a href="#11-cuda-设备端原语-ptx-sass-指令映射全景表">1.1 CUDA 设备端原语 → PTX / SASS 指令映射全景表</a></li><li class="toc-h2"><a href="#2-异步内存屏障mbarrier与-cpasync-流水线深度剖析">2. 异步内存屏障（__mbarrier_*）与 cp.async 流水线深度剖析</a></li><li class="toc-h3"><a href="#21-硬件-mbarrier-的状态机模型与-phase-parity-机制">2.1 硬件 mbarrier 的状态机模型与 Phase Parity 机制</a></li><li class="toc-h3"><a href="#22-cpasyncldgsts零寄存器搬运与多级双缓冲时序">2.2 cp.async（LDGSTS）零寄存器搬运与多级双缓冲时序</a></li><li class="toc-h2"><a href="#3-cooperative-groups-分层执行模型与硬件加速边界">3. Cooperative Groups 分层执行模型与硬件加速边界</a></li><li class="toc-h3"><a href="#31-cgreduce-触发-redux-硬件指令的严格条件">3.1 cg::reduce 触发 REDUX 硬件指令的严格条件</a></li><li class="toc-h3"><a href="#32-cgexclusivescanupdate将全局原子争用降低-32times">3.2 cg::exclusive_scan_update：将全局原子争用降低 $32\times$</a></li><li class="toc-h3"><a href="#33-clustergroup-的-split-phase-barrier-与-dsmem-延迟隐藏">3.3 cluster_group 的 Split-Phase Barrier 与 DSMEM 延迟隐藏</a></li><li class="toc-h2"><a href="#4-设备端核心-intrinsics-深度拆解量化-llm-寄存器反量化与缓存控制">4. 设备端核心 Intrinsics 深度拆解：量化 LLM 寄存器反量化与缓存控制</a></li><li class="toc-h3"><a href="#41-为什么低比特量化-llm-核函数严禁使用标量类型转换">4.1 为什么低比特量化 LLM 核函数严禁使用标量类型转换？</a></li><li class="toc-h3"><a href="#42-int4-fp16-寄存器极速反量化prmt-lop3-hfma2-逐位推导">4.2 INT4 → FP16 寄存器极速反量化：PRMT + LOP3 + HFMA2 逐位推导</a></li><li class="toc-h3"><a href="#43-缓存控制-loadstore-intrinsicsldgldcsldlustcsstwt">4.3 缓存控制 Load/Store Intrinsics：__ldg、__ldcs、__ldlu、__stcs、__stwt</a></li><li class="toc-h2"><a href="#5-cuda-设备端运行时cdp2架构与-cudastreamtaillaunch-范式">5. CUDA 设备端运行时（CDP2）架构与 cudaStreamTailLaunch 范式</a></li><li class="toc-h3"><a href="#51-为什么设备端移除了同步等待转用-cudastreamtaillaunch">5.1 为什么设备端移除了同步等待，转用 cudaStreamTailLaunch？</a></li><li class="toc-h3"><a href="#52-设备端运行时-5-大高频工程红线">5.2 设备端运行时 5 大高频工程红线</a></li><li class="toc-h2"><a href="#6-深度推导与工程自测题">6. 深度推导与工程自测题</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../../assets/app.js"></script>
+  <script src="../../assets/widgets.js"></script>
+</body>
+</html>

@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4.18 低级虚拟内存管理（Virtual Memory Management） · 交互精学版 · CUDA Programming Guide</title>
+  <meta name="description" content="cuMemAddressReserve / cuMemCreate / cuMemMap：无拷贝动态扩容与环形缓冲" />
+  <link rel="stylesheet" href="../../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>交互精学版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="./" class="active">交互精学版</a>
+        <a href="../../04-18-virtual-memory-management/" class="">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link active" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">4.18 · 交互精学版</div>
+        <h1 class="chapter-title">4.18 低级虚拟内存管理（Virtual Memory Management）</h1>
+        <p class="chapter-subtitle">cuMemAddressReserve / cuMemCreate / cuMemMap：无拷贝动态扩容与环形缓冲</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../../04-18-virtual-memory-management/">切换至完整译文版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>在传统的 CUDA 编程模型中，<code>cudaMalloc</code> 将<strong>虚拟地址空间（Virtual Address，VA）</strong>、<strong>物理 HBM 显存块（Physical Address，PA）</strong>以及<strong>设备访问权限（Access Rights）</strong>死死捆绑在一次不可拆分的调用中。这种“三位一体”的粗粒度抽象在单卡静态张量时代运行良好，但在现代大模型训练、动态形状推理与多节点 NVLink 集群时代却暴露出三大系统级瓶颈：<strong>外部显存碎片引发的虚假 OOM</strong>、<strong>动态扩容时 $2\times\text{–}3\times$ 的峰值显存与拷贝停顿</strong>，以及 <strong><code>cudaEnablePeerAccess</code> 导致的全量跨卡页表膨胀</strong>。CUDA 虚拟内存管理（VMM）通过将 GPU MMU 页表管理权直接下放给开发者，以典型 <strong><code>2 MiB</code> 物理块粒度</strong>彻底解耦了 VA、PA 与权限——这正是 <strong>PyTorch <code>expandable_segments</code></strong>、<strong>vLLM/SGLang 虚拟分页 KV Cache</strong>、<strong>零拷贝环形缓冲区</strong>以及 <strong>NCCL / NVSHMEM NVLink SHARP 组播</strong> 得以成立的底层基石。</p>
+<h2 id="一核心范式跃迁cudamalloc-锁死模型-vs-vmm-解耦架构">一、核心范式跃迁：<code>cudaMalloc</code> 锁死模型 vs. VMM 解耦架构</h2>
+<p>要看清 VMM 带来的架构级红利，必须先从 GPU MMU 页表（Page Table）与 TLB 的硬件视角，把 <code>cudaMalloc</code> 与 VMM <code>cuMemMap</code> 放在同一张内存拓扑图下对比：</p>
+<pre><code class="hljs language-text">【传统模式：cudaMalloc 虚拟地址与物理 HBM 强绑定（连续锁死）】
+  Process VA Space                         GPU Physical HBM
+  ┌─────────────────────┐                  ┌─────────────────────┐
+  │ Tensor A (4 GiB)    │ ───────────────► │ Phys [0..4 GiB)     │
+  ├─────────────────────┤                  ├─────────────────────┤
+  │ (Freed Hole: 3 GiB) │                  │ Free Hole (3 GiB)   │ ◄── 无法合并！
+  ├─────────────────────┤                  ├─────────────────────┤
+  │ Tensor B (2 GiB)    │ ───────────────► │ Phys [7..9 GiB)     │
+  ├─────────────────────┤                  ├─────────────────────┤
+  │ (Freed Hole: 3 GiB) │                  │ Free Hole (3 GiB)   │ ◄── 总空闲 6 GiB，但
+  └─────────────────────┘                  └─────────────────────┘     cudaMalloc(5 GiB) → OOM！
+  ※ 扩容 A (4→8 GiB) 必须：新分配 8 GiB 连续物理块 + HBM 拷贝 4 GiB + 释放旧 4 GiB（峰值 12 GiB）
+
+
+【VMM 模式：cuMemAddressReserve + cuMemCreate + cuMemMap（页表解耦，典型 2 MiB 粒度）】
+  Reserved Contiguous VA Range               GPU MMU Page Table (PTE)        Non-Contiguous Physical HBM
+  ┌───────────────────────────┐              ┌──────────────────────┐        ┌──────────────────────────┐
+  │ VA + 0 MiB  [Chunk 0: 2M] │ ──(TLB/PTE)─►│ VA+0M  → PA_Chunk #7 │ ─────► │ #7  [2 MiB] (Allocated)  │
+  │ VA + 2 MiB  [Chunk 1: 2M] │ ──(TLB/PTE)─►│ VA+2M  → PA_Chunk#42 │ ───┐   │ ... 其他张量占用的物理块  │
+  │ VA + 4 MiB  [Chunk 2: 2M] │ ──(TLB/PTE)─►│ VA+4M  → PA_Chunk#99 │ ─┐ │   │ #42 [2 MiB] (Allocated)  │
+  ├───────────────────────────┤              ├──────────────────────┤  │ └──►│ ... 其他张量占用的物理块  │
+  │ VA + 6 MiB .. VA + 16 GiB │              │ PTE: UNMAPPED (无效)  │  └───►│ #99 [2 MiB] (Allocated)  │
+  │   (已预留 VA，0 字节 HBM)  │              │  扩容时直接追加映射！ │        │ #105[2 MiB] (Free Pool)  │
+  └───────────────────────────┘              └──────────────────────┘        └──────────────────────────┘
+  ※ 扩容至 8 MiB：仅需 cuMemCreate(2M) → cuMemMap(VA+6M, #105) → cuMemSetAccess；零字节 HBM 拷贝！
+</code></pre>
+<p>下表从硬件页表、碎片、扩容、跨卡通信与高级特性六个维度，给出 <code>cudaMalloc</code> 与 VMM 的系统级对比：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>对比维度</th>
+<th>传统 <code>cudaMalloc</code> + <code>cudaEnablePeerAccess</code></th>
+<th>CUDA VMM (<code>cuMemAddressReserve</code> / <code>cuMemCreate</code> / <code>cuMemMap</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>VA 与 PA 绑定关系</strong></td>
+<td>强绑定：一次分配同时锁定连续 VA 与连续（或固定映射）物理显存</td>
+<td><strong>彻底解耦</strong>：先预留超大连续 VA，再按需将离散物理块逐段映射进 VA</td>
+</tr>
+<tr>
+<td><strong>分配粒度与 TLB 效率</strong></td>
+<td>由运行时隐式管理（小块内存池切分，易引发外部碎片）</td>
+<td>显式对齐至 <code>cuMemGetAllocationGranularity</code>（现代 GPU 最小通常为 <strong>$2\text{ MiB}$</strong>，天然命中大页 TLB）</td>
+</tr>
+<tr>
+<td><strong>动态扩容开销（$S \to 2S$）</strong></td>
+<td>必须新分配 $2S$、拷贝 $S$ 字节、释放旧 $S$；峰值显存达 <strong>$3S$</strong>，原指针全部失效</td>
+<td>在预留 VA 尾部直接 <code>cuMemMap</code> 追加 $S$ 物理块；<strong>零字节拷贝</strong>，峰值显存严格为 <strong>$2S$</strong>，原指针完全有效</td>
+</tr>
+<tr>
+<td><strong>跨卡对等访问（P2P）</strong></td>
+<td><code>cudaEnablePeerAccess</code> 将<strong>所有过去和未来</strong>的分配全量映射到对等卡，带来 $O(N_{\text{alloc}} \times N_{\text{peer}})$ 页表与驱动开销</td>
+<td><code>cuMemSetAccess</code> 以<strong>单次分配为粒度</strong>精确授权目标 GPU 读写，零冗余跨卡映射</td>
+</tr>
+<tr>
+<td><strong>跨节点 NVLink 共享</strong></td>
+<td>不支持（<code>cudaIpcGetMemHandle</code> 仅限单机 P2P）</td>
+<td>原生支持 <code>CU_MEM_HANDLE_TYPE_FABRIC</code> + IMEX 通道，跨节点映射远端 HBM 至本地 VA</td>
+</tr>
+<tr>
+<td><strong>虚拟别名与网内计算</strong></td>
+<td>不支持同一物理块多虚拟地址映射；不支持 NVLink SHARP 组播对象</td>
+<td>原生支持多 VA 别名（零拷贝环形缓冲区）与 <code>cuMulticast*</code> + <code>multimem</code> PTX 硬件归约</td>
+</tr>
+<tr>
+<td><strong>硬件数据压缩与局部性域</strong></td>
+<td>无法针对单块分配显式申请硬件压缩或指定双芯局部性域</td>
+<td>支持 <code>CU_MEM_ALLOCATION_COMP_GENERIC</code> 硬件压缩与 <code>CU_MEM_LOCATION_TYPE_DEVICE_LOCALITY_DOMAIN</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="粒度对齐与-gpu-tlb-覆盖率数学剖析">粒度对齐与 GPU TLB 覆盖率数学剖析</h3>
+<p>使用 VMM 时，所有物理分配大小、映射偏移与预留区间尺寸都必须对齐到由 <code>cuMemGetAllocationGranularity</code> 查询得到的粒度 $G$：</p>
+<p>\[
+S_{\text{aligned}} = \left\lceil \frac{S}{G} \right\rceil \cdot G = \left\lfloor \frac{S + G - 1}{G} \right\rfloor \cdot G
+\]</p>
+<p>CUDA 提供两种查询选项：</p>
+<ol>
+<li><code>CU_MEM_ALLOC_GRANULARITY_MINIMUM</code>：硬件页表与驱动允许的<strong>最小合法粒度</strong>（在 Hopper/Ampere/Blackwell GPU 上对普通设备显存通常为 $2\text{ MiB} = 2^{21}\text{ B}$）。任何非此整数倍的 <code>cuMemCreate</code> / <code>cuMemMap</code> / <code>cuMemAddressReserve</code> 调用都将直接返回 <code>CUDA_ERROR_INVALID_VALUE</code>。</li>
+<li><code>CU_MEM_ALLOC_GRANULARITY_RECOMMENDED</code>：从硬件 TLB 覆盖率、页表层级压缩和分配性能综合权衡得到的推荐粒度（在特定多卡/Fabric/大显存平台上可能更大，例如 $2\text{ MiB}$ 或更大对齐）。</li>
+</ol>
+<p>为什么 GPU 物理分配最小粒度被设定在 <strong>$2\text{ MiB}$</strong> 而不是 CPU 常见的 $4\text{ KiB}$？答案在于 <strong>TLB 覆盖范围（TLB Reach）</strong>：</p>
+<p>\[
+\text{TLB Reach} = N_{\text{TLB entries}} \times \text{Page Size}
+\]</p>
+<p>现代 GPU 的显存容量高达 $80\text{–}192\text{ GiB}$，且数百个 SM 同时发射海量并发访存事务。若页表以 $4\text{ KiB}$ 映射，即使二级 TLB 拥有 $1024$ 个表项，其覆盖范围也仅有 $4\text{ MiB}$，大模型权重和 KV Cache 遍历将引发灾难性的 TLB Miss 级联页表遍历（Page Walk）；而采用 $2\text{ MiB}$ 大页粒度时，同样 $1024$ 个表项即可覆盖 <strong>$2\text{ GiB}$</strong> 活跃工作集，大幅压缩页表深度与地址翻译延迟。与此同时，单次独立分配的<strong>内部碎片上界</strong>严格受限于 $G - 1 \approx 2\text{ MiB}$，对于 GB 级张量池占比微乎其微，但对 KB 级小张量则<strong>绝不能直接一对象一 <code>cuMemCreate</code></strong>，而应像 PyTorch 分配器那样，用 VMM 管理大块虚拟段，再在用户态做细粒度切分。</p>
+<div class="callout"><p><strong>VMM 状态机铁律：创建四步曲与释放三步曲（缺一不可、乱序必错）</strong></p>
+<p>在工程实现中，一段可用的 VMM 显存必须严格走完四个阶段：</p>
+<ol>
+<li><code>cuMemAddressReserve</code>：向驱动申请一段连续虚拟地址区间（仅占虚拟地址空间，<strong>不耗费任何物理 HBM</strong>）；</li>
+<li><code>cuMemCreate</code>：分配对齐到最小粒度的物理 HBM 块，返回不透明句柄 <code>CUmemGenericAllocationHandle</code>（<strong>不是指针，尚不可访问</strong>）；</li>
+<li><code>cuMemMap</code>：修改 GPU 页表，将物理句柄绑定到已预留 VA 的指定子区间（<strong>此时页表项仍无读写权限，核函数解引用必报 <code>CUDA_ERROR_ILLEGAL_ADDRESS</code>！</strong>）；</li>
+<li><code>cuMemSetAccess</code>：为每个需要访问该 VA 的设备显式授予 <code>CU_MEM_ACCESS_FLAGS_PROT_READWRITE</code> 或只读权限，刷新对应设备 MMU 权限位。</li>
+</ol>
+<p>释放时必须严格按<strong>逆序三步</strong>回收：<code>cuMemUnmap</code>（先拆映射） $\rightarrow$ <code>cuMemRelease</code>（递减物理句柄引用计数） $\rightarrow$ <code>cuMemAddressFree</code>（确认整段 VA 均已 unmap 后归还 VA 区间）。在尚未 unmap 时直接调用 <code>cuMemAddressFree</code> 将直接失败；而在跨进程/多映射场景下，物理显存直到最后一个引用该物理句柄的进程完成 <code>cuMemUnmap</code> 且调用 <code>cuMemRelease</code> 后才真正归还 GPU。</p>
+</div>
+<h2 id="二革命性应用vmm-如何重塑大模型基础设施">二、革命性应用：VMM 如何重塑大模型基础设施</h2>
+<p>理解了 <code>VA</code> 与 <code>PA</code> 解耦之后，就能一眼看穿当下最核心的三大 AI 基础设施底层优化技术——它们本质上都是 CUDA VMM 的工程化变体。</p>
+<h3 id="21-pytorch-pytorchcudaallocconfexpandablesegmentstrue-原理解析">2.1 PyTorch <code>PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True</code> 原理解析</h3>
+<p>在大模型训练（尤其是变长序列、动态 Batch、MoE 路由、RLHF 生成/训练切换）中，经典 PyTorch <code>CUDACachingAllocator</code> 最大的痛点是<strong>外部碎片导致的虚假 OOM</strong>：</p>
+<ul>
+<li>传统模式下，PyTorch 通过 <code>cudaMalloc</code> 向驱动申请一个个固定大小的 <code>Segment</code>（如 $20\text{ MiB}$、$512\text{ MiB}$ 或按大张量尺寸申请），并在 Segment 内部切分 <code>Block</code>。</li>
+<li>当大量不同尺寸的激活张量交替分配和释放后，原本完整的 Segment 会被切碎；即使多个不同 Segment 之间总共残留了 $12\text{ GiB}$ 空闲显存，只要它们来自不同的 <code>cudaMalloc</code> 调用，<strong>地址不连续就无法合并</strong>，此时一个 $4\text{ GiB}$ 的新张量请求就会直接触发 OOM，或迫使分配器执行极其昂贵的 <code>cudaDeviceSynchronize</code> + 释放所有空闲缓存块。</li>
+</ul>
+<p>开启 <code>PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True</code> 后，PyTorch 底层全面切换至 CUDA VMM：</p>
+<ol>
+<li><strong>超大 VA 预留</strong>：每个可扩容段（<code>ExpandableSegment</code>）在初始化时调用 <code>cuMemAddressReserve</code> 预留一段极大的连续虚拟地址范围（例如按设备显存容量级预留数 GiB 乃至数十 GiB 的 VA 区间）。</li>
+<li><strong>按需以 $2\text{ MiB}$ 物理块动态提交</strong>：随着张量分配请求到来，段内按需调用 <code>cuMemCreate</code>（粒度 $2\text{ MiB}$）+ <code>cuMemMap</code> + <code>cuMemSetAccess</code> 向该段连续 VA 的尾部映射新的物理块；所有映射进同一段的离散物理块在张量视角下是<strong>完全连续的单一指针区间</strong>！</li>
+<li><strong>尾部与空闲区物理页回收</strong>：当段尾或某段连续 $2\text{ MiB}$ 对齐区域内的所有张量被释放时，分配器只需对这部分空闲区域调用 <code>cuMemUnmap</code> + <code>cuMemRelease</code>，立刻将物理 HBM 归还给其他段或系统，而<strong>无需移动任何仍在使用的张量</strong>，彻底消除了跨 Segment 无法拼接造成的碎片空洞。</li>
+</ol>
+<h3 id="22-vllm-sglang-虚拟分页-kv-cache无碎片且无需核函数改写">2.2 vLLM / SGLang 虚拟分页 KV Cache（无碎片且无需核函数改写）</h3>
+<p>大语言模型推理中的 KV Cache 具有高度动态性：每个并发请求的输出长度未知，若按 <code>max_seq_len</code> 静态预分配 <code>cudaMalloc</code>，显存浪费率常超过 $60\%\text{–}80\%$。业界对此演化出了两代分页方案：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>维度</th>
+<th>软件级 PagedAttention（初代 vLLM / SGLang）</th>
+<th>硬件 MMU 虚拟分页 KV Cache（如 vAttention + CUDA VMM）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>虚拟地址连续性</strong></td>
+<td><strong>不连续</strong>：每条序列的 KV 分散在全局 Physical Block Pool 中</td>
+<td><strong>完全连续</strong>：每条序列在启动时用 <code>cuMemAddressReserve</code> 预留 <code>max_seq_len</code> 大小的连续 VA</td>
+</tr>
+<tr>
+<td><strong>物理显存占用</strong></td>
+<td>按需从 Block Pool 分配小块（如 16 tokens/block）</td>
+<td>按需以 VMM 物理块（如 $2\text{ MiB}$ 或多请求共享页）执行 <code>cuMemMap</code> 映射，未生成部分占 <strong>$0\text{ B}$ 物理 HBM</strong></td>
+</tr>
+<tr>
+<td><strong>Attention 核函数改造</strong></td>
+<td>必须维护 <code>block_table[req_id][logical_blk]</code>，核函数内需显式二次寻址，难以直接复用原生 FlashAttention 新特性</td>
+<td><strong>零侵入</strong>：对核函数而言，每条序列的 K/V 就是一个标准的连续 2D/3D 张量，可直接无缝运行最新版 FlashAttention / FlashDecoding</td>
+</tr>
+<tr>
+<td><strong>主要权衡与挑战</strong></td>
+<td>块粒度极小（几十 KB），内部碎片几乎为零；支持细粒度 Prefix Caching（RadixAttention）极方便</td>
+<td>VMM 物理页最小粒度 $2\text{ MiB}$ 较大，单序列独立按层映射时尾页内部碎片明显；需异步后台线程提前 <code>cuMemMap</code> 隐藏页表更新延迟（~数十微秒）</td>
+</tr>
+</tbody>
+</table></div>
+<div class="callout"><p><strong>工程洞察：如何规避 VMM 映射延迟进入 Decode 关键路径？</strong></p>
+<p>调用 <code>cuMemCreate</code> / <code>cuMemMap</code> / <code>cuMemSetAccess</code> 属于驱动态页表修改操作，单次耗时通常在数十至百微秒级，且涉及 GPU TLB 刷新。若在 Decode 步（每 token 仅数毫秒）同步触发映射，会导致明显尾延迟抖动。生产级 VMM 分页系统（如 vAttention）的核心设计是<strong>物理句柄池化 + 异步预映射（Overlapped Prefetch Mapping）</strong>：启动时提前批量 <code>cuMemCreate</code> 池化全部可用 $2\text{ MiB}$ 物理句柄（避免运行时向内核反复申请物理页）；当某条序列当前已映射的最后一个 $2\text{ MiB}$ 页使用率超过水位线（如 $80\%$）时，由独立 CPU 后台线程异步从句柄池取出一块物理句柄执行 <code>cuMemMap</code> + <code>cuMemSetAccess</code>，与当前 GPU 核函数计算完全重叠。</p>
+</div>
+<h3 id="23-零拷贝动态扩容向量vmmgrowablevector-工程实现蓝图">2.3 零拷贝动态扩容向量（<code>VmmGrowableVector</code> 工程实现蓝图）</h3>
+<p>以下代码展示了如何仅用 60 行 C++ Driver API 构建一个支持<strong>指针永不失效、扩容零拷贝、峰值显存严格等于实际容量</strong>的 GPU 动态数组：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">class</span> <span class="hljs-title class_">VmmGrowableVector</span> {
+    <span class="hljs-type">int</span> device_;
+    CUdeviceptr base_va_ = <span class="hljs-number">0</span>;
+    <span class="hljs-type">size_t</span> reserved_bytes_ = <span class="hljs-number">0</span>;
+    <span class="hljs-type">size_t</span> mapped_bytes_ = <span class="hljs-number">0</span>;
+    <span class="hljs-type">size_t</span> granularity_ = <span class="hljs-number">0</span>;
+    std::vector&lt;std::pair&lt;CUmemGenericAllocationHandle, <span class="hljs-type">size_t</span>&gt;&gt; chunks_;
+
+<span class="hljs-keyword">public</span>:
+    <span class="hljs-built_in">VmmGrowableVector</span>(<span class="hljs-type">int</span> device, <span class="hljs-type">size_t</span> max_virtual_bytes) : <span class="hljs-built_in">device_</span>(device) {
+        CUmemAllocationProp prop = {};
+        prop.type = CU_MEM_ALLOCATION_TYPE_PINNED;
+        prop.location.type = CU_MEM_LOCATION_TYPE_DEVICE;
+        prop.location.id = device_;
+
+        <span class="hljs-built_in">cuMemGetAllocationGranularity</span>(&amp;granularity_, &amp;prop, CU_MEM_ALLOC_GRANULARITY_MINIMUM);
+        reserved_bytes_ = ((max_virtual_bytes + granularity_ - <span class="hljs-number">1</span>) / granularity_) * granularity_;
+
+        <span class="hljs-comment">// 1. 一次性预留超大连续虚拟地址区间（消耗 0 字节物理 HBM）</span>
+        <span class="hljs-built_in">cuMemAddressReserve</span>(&amp;base_va_, reserved_bytes_, granularity_, <span class="hljs-number">0</span>, <span class="hljs-number">0</span>);
+    }
+
+    <span class="hljs-comment">// 按需扩容至至少 target_bytes：无任何 memcpy，base_va_ 指针永不改变！</span>
+    <span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">reserve_physical</span><span class="hljs-params">(<span class="hljs-type">size_t</span> target_bytes)</span> </span>{
+        <span class="hljs-keyword">if</span> (target_bytes &lt;= mapped_bytes_) <span class="hljs-keyword">return</span>;
+        <span class="hljs-type">size_t</span> delta = target_bytes - mapped_bytes_;
+        <span class="hljs-type">size_t</span> aligned_delta = ((delta + granularity_ - <span class="hljs-number">1</span>) / granularity_) * granularity_;
+        <span class="hljs-built_in">assert</span>(mapped_bytes_ + aligned_delta &lt;= reserved_bytes_);
+
+        CUmemAllocationProp prop = {};
+        prop.type = CU_MEM_ALLOCATION_TYPE_PINNED;
+        prop.location.type = CU_MEM_LOCATION_TYPE_DEVICE;
+        prop.location.id = device_;
+
+        <span class="hljs-comment">// 2. 分配增量物理 HBM 块</span>
+        CUmemGenericAllocationHandle handle;
+        <span class="hljs-built_in">cuMemCreate</span>(&amp;handle, aligned_delta, &amp;prop, <span class="hljs-number">0</span>);
+
+        <span class="hljs-comment">// 3. 将增量物理块无缝追加映射到连续 VA 的尾部</span>
+        CUdeviceptr chunk_va = base_va_ + mapped_bytes_;
+        <span class="hljs-built_in">cuMemMap</span>(chunk_va, aligned_delta, <span class="hljs-number">0</span>, handle, <span class="hljs-number">0</span>);
+
+        <span class="hljs-comment">// 4. 为新映射区间授予设备读写权限</span>
+        CUmemAccessDesc access = {};
+        access.location.type = CU_MEM_LOCATION_TYPE_DEVICE;
+        access.location.id = device_;
+        access.flags = CU_MEM_ACCESS_FLAGS_PROT_READWRITE;
+        <span class="hljs-built_in">cuMemSetAccess</span>(chunk_va, aligned_delta, &amp;access, <span class="hljs-number">1</span>);
+
+        chunks_.<span class="hljs-built_in">emplace_back</span>(handle, aligned_delta);
+        mapped_bytes_ += aligned_delta;
+    }
+
+    ~<span class="hljs-built_in">VmmGrowableVector</span>() {
+        <span class="hljs-comment">// 严格逆序回收：Unmap -&gt; Release -&gt; AddressFree</span>
+        <span class="hljs-keyword">if</span> (mapped_bytes_ &gt; <span class="hljs-number">0</span>) {
+            <span class="hljs-built_in">cuMemUnmap</span>(base_va_, mapped_bytes_);
+        }
+        <span class="hljs-keyword">for</span> (<span class="hljs-keyword">auto</span>&amp; [handle, sz] : chunks_) {
+            <span class="hljs-built_in">cuMemRelease</span>(handle);
+        }
+        <span class="hljs-keyword">if</span> (base_va_ != <span class="hljs-number">0</span>) {
+            <span class="hljs-built_in">cuMemAddressFree</span>(base_va_, reserved_bytes_);
+        }
+    }
+
+    <span class="hljs-function"><span class="hljs-type">void</span>* <span class="hljs-title">data</span><span class="hljs-params">()</span> <span class="hljs-type">const</span> </span>{ <span class="hljs-keyword">return</span> <span class="hljs-keyword">reinterpret_cast</span>&lt;<span class="hljs-type">void</span>*&gt;(base_va_); }
+};
+</code></pre>
+<h3 id="24-虚拟别名与零拷贝环形缓冲区zero-copy-ring-buffer">2.4 虚拟别名与零拷贝环形缓冲区（Zero-Copy Ring Buffer）</h3>
+<p>在流式通信（如 NCCL FIFO 队列、异步数据加载环形槽位）中，环形缓冲区最棘手的边界问题是<strong>跨尾回绕（Wrap-Around）</strong>：一条跨越 <code>[N - k, N)</code> 与 <code>[0, m)</code> 的消息通常需要拆成两次拷贝或引入分支判断。</p>
+<p>利用 VMM 的<strong>虚拟别名（Virtual Aliasing，4.18.5.3 节）</strong>能力，我们可以彻底消除回绕边界：</p>
+<ol>
+<li>调用 <code>cuMemAddressReserve(&amp;va, 2 * N, ...)</code> 预留长度为 $2N$ 的连续虚拟地址空间（$N$ 为粒度整数倍）；</li>
+<li>调用 <code>cuMemCreate(&amp;h, N, ...)</code> 只分配 <strong>$1\times N$ 物理 HBM</strong>；</li>
+<li><strong>两次调用 <code>cuMemMap</code></strong>，将同一个物理句柄 <code>h</code> 同时映射到相邻的两段虚拟地址：<code>[va, va + N)</code> 与 <code>[va + N, va + 2N)</code>，并对整个 <code>[va, va + 2N)</code> 调用 <code>cuMemSetAccess</code>。</li>
+</ol>
+<pre><code class="hljs language-text">  Contiguous Virtual Address Space (Size = 2N)             Single Physical HBM Chunk (Size = N)
+  ┌─────────────────────────┬─────────────────────────┐
+  │  Window 0: [VA, VA+N)   │  Window 1: [VA+N,VA+2N) │
+  │         [·········XXXX] │ [XXXX·················] │
+  └──────────────┬──────────┴──────────┬──────────────┘
+                 │   cuMemMap(h)       │   cuMemMap(h) (同一物理句柄！)
+                 ▼                     ▼
+               ┌───────────────────────────┐
+               │ Physical HBM: [XXXX···XXXX]│  ← 核函数从 VA+N-k 起连续读写 k+m 字节，
+               └───────────────────────────┘    无需任何 if (idx &gt;= N) 分支或双次拷贝！
+</code></pre>
+<div class="callout"><p><strong>致命陷阱：虚拟别名的代理一致性（Proxy Coherence）约束</strong></p>
+<p>指向同一物理地址的两个不同虚拟地址（例如上图的 <code>ptr1 = VA + offset</code> 与 <code>ptr2 = VA + N + offset</code>）在 GPU 硬件缓存与 PTX 内存模型中被称为不同的<strong>虚拟别名代理（Alias Proxies）</strong>。GPU L1/纹理/内存子系统可能按虚拟地址或代理路径独立缓存，因此：</p>
+<ul>
+<li><strong>跨 Kernel / 操作边界</strong>：若 <code>Kernel1</code> 写入 <code>ptr1</code>，经由同一 CUDA Stream 顺序或 <code>cudaEventRecord</code> + <code>cudaStreamWaitEvent</code> 同步后，<code>Kernel2</code> 再读取 <code>ptr2</code>，硬件保证在操作边界完成一致性同步，<strong>完全合法</strong>。</li>
+<li><strong>同一 Kernel 内部</strong>：若在同一核函数内对 <code>ptr1</code> 写入后直接读取 <code>ptr2</code>，属于<strong>未定义行为（UB）</strong>，可能读到旧值或部分撕裂值！此时<strong>必须在两次访存之间显式插入代理栅栏 <code>cuda::ptx::fence_proxy_alias()</code></strong>（对应 PTX <code>fence.proxy.alias</code>）。</li>
+</ul>
+</div>
+<h2 id="三跨卡与跨节点互联unicast-fabricimex-与-nvlink-sharp-组播">三、跨卡与跨节点互联：Unicast Fabric/IMEX 与 NVLink SHARP 组播</h2>
+<p>当系统扩展到多 GPU 甚至多节点 NVLink 集群（如 GB200 NVL72）时，VMM 提供了两套统一架构：<strong>单播跨卡共享（Unicast Sharing）</strong>与 <strong>NVLink SHARP 组播网内计算（Multicast）</strong>。</p>
+<h3 id="31-决策路径剖析os-特定-ipc-vs-fabric-imex">3.1 决策路径剖析：OS 特定 IPC vs. Fabric + IMEX</h3>
+<p>官方图 55 给出了在多进程/多节点系统中选择 VMM 句柄机制的完整决策树：</p>
+<figure class="book-figure"><img src="../../assets/images/vmm-overview-diagram.png" alt="图 55：VMM 使用流程总览图。顶部首先判断是否使用 Fabric 句柄：右侧路径在 IMEX 通道可用时使用 `CU_MEM_HANDLE_TYPE_FABRIC`，可直接跨节点以任意字节通道（如 `MPI_Send`）传递 64 字节句柄；左侧路径针对单节点无 IMEX 场景回退至 OS 特定句柄（Linux `SCM_RIGHTS` FD 或 Windows `DuplicateHandle`）；无论哪条分支，导入句柄后的 VA 预留、物理映射与访问权限配置步骤完全统一。" loading="lazy" /><figcaption>图 55：VMM 使用流程总览图。顶部首先判断是否使用 Fabric 句柄：右侧路径在 IMEX 通道可用时使用 <code>CU_MEM_HANDLE_TYPE_FABRIC</code>，可直接跨节点以任意字节通道（如 <code>MPI_Send</code>）传递 64 字节句柄；左侧路径针对单节点无 IMEX 场景回退至 OS 特定句柄（Linux <code>SCM_RIGHTS</code> FD 或 Windows <code>DuplicateHandle</code>）；无论哪条分支，导入句柄后的 VA 预留、物理映射与访问权限配置步骤完全统一。</figcaption></figure>
+<p>为何 NVIDIA 在 CUDA 12.4 引入 <code>CU_MEM_HANDLE_TYPE_FABRIC</code> 与 <strong>IMEX（Internode Memory Exchange）</strong>？对比两种句柄的底层工程复杂度立见分晓：</p>
+<ul>
+<li><strong>OS 特定句柄（<code>CU_MEM_HANDLE_TYPE_POSIX_FILE_DESCRIPTOR</code> / <code>WIN32</code>）</strong>：导出的本质是操作系统内核维护的文件描述符（FD）或内核对象句柄。它<strong>不能作为普通整数拷贝给另一进程</strong>，在 Linux 上必须构造复杂的 Unix Domain Socket 辅助数据（<code>msghdr</code> + <code>cmsghdr</code> + <code>SCM_RIGHTS</code>）由 OS 内核代为跨进程复制 FD 表项，因此<strong>天生无法跨越操作系统边界（仅限单节点）</strong>，且使用完毕必须显式关闭 FD 防止句柄泄漏。</li>
+<li><strong>Fabric 句柄（<code>CU_MEM_HANDLE_TYPE_FABRIC</code>）</strong>：导出的是一个纯数据结构体 <code>CUmemFabricHandle</code>（不透明字节序列）。只要集群部署了 <code>nvidia-imex</code> 守护进程且进程拥有同一 <code>/dev/nvidia-caps-imex-channels/channelN</code> 通道权限（用于多租户安全隔离，防止未授权进程猜解或窃取远端显存映射），该结构体就能<strong>直接通过 <code>MPI_Send</code> / TCP / RDMA 当作普通字节流发往同节点或跨节点的任意进程</strong>，大幅简化了分布式通信库的实现！</li>
+</ul>
+<h3 id="32-单播三级地址翻译链路va-pa-fa">3.2 单播三级地址翻译链路：<code>VA → PA → FA</code></h3>
+<p>官方图 56 清晰展示了单播跨卡共享中虚拟地址、本地物理显存与 Fabric 地址空间的三层映射关系：</p>
+<figure class="book-figure"><img src="../../assets/images/unicast-memory-sharing.png" alt="图 56：单播内存共享示例。左侧 GPU 1 上进程连续的绿色虚拟地址区间映射到 GPU 1 上三块物理不连续的粉色 HBM 块，同时这三块物理块暴露在 GPU 1 的统一/Fabric 地址空间（灰色块）中；右侧 GPU 2 上的进程预留连续绿色虚拟地址区间，并通过导入句柄将其直接映射至 GPU 1 的 Fabric 地址空间，从而让 GPU 2 的核函数像访问本地连续数组一样直接 Load/Store GPU 1 的离散物理显存。" loading="lazy" /><figcaption>图 56：单播内存共享示例。左侧 GPU 1 上进程连续的绿色虚拟地址区间映射到 GPU 1 上三块物理不连续的粉色 HBM 块，同时这三块物理块暴露在 GPU 1 的统一/Fabric 地址空间（灰色块）中；右侧 GPU 2 上的进程预留连续绿色虚拟地址区间，并通过导入句柄将其直接映射至 GPU 1 的 Fabric 地址空间，从而让 GPU 2 的核函数像访问本地连续数组一样直接 Load/Store GPU 1 的离散物理显存。</figcaption></figure>
+<p>当 GPU 2 上的核函数执行一条普通的 <code>ld.global</code> 指令访问映射了 GPU 1 显存的指针 <code>ptr</code> 时，硬件 MMU 与 NVLink Fabric 完成以下三级翻译：</p>
+<p>\[
+\text{GPU 2 Local VA} \xrightarrow{\text{GPU 2 MMU (PTE)}} \text{NVLink Fabric Address (FA)} \xrightarrow{\text{NVSwitch / Fabric Routing}} \text{GPU 1 Physical Address (PA in HBM)}
+\]</p>
+<p>且这一映射严格受限于 <code>cuMemSetAccess</code> 显式授权的区段。相比之下，传统 <code>cudaEnablePeerAccess(peer, 0)</code> 会强制驱动为<strong>过去已经分配以及未来即将分配的每一块 <code>cudaMalloc</code> 显存</strong>在目标 GPU 页表中建立映射——当一个进程维护数千个显存块却只需与对等卡共享 2 个通信缓冲区时，VMM 将跨卡页表维护开销直接降低了几个数量级。</p>
+<h3 id="33-nvlink-sharp-组播对象与-multimem-网内计算">3.3 NVLink SHARP 组播对象与 <code>multimem</code> 网内计算</h3>
+<p>在配备 NVSwitch（支持 NVLink SHARP，计算能力 $\ge 9.0$ 如 Hopper / Blackwell）的系统中，传统的 Ring AllReduce 需要将数据经由多跳 GPU 显存反复读写；而 VMM 组播对象允许 <strong>NVSwitch 交换机芯片直接在网内（In-Fabric）完成广播与浮点/整数归约</strong>！</p>
+<pre><code class="hljs language-text">                       ┌───────────────────────────────────────────────┐
+                       │        NVSwitch (NVLink SHARP 硬件归约引擎)     │
+                       │  multimem.ld_reduce.add → 网内汇聚求和并返回   │
+                       │  multimem.red / st      → 网内一键多播写入     │
+                       └──────────┬─────────────────────────┬──────────┘
+                                  │ NVLink                  │ NVLink
+           ┌──────────────────────▼────────┐       ┌────────▼──────────────────────┐
+           │             GPU 0             │       │             GPU 1             │
+           │  UC VA (arrival_counter_uc) ──┼──┐    │  UC VA (arrival_counter_uc) ──┼──┐
+           │  MC VA (arrival_counter_mc) ──┼┐ │    │  MC VA (arrival_counter_mc) ──┼┐ │
+           │                               ││ │    │                               ││ │
+           │   [通过 NVSwitch 路由至全组] ◄┘│ │    │   [通过 NVSwitch 路由至全组] ◄┘│ │
+           │              ┌─────────────────┘ │    │              ┌─────────────────┘ │
+           │              ▼                   │    │              ▼                   │
+           │   Local Physical HBM Replica 0 ◄─┘    │   Local Physical HBM Replica 1 ◄─┘
+           └───────────────────────────────┘       └───────────────────────────────┘
+</code></pre>
+<p>结合官方 4.18.4.4 节中的 <code>all_reduce_norm_barrier_kernel</code>，我们可以彻底看懂每一行 PTX 同步背后的硬件原因：</p>
+<ol>
+<li><strong>为何同一份本地物理显存要同时建立 Unicast (<code>uc</code>) 与 Multicast (<code>mc</code>) 两个映射？</strong>
+<ul>
+<li>向 <code>arrival_counter_mc</code> 发射 <code>cuda::ptx::multimem_red(..., op_add_t, ...)</code> 时，NVSwitch 会把该原子加操作<strong>广播并作用到组内所有 $N$ 块 GPU 的物理副本上</strong>；</li>
+<li>随后本卡只需在本地高速自旋轮询自己的副本 <code>arrival_counter_uc</code>（<code>ac.load(cuda::memory_order_acquire)</code>），确认所有 $N$ 个 Rank 的广播增量均已抵达本地 HBM，避免反复通过组播路径去轮询全网。</li>
+</ul>
+</li>
+<li><strong>为何这两步之间必须插入 <code>cuda::ptx::fence_proxy_alias()</code>？</strong>
+<ul>
+<li>因为 <code>arrival_counter_mc</code> 与 <code>arrival_counter_uc</code> 在本地 GPU 上<strong>指向同一份本地物理 HBM 副本，属于同一物理地址的两个虚拟别名代理（Alias Proxies）</strong>！如果不插入 <code>fence.proxy.alias</code>，GPU 内存子系统不保证通过 <code>mc</code> 代理发起的释放写操作与随后通过 <code>uc</code> 代理发起的获取读操作之间的内存序可见性。</li>
+</ul>
+</li>
+<li><strong>为何 <code>multimem.ld_reduce</code> 可以使用 <code>.relaxed</code> 内存序？</strong>
+<ul>
+<li>因为前面已经通过 <code>release</code> 语义的 <code>multimem_red</code> + <code>acquire</code> 语义的 <code>arrival_counter_uc</code> 自旋栅栏建立了跨所有 GPU 的全序同步（Happens-Before），此时所有 GPU 的局部 <code>partial_l2_norm</code> 写入都已全局可见，因此后续由 NVSwitch 执行的网内浮点求和 <code>multimem.ld_reduce.relaxed.sys.global.add.f32</code> 无需额外重栅栏即可安全读取并直接返回所有副本之和。</li>
+</ul>
+</li>
+</ol>
+<div class="callout"><p><strong>架构视野：Address-Centric vs. Resource-Centric（Compute Fabric Transport）</strong></p>
+<p>第 4.18.1.1 节与 4.18.4 节两处特意提及了<strong>以地址为中心（Address-Centric）</strong>与<strong>以资源为中心（Resource-Centric）</strong>的对比：</p>
+<ul>
+<li><strong>Address-Centric（本章 VMM Fabric / Multicast）</strong>：将远端或组播内存直接映射进本地 VA，核函数通过普通 <code>ld</code>/<code>st</code> 或 <code>multimem</code> 指令直访，延迟最低、编程最像共享内存；但一旦大规模 NVLink 集群中某条链路发生硬件故障，普通访存指令触发异步设备异常，故障隔离与恢复难度高。</li>
+<li><strong>Resource-Centric（Compute Fabric Transport 逻辑端点）</strong>：不将远端显存映射到本地 VA，而是通过具名的 Logical Endpoint 发起异步 Put / Get / Reduction，每次操作返回显式完成状态码，专为超大规模多机柜 NVLink 集群的容错与故障恢复而生。</li>
+</ul>
+</div>
+<h2 id="四高级硬件配置与工程排雷清单">四、高级硬件配置与工程排雷清单</h2>
+<h3 id="41-局部性域locality-domains与硬件可压缩内存compressible-memory">4.1 局部性域（Locality Domains）与硬件可压缩内存（Compressible Memory）</h3>
+<ul>
+<li><strong>局部性域（<code>CU_MEM_LOCATION_TYPE_DEVICE_LOCALITY_DOMAIN</code>）</strong>：在多芯片封装（Multi-Die，如 Blackwell 双裸片架构）或具备物理 NUMA 分区的 GPU 上，不同 SM 集群访问不同 HBM 堆栈存在跨 Die 互联延迟与带宽差异。通过 <code>CU_DEVICE_ATTRIBUTE_LOCALITY_DOMAIN_COUNT</code> 探测局部性域数量，并将物理块精准分配到与计算流/线程块对应的 <code>localityDomainId</code>，可最大化本地 HBM 带宽利用率。</li>
+<li><strong>硬件可压缩内存（<code>CU_MEM_ALLOCATION_COMP_GENERIC</code>）</strong>：通过在 <code>cuMemCreate</code> 时开启 <code>prop.allocFlags.compressionType = CU_MEM_ALLOCATION_COMP_GENERIC</code>，GPU 硬件压缩引擎会在数据进出 HBM 及 L2 缓存时对具有零值稀疏、重复模式或低熵特征的数据自动执行无损压缩，直接换取<strong>等效 DRAM 带宽提升、L2 读带宽节省与 L2 有效容量扩大</strong>。但硬件压缩元数据表（Compression Tags / Metadata）资源有限，驱动<strong>不保证请求必定成功</strong>，因此分配后必须调用 <code>cuMemGetAllocationPropertiesFromHandle</code> 回查确认是否真正获得了可压缩属性。</li>
+</ul>
+<h3 id="42-生产环境-vmm-高频-bug-排雷清单">4.2 生产环境 VMM 高频 Bug 排雷清单</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>常见故障 / 现象</th>
+<th>根因定位</th>
+<th>正确修复方案</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>核函数解引用刚 <code>cuMemMap</code> 的指针立即触发 <code>CUDA_ERROR_ILLEGAL_ADDRESS</code></td>
+<td><code>cuMemMap</code> 仅建立页表绑定，<strong>默认访问权限为 <code>PROT_NONE</code></strong></td>
+<td>映射后必须为所有访问设备调用 <code>cuMemSetAccess(..., CU_MEM_ACCESS_FLAGS_PROT_READWRITE)</code></td>
+</tr>
+<tr>
+<td><code>cuMemCreate</code> / <code>cuMemMap</code> / <code>cuMemAddressReserve</code> 返回 <code>CUDA_ERROR_INVALID_VALUE</code></td>
+<td>请求大小或虚拟偏移未按 <code>CU_MEM_ALLOC_GRANULARITY_MINIMUM</code> 对齐，或试图重复映射已有映射的 VA 区间</td>
+<td>所有尺寸与偏移严格向上对齐至 <code>granularity</code>；重映射前必须先 <code>cuMemUnmap</code></td>
+</tr>
+<tr>
+<td><code>cuMemAddressFree</code> 返回 <code>CUDA_ERROR_INVALID_VALUE</code></td>
+<td>预留 VA 区间内尚有未解除映射的子区间</td>
+<td>严格遵循 <code>cuMemUnmap</code> $\rightarrow$ <code>cuMemRelease</code> $\rightarrow$ <code>cuMemAddressFree</code> 顺序</td>
+</tr>
+<tr>
+<td><code>cuMulticastBindMem</code> 报错或集群卡死</td>
+<td>部分 Rank 在其他 Rank 尚未完成 <code>cuMulticastAddDevice</code> 时提前绑定物理内存</td>
+<td>在所有参与 Rank 完成 <code>cuMulticastAddDevice</code> 后执行一次全局栅栏（如 <code>MPI_Barrier</code>），再统一调用 <code>cuMulticastBindMem</code></td>
+</tr>
+<tr>
+<td>同 Kernel 内混用 <code>uc</code>/<code>mc</code> 或 Ring Buffer 双映射窗口读到脏数据</td>
+<td>违反虚拟别名代理一致性（4.18.5.3 节）</td>
+<td>在同 Kernel 内不同代理读写之间插入 <code>cuda::ptx::fence_proxy_alias()</code>，或将读写拆分为由 Stream/Event 严格保序的两个核函数</td>
+</tr>
+<tr>
+<td>编译官方示例代码报结构体成员错误</td>
+<td>指南文档代码片段中存在个别简写（如 <code>prop.requestedHandleType</code> 实际为复数 <code>requestedHandleTypes</code>；<code>cuMulticastCreate</code> 实际接受 <code>CUmulticastObjectProp</code>）</td>
+<td>严格对照所装 CUDA Toolkit 版本的 <code>cuda.h</code> 头文件字段名编译，并始终检查每个 <code>CUresult</code> 返回值</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="五深度推导与工程自测题">五、深度推导与工程自测题</h2>
+<details class="problem-details"><summary>自测题 1：LLM 虚拟分页 KV Cache 的 $2\text{ MiB}$ 物理粒度计算与碎片分析</summary><div class="details-body"><p><strong>题目</strong>：假设你在单张 H100 GPU 上部署类似 Llama-3-70B（启用 TP=8 张量并行）的推理服务，每张卡分摊到的模型参数配置如下：</p>
+<ul>
+<li>Transformer 层数 $L = 80$；</li>
+<li>每卡局部 KV Head 数 $n_{\text{kv,local}} = 1$（原模型 8 个 GQA KV Heads，TP=8 切分后每卡 1 个）；</li>
+<li>单头维度 $d_h = 128$，KV 数据类型采用 BF16（$2\text{ Bytes}$）；</li>
+<li>GPU VMM 最小分配粒度 $G = 2\text{ MiB} = 2{,}097{,}152\text{ Bytes}$。</li>
+</ul>
+<p>请定量计算并分析：</p>
+<ol>
+<li>每卡单层（Per-Layer）每个 Token 的 K Cache 与 V Cache 各占多少字节？全模型 80 层每个 Token 的总 KV 占用是多少？</li>
+<li>若采用 VMM 虚拟分页，并按“每条请求、每一层、K 与 V 各自独立映射一段 VA”的朴素策略，单个 $2\text{ MiB}$ 物理块能容纳多少个 Token？若当前并发 $B = 128$ 条短请求（每条仅生成 50 个 Token），这种朴素映射会消耗多少物理 HBM？内部碎片率高达多少？</li>
+<li>系统架构师该如何重新设计张量布局与 VA 映射策略，以在保持 VMM 虚拟分页优势的同时大幅压低内部碎片？</li>
+</ol>
+<p><strong>参考推导与解答</strong>：</p>
+<ol>
+<li>
+<p><strong>单 Token KV 字节数计算</strong>：</p>
+<ul>
+<li>每卡单层单个 Token 的 K（或 V）大小：
+\[
+     s_{\text{1-layer, K}} = n_{\text{kv,local}} \times d_h \times 2\text{ B} = 1 \times 128 \times 2\text{ B} = 256\text{ B}
+     \]</li>
+<li>每卡单层单个 Token 的 K+V 合计：$512\text{ B}$。</li>
+<li>每卡全模型 80 层单个 Token 的总 KV 大小：
+\[
+     s_{\text{all-layers, KV}} = 80 \times 512\text{ B} = 40{,}960\text{ B} = 40\text{ KiB}
+     \]</li>
+</ul>
+</li>
+<li>
+<p><strong>朴素“按层且 K/V 分离”映射的碎片灾难</strong>：</p>
+<ul>
+<li>单块 $2\text{ MiB}$ 物理显存存放单层 K 可容纳的 Token 数为：
+\[
+     T_{\text{chunk}} = \frac{2{,}097{,}152\text{ B}}{256\text{ B/token}} = 8{,}192\text{ tokens}
+     \]</li>
+<li>若每条请求、每层、K 与 V 均独立占用至少 1 个 $2\text{ MiB}$ 物理块，则每条请求起步就需要 $80 \times 2 = 160$ 个物理块，即 <strong>$320\text{ MiB}$</strong>！</li>
+<li>当并发 $B = 128$ 条仅含 50 个 Token 的短请求时：
+<ul>
+<li>实际有效 KV 数据量仅：$128 \times 50 \times 40\text{ KiB} = 256{,}000\text{ KiB} = 250\text{ MiB}$；</li>
+<li>朴素方案实际消耗物理 HBM：$128 \times 320\text{ MiB} = 40{,}960\text{ MiB} = \mathbf{40\text{ GiB}}$！</li>
+<li>内部碎片浪费率高达 $1 - \frac{250}{40{,}960} \approx \mathbf{99.39\%}$！</li>
+</ul>
+</li>
+</ul>
+</li>
+<li>
+<p><strong>工程优化方案（vAttention 等生产架构的核心思路）</strong>：</p>
+<ul>
+<li><strong>合并跨层或交错布局</strong>：若将单条请求的所有 $L=80$ 层（或一组相邻层）以及 K/V 打包进同一虚拟段（或按 <code>[block_tokens, layers, 2, n_kv, d_h]</code> 布局），单个 $2\text{ MiB}$ 物理块仅对应 $\lfloor 2048\text{ KiB} / 40\text{ KiB} \rfloor = 51$ 个 Token，此时每条请求的尾页内部碎片上界从 $320\text{ MiB}$ 断崖式降至 <strong>$2\text{ MiB}$</strong>（128 条请求总尾页上界仅 $256\text{ MiB}$），但需注意跨层打包会改变连续 Attention 核函数的步长（Stride）。</li>
+<li><strong>更小物理页粒度支持（Driver / OS 协同）</strong>：这也是 vAttention 论文指出在标准 $2\text{ MiB}$ VMM 粒度下短序列仍有压力、因而进一步探索在 NVIDIA 开源驱动中支持更小粒度（如 $64\text{ KiB}$ / $128\text{ KiB}$ / $256\text{ KiB}$）VMM 物理页映射的根本数学原因——当粒度降至 $64\text{ KiB}$ 时，单层 K 单块仅占 $256$ 个 Token，兼顾了核函数零侵入连续布局与极低内部碎片。</li>
+</ul>
+</li>
+</ol>
+</div></details>
+<details class="problem-details"><summary>自测题 2：零拷贝动态扩容 vs. <code>cudaMalloc</code> 翻倍重分配的峰值显存与带宽开销对比</summary><div class="details-body"><p><strong>题目</strong>：某 GPU 动态图计算或流式缓存结构从 $S_0 = 2\text{ GiB}$ 逐步翻倍扩容至 $S_4 = 32\text{ GiB}$（历经 $2 \to 4 \to 8 \to 16 \to 32\text{ GiB}$ 共 4 次扩容），运行在一张 HBM3 有效带宽为 $B_{\text{eff}} = 3.0\text{ TB/s}$ 的 GPU 上。请定量对比：</p>
+<ol>
+<li>传统 <code>cudaMalloc</code> + <code>cudaMemcpyDeviceToDevice</code> + <code>cudaFree</code> 方案的<strong>峰值物理显存占用</strong>、<strong>累计 HBM 读写总字节数</strong>以及<strong>纯数据拷贝造成的累计停顿时间</strong>；</li>
+<li>基于 VMM（初始 <code>cuMemAddressReserve</code> 预留 $64\text{ GiB}$ VA，每次扩容仅 <code>cuMemCreate</code> + <code>cuMemMap</code> + <code>cuMemSetAccess</code> 追加增量块）的<strong>峰值物理显存占用</strong>与<strong>数据拷贝字节数</strong>；</li>
+<li>预留 $64\text{ GiB}$ 甚至 $1\text{ TiB}$ 虚拟地址空间时，若物理 HBM 消耗为 $0\text{ B}$，那是否可以无限制预留任意大小的 VA？真正的系统上限是什么？</li>
+</ol>
+<p><strong>参考推导与解答</strong>：</p>
+<ol>
+<li>
+<p><strong>传统 <code>cudaMalloc</code> 翻倍扩容定量分析</strong>：</p>
+<ul>
+<li><strong>峰值物理显存</strong>：在第 4 次扩容（$16\text{ GiB} \to 32\text{ GiB}$）期间，旧缓冲区 $16\text{ GiB}$ 与新缓冲区 $32\text{ GiB}$ 必须同时驻留在物理 HBM 中等待拷贝完成，因此峰值显存占用高达：
+\[
+     M_{\text{peak, malloc}} = 16\text{ GiB} + 32\text{ GiB} = \mathbf{48\text{ GiB}} \quad (\text{有效数据的 } 1.5\times\text{；若是原地倍增至 } 2S \text{ 则峰值为 } 3S)
+     \]
+在 40 GB 或 48 GB 显存卡上，这一峰值将直接导致 OOM，尽管最终结果只需要 $32\text{ GiB}$！</li>
+<li><strong>累计 HBM 搬运流量</strong>：每次拷贝 $S_k$ 字节需要读取 $S_k$ 字节并写入 $S_k$ 字节，总计 $2 S_k$ 字节 HBM 流量：
+\[
+     V_{\text{HBM}} = 2 \times (2 + 4 + 8 + 16)\text{ GiB} = 2 \times 30\text{ GiB} = \mathbf{60\text{ GiB}} \approx 64.42\text{ GB}
+     \]</li>
+<li><strong>累计拷贝停顿时间</strong>：
+\[
+     t_{\text{copy}} = \frac{64.42\text{ GB}}{3000\text{ GB/s}} \approx \mathbf{21.5\text{ ms}}
+     \]
+此外，每次 <code>cudaMalloc</code>/<code>cudaFree</code> 还可能引发全流隐式同步，且外部保存的所有旧指针均失效，必须重新更新元数据表。</li>
+</ul>
+</li>
+<li>
+<p><strong>VMM 零拷贝扩容定量分析</strong>：</p>
+<ul>
+<li>4 次扩容分别调用 <code>cuMemCreate</code> 分配 $2, 4, 8, 16\text{ GiB}$ 物理增量块并 <code>cuMemMap</code> 至预留 VA 尾部。</li>
+<li><strong>峰值物理显存</strong>：严格等于最终有效容量 $\mathbf{32\text{ GiB}}$（比传统方案节省 $16\text{ GiB}$ 峰值显存）；</li>
+<li><strong>数据拷贝流量与停顿</strong>：<strong>$0\text{ B}$</strong> 拷贝流量，原基地址 <code>base_va</code> 全程不变。</li>
+</ul>
+</li>
+<li>
+<p><strong>超大 VA 预留的真实系统上限</strong>：</p>
+<ul>
+<li>尽管 <code>cuMemAddressReserve</code> 不消耗物理 HBM，但不能无限制预留：
+<ol>
+<li><strong>GPU/CPU 统一虚拟地址空间（UVA）位宽上限</strong>：现代 x86-64/ARM64 主机与 GPU MMU 的有效用户态虚拟地址位宽通常为 $47\text{–}49\text{ bit}$（例如 $47\text{ bit}$ 对应 $128\text{ TiB}$ 总 VA 空间，且需由进程内所有栈、堆、共享库、所有 GPU 显存映射及 Fabric 映射共同分享）；</li>
+<li><strong>驱动与内核虚拟地址管理元数据开销</strong>：过多碎片化的预留区间会增加驱动红黑树/区间树查找与页表目录（Page Directory）元数据占用。工程中通常按目标集群/单卡 HBM 容量合理设定上限（例如每段预留数 GiB 至单卡 HBM 容量的 $1\times\text{–}2\times$）。</li>
+</ol>
+</li>
+</ul>
+</li>
+</ol>
+</div></details>
+<details class="problem-details"><summary>自测题 3：虚拟别名与 <code>multimem</code> 核函数中的代理一致性排错</summary><div class="details-body"><p><strong>题目</strong>：审查以下两段 CUDA 核函数代码，分别指出它们为何会产生<strong>未定义行为（UB）或潜在死锁/脏读</strong>，从硬件代理（Proxy）与内存模型角度解释根因，并给出最小合法修复代码。</p>
+<p><strong>代码片段 A（零拷贝环形缓冲区单 Kernel 读写）</strong>：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// ring_va 长度为 2*N，[ring_va, ring_va+N) 与 [ring_va+N, ring_va+2N) 映射至同一物理块</span>
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">ring_inplace_kernel</span><span class="hljs-params">(<span class="hljs-type">int</span>* ring_va, <span class="hljs-type">size_t</span> N)</span> </span>{
+    <span class="hljs-keyword">if</span> (threadIdx.x == <span class="hljs-number">0</span>) {
+        ring_va[N - <span class="hljs-number">1</span>] = <span class="hljs-number">42</span>;             <span class="hljs-comment">// 通过 Window 0 代理写入物理末尾槽位</span>
+        <span class="hljs-type">int</span> val = ring_va[<span class="hljs-number">2</span> * N - <span class="hljs-number">1</span>];    <span class="hljs-comment">// 通过 Window 1 代理读取同一物理末尾槽位</span>
+        <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;val = %d\n&quot;</span>, val);
+    }
+}
+</code></pre>
+<p><strong>代码片段 B（删去 <code>fence_proxy_alias</code> 的 NVLink SHARP 归约核函数）</strong>：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// arrival_counter_uc 与 arrival_counter_mc 分别指向本卡同一物理显存的单播与组播映射</span>
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">buggy_mc_barrier</span><span class="hljs-params">(<span class="hljs-type">unsigned</span> <span class="hljs-type">int</span>* arrival_counter_uc,
+                                 <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span>* arrival_counter_mc,
+                                 <span class="hljs-type">const</span> <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> expected_count)</span> </span>{
+    cuda::ptx::<span class="hljs-built_in">multimem_red</span>(cuda::ptx::<span class="hljs-type">release_t</span>, cuda::ptx::<span class="hljs-type">scope_sys_t</span>,
+                            cuda::ptx::<span class="hljs-type">op_add_t</span>, arrival_counter_mc, <span class="hljs-number">1u</span>);
+    <span class="hljs-comment">// [此处删去了 cuda::ptx::fence_proxy_alias();]</span>
+    <span class="hljs-function">cuda::atomic_ref&lt;<span class="hljs-type">unsigned</span> <span class="hljs-type">int</span>, cuda::thread_scope_system&gt; <span class="hljs-title">ac</span><span class="hljs-params">(*arrival_counter_uc)</span></span>;
+    <span class="hljs-keyword">while</span> (expected_count &gt; ac.<span class="hljs-built_in">load</span>(cuda::memory_order_acquire));
+}
+</code></pre>
+<p><strong>参考推导与解答</strong>：</p>
+<ol>
+<li>
+<p><strong>代码片段 A 分析与修复</strong>：</p>
+<ul>
+<li><strong>根因</strong>：<code>&amp;ring_va[N - 1]</code> 与 <code>&amp;ring_va[2 * N - 1]</code> 是指向同一物理地址的两个<strong>不同虚拟地址（Virtual Aliases）</strong>。在 PTX 内存一致性模型中，不同虚拟别名属于不同的 <code>alias</code> 代理；单线程在同一 Kernel 内先向代理 0 写入、未同步即从代理 1 读取，编译器和硬件 L1/缓存路径并不保证二者之间的转发与一致性（硬件可能基于虚拟地址别名或独立缓存路径绕过写入，导致读到旧值）。</li>
+<li><strong>最小合法修复</strong>：在两次通过不同别名代理访存之间插入 <code>cuda::ptx::fence_proxy_alias();</code>：<pre><code class="hljs language-cpp">ring_va[N - <span class="hljs-number">1</span>] = <span class="hljs-number">42</span>;
+cuda::ptx::<span class="hljs-built_in">fence_proxy_alias</span>();
+<span class="hljs-type">int</span> val = ring_va[<span class="hljs-number">2</span> * N - <span class="hljs-number">1</span>];
+</code></pre>
+（若写与读分属两个独立 Kernel，且由同一 Stream 或 Event 严格保序，则操作边界自动保证别名一致性，无需额外栅栏。）</li>
+</ul>
+</li>
+<li>
+<p><strong>代码片段 B 分析与修复</strong>：</p>
+<ul>
+<li><strong>根因</strong>：在 NVLink SHARP 架构下，<code>arrival_counter_mc</code> 经由组播映射代理发往 NVSwitch 并广播写回组内所有 GPU 的本地 HBM 副本（包括本卡自身），而随后的 <code>ac.load(cuda::memory_order_acquire)</code> 则通过本地单播映射代理 <code>arrival_counter_uc</code> 轮询本地副本。尽管 <code>multimem_red</code> 带有 <code>release.sys</code> 语义、自旋读带有 <code>acquire.sys</code> 语义，但 PTX 规定常规内存序仅约束<strong>同一代理路径</strong>或已有代理栅栏桥接的访存；缺少 <code>fence.proxy.alias</code> 时，通过 <code>mc</code> 代理发起的操作与本线程随后通过 <code>uc</code> 代理发起的加载操作之间<strong>没有建立程序序上的代理可见性约束</strong>，可能导致本地单播读取与组播写回重排或观测不到一致状态。</li>
+<li><strong>最小合法修复</strong>：在 <code>cuda::ptx::multimem_red(...)</code> 与 <code>ac.load(...)</code> 之间恢复 <code>cuda::ptx::fence_proxy_alias();</code>，桥接组播代理与单播代理之间的访存顺序。</li>
+</ul>
+</li>
+</ol>
+</div></details>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../04-17-inter-process-communication/"><span class="pager-dir">← 上一节 (4.17)</span><span class="pager-title">4.17 进程间通信 (CUDA IPC)</span></a>
+        <a class="pager-card next" href="../04-19-compute-fabric-transport/"><span class="pager-dir">下一节 (4.19) →</span><span class="pager-title">4.19 计算织物传输 (Fabric)</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#一核心范式跃迁cudamalloc-锁死模型-vs-vmm-解耦架构">一、核心范式跃迁：cudaMalloc 锁死模型 vs. VMM 解耦架构</a></li><li class="toc-h3"><a href="#粒度对齐与-gpu-tlb-覆盖率数学剖析">粒度对齐与 GPU TLB 覆盖率数学剖析</a></li><li class="toc-h2"><a href="#二革命性应用vmm-如何重塑大模型基础设施">二、革命性应用：VMM 如何重塑大模型基础设施</a></li><li class="toc-h3"><a href="#21-pytorch-pytorchcudaallocconfexpandablesegmentstrue-原理解析">2.1 PyTorch PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True 原理解析</a></li><li class="toc-h3"><a href="#22-vllm-sglang-虚拟分页-kv-cache无碎片且无需核函数改写">2.2 vLLM / SGLang 虚拟分页 KV Cache（无碎片且无需核函数改写）</a></li><li class="toc-h3"><a href="#23-零拷贝动态扩容向量vmmgrowablevector-工程实现蓝图">2.3 零拷贝动态扩容向量（VmmGrowableVector 工程实现蓝图）</a></li><li class="toc-h3"><a href="#24-虚拟别名与零拷贝环形缓冲区zero-copy-ring-buffer">2.4 虚拟别名与零拷贝环形缓冲区（Zero-Copy Ring Buffer）</a></li><li class="toc-h2"><a href="#三跨卡与跨节点互联unicast-fabricimex-与-nvlink-sharp-组播">三、跨卡与跨节点互联：Unicast Fabric/IMEX 与 NVLink SHARP 组播</a></li><li class="toc-h3"><a href="#31-决策路径剖析os-特定-ipc-vs-fabric-imex">3.1 决策路径剖析：OS 特定 IPC vs. Fabric + IMEX</a></li><li class="toc-h3"><a href="#32-单播三级地址翻译链路va-pa-fa">3.2 单播三级地址翻译链路：VA → PA → FA</a></li><li class="toc-h3"><a href="#33-nvlink-sharp-组播对象与-multimem-网内计算">3.3 NVLink SHARP 组播对象与 multimem 网内计算</a></li><li class="toc-h2"><a href="#四高级硬件配置与工程排雷清单">四、高级硬件配置与工程排雷清单</a></li><li class="toc-h3"><a href="#41-局部性域locality-domains与硬件可压缩内存compressible-memory">4.1 局部性域（Locality Domains）与硬件可压缩内存（Compressible Memory）</a></li><li class="toc-h3"><a href="#42-生产环境-vmm-高频-bug-排雷清单">4.2 生产环境 VMM 高频 Bug 排雷清单</a></li><li class="toc-h2"><a href="#五深度推导与工程自测题">五、深度推导与工程自测题</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../../assets/app.js"></script>
+  <script src="../../assets/widgets.js"></script>
+</body>
+</html>

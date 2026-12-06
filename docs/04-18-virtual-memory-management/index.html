@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4.18 低级虚拟内存管理（Virtual Memory Management） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="cuMemAddressReserve / cuMemCreate / cuMemMap：无拷贝动态扩容与环形缓冲" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/04-18-virtual-memory-management/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link active" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">4.18 · 完整译文版</div>
+        <h1 class="chapter-title">4.18 低级虚拟内存管理（Virtual Memory Management）</h1>
+        <p class="chapter-subtitle">cuMemAddressReserve / cuMemCreate / cuMemMap：无拷贝动态扩容与环形缓冲</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/04-18-virtual-memory-management/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>在 CUDA 编程模型中，诸如 <code>cudaMalloc()</code> 等传统内存分配调用会直接返回一段位于 GPU 显存中的内存地址，该地址可用于任何 CUDA API 或设备核函数内部。本节完整译介 NVIDIA CUDA 编程指南第 4.18 节——<strong>虚拟内存管理（Virtual Memory Management，VMM）</strong>，涵盖虚拟地址预留、物理内存创建与粒度对齐、映射与权限控制、单节点与跨节点 Fabric/IMEX 内存共享、基于 NVLink SHARP 的组播内存（Multicast）以及可压缩内存与虚拟别名（Virtual Aliasing）等底层机制。</p>
+<p>在传统模式下，开发者可以通过调用 <code>cudaEnablePeerAccess</code> 为显存分配开启对等设备访问（Peer Device Access），从而使不同 GPU 设备上的核函数能够访问同一份数据。然而，这一机制会将<strong>所有历史以及未来</strong>由用户分配的显存全部映射到目标对等设备上。这往往导致用户无意中为将所有 <code>cudaMalloc</code> 分配映射到对等设备而支付额外的运行时开销。在绝大多数实际场景中，应用程序仅需与另一台设备共享极少数显存分配来进行通信，根本没有必要将全部显存映射到所有设备。此外，将这种机制扩展到多节点（Multi-Node）环境在本质上也极其困难。</p>
+<p>为此，CUDA 提供了<strong>虚拟内存管理（Virtual Memory Management，VMM）</strong>API，赋予开发者对该过程的显式底层控制能力。</p>
+<p>在传统计算机系统中，虚拟内存分配是由操作系统与内存管理单元（MMU）协同管理的复杂过程，分为两个核心阶段：首先，操作系统为程序<strong>预留（Reserve）</strong>一段连续的虚拟地址范围，而不为其分配任何物理内存；随后，当程序首次尝试使用该内存时，操作系统再<strong>提交（Commit）</strong>这些虚拟地址，按需将物理存储空间分配给相应的虚拟页。</p>
+<p>CUDA 的 VMM API 将类似的设计理念引入了 GPU 显存管理中：允许开发者显式预留一段虚拟地址范围，随后再将其映射到物理 GPU 显存上。借助 VMM，应用程序可以精确指定仅让特定的显存分配对其他设备可见。</p>
+<p>VMM API 使复杂应用能够在多块 GPU（以及 CPU 核心）之间更高效地管理内存。通过提供对地址预留、物理映射和访问权限的手动控制，VMM 支撑了细粒度数据共享、零拷贝传输以及自定义内存分配器等高级技术，将细粒度的 GPU 显存控制权直接暴露给开发者。</p>
+<p>开发者可以从 VMM API 中获得以下几项核心收益：</p>
+<ul>
+<li><strong>精细控制虚拟与物理显存映射，显著降低显存碎片</strong>：允许将物理上<strong>不连续</strong>的显存块映射到<strong>连续</strong>的虚拟地址空间中，从而有效降低 GPU 显存碎片率并提升显存利用率，这一点对于深度神经网络训练等超大显存负载尤为关键。</li>
+<li><strong>解耦地址预留与物理分配，提升动态数据结构效率</strong>：将虚拟地址空间的预留与物理显存的分配彻底分离。开发者可以先预留大块虚拟地址区域，再按需映射物理显存，无需付出昂贵的内存拷贝或重新分配代价，从而大幅提升动态数据结构与变长显存分配的性能。</li>
+<li><strong>无需拷贝即可动态扩容（零拷贝 <code>realloc</code> / <code>std::vector</code> 语义）</strong>：支持动态增长 GPU 显存分配的容量，而无需像传统方式那样重新分配并拷贝全部已有数据——类似于 CPU 内存管理中 <code>realloc</code> 或 <code>std::vector</code> 的扩容能力，但省去了数据搬运开销，支持更加灵活高效的 GPU 内存使用模式。</li>
+<li><strong>赋能高性能自定义分配器与大模型 KV Cache 管理</strong>：通过底层原语大幅提升开发效率与应用性能，使开发者能够构建复杂的内存分配器与缓存管理系统（例如动态管理大语言模型中的键值缓存 KV Cache），从而同时优化吞吐量与延迟。</li>
+<li><strong>面向分布式多 GPU 的高效内存共享与统一视图</strong>：在分布式多 GPU 环境中价值极高。通过解耦虚拟地址与物理显存，开发者能够构建统一的虚拟地址空间，将数据动态映射到不同 GPU 上，优化显存占用并降低数据传输开销。例如，NVIDIA 的 <strong>NCCL</strong> 与 <strong>NVSHMEM</strong> 等底层通信库均深度使用了 VMM。</li>
+</ul>
+<p>总而言之，CUDA VMM API 为开发者提供了一套超越传统 <code>malloc</code> 抽象的高级工具集，实现了精细调优、高效、灵活且可扩展的 GPU 显存管理，对高性能计算与大显存应用至关重要。</p>
+<div class="callout"><p><strong>注</strong>：本节介绍的一整套 API 要求系统支持统一虚拟寻址（Unified Virtual Addressing，UVA）。具体 API 签名请参阅《The Virtual Memory Management APIs》文档。</p>
+</div>
+<h2 id="4181-预备知识preliminaries">4.18.1. 预备知识（Preliminaries）</h2>
+<h3 id="41811-核心术语定义definitions">4.18.1.1. 核心术语定义（Definitions）</h3>
+<p><strong>互联结构内存（Fabric Memory）</strong>：指可通过高速互联结构（如 NVIDIA 的 NVLink 和 NVSwitch）访问的内存。这种互联结构在多块 GPU 或多个计算节点之间提供内存一致性与高带宽通信层，使它们能够高效共享内存，仿佛内存挂载在统一的互联织网（Fabric）上，而非孤立于单台设备内部。</p>
+<p>CUDA 12.4 及更高版本引入了 VMM 分配句柄类型 <code>CU_MEM_HANDLE_TYPE_FABRIC</code>。在受支持的硬件平台上且运行有 NVIDIA IMEX 守护进程（Daemon）的前提下，该句柄类型不仅支持在单节点内通过任意通信机制（例如 MPI）共享内存分配，还支持<strong>跨节点（Inter-Node）</strong>共享。这使得多节点 NVLink 系统中的 GPU 能够直接映射同一 NVLink Fabric 内所有其他 GPU 的显存，即使这些 GPU 位于不同的物理节点上。</p>
+<div class="callout"><p><strong>注</strong>：此处描述的 Fabric 内存属于<strong>以地址为中心（Address-Centric）</strong>的模型：对端设备的物理显存被映射到本地虚拟地址空间中，并通过普通的加载（Load）和存储（Store）指令直接访问。作为补充，计算互联传输（Compute Fabric Transport）在同一套 NVLink Fabric 上提供了<strong>以资源为中心（Resource-Centric）</strong>的模型：它针对具名的<strong>逻辑端点（Logical Endpoint）</strong>而非映射地址，通过异步 Put、Get 和归约（Reduction）操作搬运数据，并为每次操作报告显式的完成状态，因此更适合对 Fabric 故障恢复有严格要求的大规模互联集群。</p>
+</div>
+<p><strong>内存句柄（Memory Handles）</strong>：在 VMM 中，句柄是代表物理内存分配的不透明标识符（Opaque Identifier）。这些句柄是底层 CUDA VMM API 管理内存的核心，提供了对可映射到虚拟地址空间中的物理内存对象的灵活控制。每个句柄唯一标识一段物理内存分配，充当内存资源的抽象引用而不直接暴露内存指针。借助句柄，应用程序能够跨进程或跨设备执行内存的导出（Export）与导入（Import），从而实现内存共享与虚拟化。</p>
+<p><strong>IMEX 通道（IMEX Channels）</strong>：IMEX 是<strong>跨节点内存交换（Internode Memory Exchange）</strong>的缩写，是 NVIDIA 跨节点 GPU 间通信解决方案的重要组成部分。IMEX 通道是一项 GPU 驱动级特性，用于在 IMEX 域（IMEX Domain）内的多用户或多节点环境中提供基于用户的内存隔离，充当安全与隔离机制。</p>
+<p>IMEX 通道与 Fabric 句柄直接关联，在多节点 GPU 通信中必须启用。当一块 GPU 分配了显存并希望将其暴露给另一节点上的 GPU 访问时，必须先导出该显存的句柄。在导出过程中，系统会利用 IMEX 通道生成一个安全的 Fabric 句柄，只有具备相应通道访问权限的远端进程才能成功导入该句柄。</p>
+<p><strong>单播内存访问（Unicast Memory Access）</strong>：在 VMM API 语境下，单播内存访问指由特定设备或进程将一段物理内存受控地直接映射到唯一的虚拟地址范围并进行访问。与向多台设备广播访问权限不同，单播内存访问意味着仅为指定的某块 GPU 设备显式授予对某段已映射虚拟地址范围的读/写权限。</p>
+<p><strong>组播内存访问（Multicast Memory Access）</strong>：在 VMM API 语境下，组播内存访问指通过组播机制将同一组播内存对象同时映射到多块设备的虚拟地址空间中。这允许数据在多块 GPU 之间以“一对多”的方式高效共享，减少冗余数据传输并提升通信效率。NVIDIA 的 CUDA VMM API 支持创建一个组播对象（Multicast Object），将来自多块设备的物理内存分配绑定在一起。</p>
+<h3 id="41812-特性支持查询query-for-support">4.18.1.2. 特性支持查询（Query for Support）</h3>
+<p>由于各项 VMM 能力的可用性取决于 GPU 架构、驱动版本以及具体软件库，应用程序在尝试使用任何特性之前都应当先进行编程探测。下文详细说明如何查询各项必要支持。</p>
+<p><strong>VMM 支持查询</strong>：在使用 VMM API 之前，应用程序必须确认目标设备支持 CUDA 虚拟内存管理。以下代码示例展示了如何查询 VMM 支持情况：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-type">int</span> deviceSupportsVmm;
+CUresult result = <span class="hljs-built_in">cuDeviceGetAttribute</span>(&amp;deviceSupportsVmm, CU_DEVICE_ATTRIBUTE_VIRTUAL_MEMORY_MANAGEMENT_SUPPORTED, device);
+<span class="hljs-keyword">if</span> (deviceSupportsVmm != <span class="hljs-number">0</span>) {
+    <span class="hljs-comment">// `device` supports Virtual Memory Management</span>
+}
+</code></pre>
+<p><strong>Fabric 内存支持查询</strong>：在使用 Fabric 内存之前，应用程序必须确认目标设备支持 Fabric 句柄类型。以下代码示例展示了如何查询 Fabric 内存支持情况：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-type">int</span> deviceSupportsFabricMem;
+CUresult result = <span class="hljs-built_in">cuDeviceGetAttribute</span>(&amp;deviceSupportsFabricMem, CU_DEVICE_ATTRIBUTE_HANDLE_TYPE_FABRIC_SUPPORTED, device);
+<span class="hljs-keyword">if</span> (deviceSupportsFabricMem != <span class="hljs-number">0</span>) {
+    <span class="hljs-comment">// `device` supports Fabric Memory</span>
+}
+</code></pre>
+<p>除了将句柄类型指定为 <code>CU_MEM_HANDLE_TYPE_FABRIC</code> 且无需依赖操作系统原生进程间通信（IPC）机制来传递可共享句柄之外，Fabric 内存的使用方式与其他分配句柄类型完全一致。</p>
+<p><strong>IMEX 通道支持查询</strong>：在 IMEX 域内，IMEX 通道为多用户环境提供安全的内存共享保障。NVIDIA 驱动程序通过创建字符设备 <code>nvidia-caps-imex-channels</code> 来实现这一机制。要使用基于 Fabric 句柄的共享，用户需验证以下两项条件：</p>
+<ul>
+<li>首先，应用程序必须验证 <code>/proc/devices</code> 中存在该字符设备：</li>
+</ul>
+<pre><code class="hljs language-cpp"><span class="hljs-meta"># cat /proc/devices | grep nvidia</span>
+<span class="hljs-number">195</span> nvidia
+<span class="hljs-number">195</span> nvidiactl
+<span class="hljs-number">234</span> nvidia-caps-imex-channels
+<span class="hljs-number">509</span> nvidia-nvswitch
+
+The nvidia-caps-imex-<span class="hljs-function">channels device should have a major <span class="hljs-title">number</span> <span class="hljs-params">(e.g., <span class="hljs-number">234</span>)</span>.
+</span></code></pre>
+<ul>
+<li>其次，两个 CUDA 进程（导出方 Exporter 与导入方 Importer）若要共享内存，必须同时拥有对同一个 IMEX 通道文件的访问权限。诸如 <code>/dev/nvidia-caps-imex-channels/channel0</code> 的设备节点文件分别代表独立的 IMEX 通道，系统管理员需通过类似 <code>mknod()</code> 的命令创建这些节点文件：</li>
+</ul>
+<pre><code class="hljs language-cpp"><span class="hljs-meta"># mknod /dev/nvidia-caps-imex-channels/channelN c &lt;major_number&gt; 0</span>
+
+This command creates channelN <span class="hljs-keyword">using</span> the major number obtained from
+/proc/devices.
+</code></pre>
+<div class="callout"><p><strong>注</strong>：如果加载驱动模块时指定了 <code>NVreg_CreateImexChannel0</code> 模块参数，驱动程序默认会自动创建 <code>channel0</code>。</p>
+</div>
+<p><strong>组播对象支持查询</strong>：在使用组播对象之前，应用程序必须确认目标设备支持组播特性。以下代码示例展示了如何查询组播对象支持情况：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-type">int</span> deviceSupportsMultiCast;
+CUresult result = <span class="hljs-built_in">cuDeviceGetAttribute</span>(&amp;deviceSupportsMultiCast, CU_DEVICE_ATTRIBUTE_MULTICAST_SUPPORTED, device);
+<span class="hljs-keyword">if</span> (deviceSupportsMultiCast != <span class="hljs-number">0</span>) {
+    <span class="hljs-comment">// `device` supports Multicast Objects</span>
+}
+</code></pre>
+<h2 id="4182-api-概览api-overview">4.18.2. API 概览（API Overview）</h2>
+<p>VMM API 为开发者提供了细粒度的虚拟内存管理能力。由于 VMM 属于极底层的接口，<strong>必须直接使用 CUDA 驱动 API（CUDA Driver API）</strong>。这套通用 API 可同时应用于单节点和多节点环境。</p>
+<p>为了高效地驾驭 VMM，开发者需要扎实掌握以下几个内存管理核心概念：</p>
+<ul>
+<li>操作系统虚拟内存基础原理，包括页（Page）与地址空间（Address Space）的管理方式；</li>
+<li>内存层次结构与底层硬件特性；</li>
+<li>进程间通信（IPC）方法，例如套接字（Sockets）或消息传递（Message Passing）；</li>
+<li>内存访问权限相关的基础安全知识。</li>
+</ul>
+<figure class="book-figure"><img src="../assets/images/vmm-overview-diagram.png" alt="图 55：VMM 使用流程总览图。流程从评估运行环境出发，首先决定是否采用 Fabric 句柄：若选用 Fabric 句柄且 IMEX 通道可用，则走右侧路径依次完成物理内存分配、Fabric 句柄导出、Fabric IPC 共享与 Fabric 句柄导入；若不使用 Fabric 句柄（或 IMEX 通道不可用）且处于单节点环境，则走左侧路径执行 OS 特定句柄的导出、OS 特定 IPC 共享与导入（跨节点且无 Fabric/IMEX 支持则为 N/A）；两条分支最终汇合至完全相同的底层映射流程——预留虚拟地址与映射内存，最后配置访问权限。" loading="lazy" /><figcaption>图 55：VMM 使用流程总览图。流程从评估运行环境出发，首先决定是否采用 Fabric 句柄：若选用 Fabric 句柄且 IMEX 通道可用，则走右侧路径依次完成物理内存分配、Fabric 句柄导出、Fabric IPC 共享与 Fabric 句柄导入；若不使用 Fabric 句柄（或 IMEX 通道不可用）且处于单节点环境，则走左侧路径执行 OS 特定句柄的导出、OS 特定 IPC 共享与导入（跨节点且无 Fabric/IMEX 支持则为 N/A）；两条分支最终汇合至完全相同的底层映射流程——预留虚拟地址与映射内存，最后配置访问权限。</figcaption></figure>
+<p><em>图 55：VMM 使用总览（VMM Usage Overview）。该图概括了使用 VMM 所需的完整步骤序列。流程始于对环境配置的评估，据此用户必须做出关键的初始抉择：采用 Fabric 内存句柄还是操作系统特定（OS-Specific）句柄。依据所选句柄类型，后续需执行各自对应的导出、共享与导入步骤；但无论最初选择了哪种句柄，最终的内存管理操作——即预留虚拟地址空间、建立内存映射以及设置内存访问权限——都是完全一致的。</em></p>
+<p>VMM API 的典型工作流围绕“在不同设备或进程之间共享内存”展开，包含一系列有序步骤。首先，开发者在源设备上分配物理显存。为支持跨进程或跨设备共享，VMM API 借助句柄向目标设备或进程传递必要的内存元数据。用户必须将物理内存导出为可共享句柄——既可以是操作系统特定句柄（OS-Specific Handle），也可以是 Fabric 特定句柄（Fabric-Specific Handle）。其中，OS 特定句柄仅限于单节点内的进程间通信，而 Fabric 特定句柄通用性更强，可同时用于单节点与多节点环境；但须注意，使用 Fabric 句柄的前提是系统已启用 IMEX 通道。</p>
+<p>句柄导出后，必须通过进程间通信协议将其发送给一个或多个接收进程，具体通信方式由开发者自行选择。接收进程随后调用 VMM API 导入该句柄。完成句柄的导出、共享与导入之后，源进程与目标进程均需各自预留用于映射该物理内存的虚拟地址空间并建立映射。最后一步则是为每块需要访问该区域的设备显式设置访问权限，确保权限配置正确无误。图 55 完整展示了上述涵盖两种句柄分支的全流程。</p>
+<h2 id="4183-单播内存共享unicast-memory-sharing">4.18.3. 单播内存共享（Unicast Memory Sharing）</h2>
+<p>无论是在单台多卡机器内部还是跨多台机器的网络集群中，GPU 显存的单播共享均遵循以下五个标准阶段：</p>
+<ol>
+<li><strong>分配与导出（Allocate and Export）</strong>：某块 GPU 上的 CUDA 程序分配物理显存，并为其导出一个可共享句柄。</li>
+<li><strong>共享与导入（Share and Import）</strong>：通过 IPC、MPI 或 NCCL 等通信方式将该句柄发送给节点内或集群中的其他程序；接收端 GPU 所在的 CUDA 驱动导入该句柄并创建对应的内存对象。</li>
+<li><strong>预留与映射（Reserve and Map）</strong>：驱动建立从进程虚拟地址（VA）到 GPU 物理地址（PA），再到网络 Fabric 地址（FA）的完整映射链路。</li>
+<li><strong>设置访问权限（Access Rights）</strong>：为该段已映射显存显式授予目标设备的访问权限。</li>
+<li><strong>释放内存（Releasing the Memory）</strong>：在程序结束或不再需要该显存时，按规范顺序释放映射、物理分配与虚拟地址空间。</li>
+</ol>
+<figure class="book-figure"><img src="../assets/images/unicast-memory-sharing.png" alt="图 56：单播内存共享示例。左侧为 Node1 的 GPU 1，右侧为 Node1 的 GPU 2。GPU 1 上进程的连续虚拟地址空间（绿色块）被映射到本卡三块离散的物理显存块（粉色块），同时这三块物理显存也暴露在统一地址空间或 Fabric 地址空间（灰色块）中；GPU 2 上进程的连续虚拟地址空间（绿色块）通过映射至 GPU 1 的统一/Fabric 地址空间，实现了对远端离散物理显存块的连续视图直访。" loading="lazy" /><figcaption>图 56：单播内存共享示例。左侧为 Node1 的 GPU 1，右侧为 Node1 的 GPU 2。GPU 1 上进程的连续虚拟地址空间（绿色块）被映射到本卡三块离散的物理显存块（粉色块），同时这三块物理显存也暴露在统一地址空间或 Fabric 地址空间（灰色块）中；GPU 2 上进程的连续虚拟地址空间（绿色块）通过映射至 GPU 1 的统一/Fabric 地址空间，实现了对远端离散物理显存块的连续视图直访。</figcaption></figure>
+<p><em>图 56：单播内存共享示例（Unicast Memory Sharing Example）。</em></p>
+<h3 id="41831-分配与导出allocate-and-export">4.18.3.1. 分配与导出（Allocate and Export）</h3>
+<p><strong>分配物理内存（Allocating Physical Memory）</strong>：使用 VMM API 进行内存分配的第一步，是创建用于承载数据的物理内存块。应用程序必须调用 <code>cuMemCreate</code> 来分配物理内存。该函数创建的物理分配尚不具备任何设备或主机虚拟地址映射。输入结构体 <code>CUmemAllocationProp</code>（用于生成 <code>CUmemGenericAllocationHandle</code>）描述了待分配物理内存的属性，例如内存所在物理位置、是否准备共享给其他进程（或图形 API），以及物理内存的特殊属性。用户必须确保请求的分配大小满足相应的粒度对齐要求，具体的粒度约束可通过 <code>cuMemGetAllocationGranularity</code> 查询。</p>
+<p><strong>OS 特定句柄（Linux）</strong>：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">CUmemGenericAllocationHandle <span class="hljs-title">allocatePhysicalMemory</span><span class="hljs-params">(<span class="hljs-type">int</span> device, <span class="hljs-type">size_t</span> size)</span> </span>{
+    CUmemAllocationHandleType handleType = CU_MEM_HANDLE_TYPE_POSIX_FILE_DESCRIPTOR;
+    CUmemAllocationProp prop = {};
+    prop.type = CU_MEM_ALLOCATION_TYPE_PINNED;
+    prop.location.type = CU_MEM_LOCATION_TYPE_DEVICE;
+    prop.location.id = device;
+    prop.requestedHandleType = handleType;
+
+    <span class="hljs-type">size_t</span> granularity = <span class="hljs-number">0</span>;
+    <span class="hljs-built_in">cuMemGetAllocationGranularity</span>(&amp;granularity, &amp;prop, CU_MEM_ALLOC_GRANULARITY_MINIMUM);
+
+    <span class="hljs-comment">// Ensure size matches granularity requirements for the allocation</span>
+    <span class="hljs-type">size_t</span> padded_size = <span class="hljs-built_in">ROUND_UP</span>(size, granularity);
+
+    <span class="hljs-comment">// Allocate physical memory</span>
+    CUmemGenericAllocationHandle allocHandle;
+    <span class="hljs-built_in">cuMemCreate</span>(&amp;allocHandle, padded_size, &amp;prop, <span class="hljs-number">0</span>);
+
+    <span class="hljs-keyword">return</span> allocHandle;
+}
+</code></pre>
+<p><strong>Fabric 句柄</strong>：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">CUmemGenericAllocationHandle <span class="hljs-title">allocatePhysicalMemory</span><span class="hljs-params">(<span class="hljs-type">int</span> device, <span class="hljs-type">size_t</span> size)</span> </span>{
+    CUmemAllocationHandleType handleType = CU_MEM_HANDLE_TYPE_FABRIC;
+    CUmemAllocationProp prop = {};
+    prop.type = CU_MEM_ALLOCATION_TYPE_PINNED;
+    prop.location.type = CU_MEM_LOCATION_TYPE_DEVICE;
+    prop.location.id = device;
+    prop.requestedHandleType = handleType;
+
+    <span class="hljs-type">size_t</span> granularity = <span class="hljs-number">0</span>;
+    <span class="hljs-built_in">cuMemGetAllocationGranularity</span>(&amp;granularity, &amp;prop, CU_MEM_ALLOC_GRANULARITY_MINIMUM);
+
+    <span class="hljs-comment">// Ensure size matches granularity requirements for the allocation</span>
+    <span class="hljs-type">size_t</span> padded_size = <span class="hljs-built_in">ROUND_UP</span>(size, granularity);
+
+    <span class="hljs-comment">// Allocate physical memory</span>
+    CUmemGenericAllocationHandle allocHandle;
+    <span class="hljs-built_in">cuMemCreate</span>(&amp;allocHandle, padded_size, &amp;prop, <span class="hljs-number">0</span>);
+
+    <span class="hljs-keyword">return</span> allocHandle;
+}
+</code></pre>
+<div class="callout"><p><strong>注</strong>：由 <code>cuMemCreate</code> 分配的物理内存通过其返回的 <code>CUmemGenericAllocationHandle</code> 引用。请注意，该句柄<strong>不是指针</strong>，此时这块物理内存也尚不可被访问。可通过 <code>cuMemGetAllocationPropertiesFromHandle</code> 查询任意分配句柄对应的属性信息。（译注：实际 CUDA 头文件中对应字段名为复数 <code>prop.requestedHandleTypes</code>，编译上述官方示例代码时需注意拼写。）</p>
+</div>
+<p><strong>在局部性域中分配设备内存（Allocating Device Memory in a Locality Domain）</strong>：</p>
+<p>若需在特定的局部性域（Locality Domain）内分配设备物理内存，可将 <code>CUmemAllocationProp::location.type</code> 设置为 <code>CU_MEM_LOCATION_TYPE_DEVICE_LOCALITY_DOMAIN</code>，并同时配置 <code>CUmemAllocationProp::location.localized</code> 的两个成员：其中 <code>deviceId</code> 标识目标 GPU，<code>localityDomainId</code> 标识该 GPU 上有效的局部性域编号。设备所拥有的有效局部性域数量可通过调用 <code>cuDeviceGetAttribute</code> 并传入 <code>CU_DEVICE_ATTRIBUTE_LOCALITY_DOMAIN_COUNT</code> 查询。</p>
+<p>请求的分配大小同样必须是该局部性分配属性所返回最小粒度的整数倍：</p>
+<pre><code class="hljs language-cpp">CUmemAllocationProp prop {};
+prop.type = CU_MEM_ALLOCATION_TYPE_PINNED;
+prop.location.type = CU_MEM_LOCATION_TYPE_DEVICE_LOCALITY_DOMAIN;
+prop.location.localized.deviceId = device;
+prop.location.localized.localityDomainId = localityDomainId;
+
+<span class="hljs-type">size_t</span> granularity = <span class="hljs-number">0</span>;
+<span class="hljs-built_in">cuMemGetAllocationGranularity</span>(&amp;granularity, &amp;prop, CU_MEM_ALLOC_GRANULARITY_MINIMUM);
+<span class="hljs-type">size_t</span> alignedSize = ((size + granularity - <span class="hljs-number">1</span>) / granularity) * granularity;
+
+CUmemGenericAllocationHandle allocationHandle {};
+<span class="hljs-built_in">cuMemCreate</span>(&amp;allocationHandle, alignedSize, &amp;prop, <span class="hljs-number">0</span>);
+</code></pre>
+<p>返回的句柄可像其他普通 VMM 分配一样，直接用于后续的预留、映射、访问控制和释放 API。</p>
+<p>在仅包含单个局部性域的设备上，请求局部性域 <code>0</code> 等价于使用 <code>CU_MEM_LOCATION_TYPE_DEVICE</code> 创建的整卡分配，所得分配句柄报告的位置类型也将为 <code>CU_MEM_LOCATION_TYPE_DEVICE</code>。有关整体编程模型，请参阅《Locality Domains》一节。</p>
+<p><strong>导出内存句柄（Exporting Memory Handle）</strong>：CUDA VMM API 提供了一套基于句柄的新型跨进程通信（IPC）机制，用于在进程间交换物理内存分配及物理地址空间的必要信息。开发者既可导出用于 OS 特定 IPC 的句柄，也可导出用于 Fabric 特定 IPC 的句柄。OS 特定 IPC 句柄仅限单节点环境使用，而 Fabric 特定句柄则同时支持单节点与多节点集群。</p>
+<p><strong>OS 特定句柄（Linux）</strong>：</p>
+<pre><code class="hljs language-cpp">CUmemAllocationHandleType handleType = CU_MEM_HANDLE_TYPE_POSIX_FILE_DESCRIPTOR;
+CUmemGenericAllocationHandle handle = <span class="hljs-built_in">allocatePhysicalMemory</span>(<span class="hljs-number">0</span>, <span class="hljs-number">1</span>&lt;&lt;<span class="hljs-number">21</span>);
+<span class="hljs-type">int</span> fd;
+<span class="hljs-built_in">cuMemExportToShareableHandle</span>(&amp;fd, handle, handleType, <span class="hljs-number">0</span>);
+</code></pre>
+<p><strong>Fabric 句柄</strong>：</p>
+<pre><code class="hljs language-cpp">CUmemAllocationHandleType handleType = CU_MEM_HANDLE_TYPE_FABRIC;
+CUmemGenericAllocationHandle handle = <span class="hljs-built_in">allocatePhysicalMemory</span>(<span class="hljs-number">0</span>, <span class="hljs-number">1</span>&lt;&lt;<span class="hljs-number">21</span>);
+CUmemFabricHandle fh;
+<span class="hljs-built_in">cuMemExportToShareableHandle</span>(&amp;fh, handle, handleType, <span class="hljs-number">0</span>);
+</code></pre>
+<div class="callout"><p><strong>注</strong>：</p>
+<ul>
+<li>OS 特定句柄要求所有参与共享的进程必须运行在同一个操作系统实例内。</li>
+<li>Fabric 特定句柄要求系统管理员预先启用并配置好 IMEX 通道。</li>
+<li>可参考官方示例 <code>memMapIpcDrv</code> 了解结合 VMM 分配使用 IPC 的完整代码。</li>
+</ul>
+</div>
+<h3 id="41832-共享与导入share-and-import">4.18.3.2. 共享与导入（Share and Import）</h3>
+<p><strong>共享内存句柄（Sharing Memory Handle）</strong>：句柄导出之后，必须借助某种进程间通信协议将其传递给一个或多个接收进程，具体方式由开发者自主决定，通常取决于应用架构与运行环境。常见手段包括操作系统原生的进程间套接字（如 Unix Domain Socket）与分布式消息传递库（如 MPI）。OS 特定 IPC 提供高效的本地句柄传递，但局限于单机且跨平台移植性较差；Fabric 特定 IPC 的编程模型则更简洁、可移植性更好，但依赖于系统级基础设施（NVLink Fabric 与 IMEX）的支持。无论选择哪种通道，都必须安全、可靠地将句柄数据送达目标进程，以便其顺利导入内存并建立有效映射。这种解耦传输方式的设计使 VMM API 能够无缝融入从单机多卡到大规模分布式多节点的各类系统架构。以下代码分别展示了通过操作系统原生机制（Linux 套接字、Windows 句柄复制/邮槽）以及 MPI 发送和接收句柄的实现方式。</p>
+<p><strong>发送端：OS 特定 IPC（Linux）</strong>：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">ipcSendShareableHandle</span><span class="hljs-params">(<span class="hljs-type">int</span> socket, <span class="hljs-type">int</span> fd, <span class="hljs-type">pid_t</span> process)</span> </span>{
+    <span class="hljs-keyword">struct</span> <span class="hljs-title class_">msghdr</span> msg;
+    <span class="hljs-keyword">struct</span> <span class="hljs-title class_">iovec</span> iov[<span class="hljs-number">1</span>];
+
+    <span class="hljs-keyword">union</span> {
+        <span class="hljs-keyword">struct</span> <span class="hljs-title class_">cmsghdr</span> cm;
+        <span class="hljs-type">char</span>* control;
+    } control_un;
+
+    <span class="hljs-type">size_t</span> sizeof_control = <span class="hljs-built_in">CMSG_SPACE</span>(<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">int</span>)) * <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">char</span>);
+    control_un.control = (<span class="hljs-type">char</span>*) <span class="hljs-built_in">malloc</span>(sizeof_control);
+
+    <span class="hljs-keyword">struct</span> <span class="hljs-title class_">cmsghdr</span> *cmptr;
+    <span class="hljs-type">ssize_t</span> readResult;
+    <span class="hljs-keyword">struct</span> <span class="hljs-title class_">sockaddr_un</span> cliaddr;
+    <span class="hljs-type">socklen_t</span> len = <span class="hljs-keyword">sizeof</span>(cliaddr);
+
+    <span class="hljs-comment">// Construct client address to send this SHareable handle to</span>
+    <span class="hljs-built_in">memset</span>(&amp;cliaddr, <span class="hljs-number">0</span>, <span class="hljs-keyword">sizeof</span>(cliaddr));
+    cliaddr.sun_family = AF_UNIX;
+    <span class="hljs-type">char</span> temp[<span class="hljs-number">20</span>];
+    <span class="hljs-built_in">sprintf</span>(temp, <span class="hljs-string">&quot;%s%u&quot;</span>, <span class="hljs-string">&quot;/tmp/&quot;</span>, process);
+    <span class="hljs-built_in">strcpy</span>(cliaddr.sun_path, temp);
+    len = <span class="hljs-keyword">sizeof</span>(cliaddr);
+
+    <span class="hljs-comment">// Send corresponding shareable handle to the client</span>
+    <span class="hljs-type">int</span> sendfd = fd;
+
+    msg.msg_control = control_un.control;
+    msg.msg_controllen = sizeof_control;
+
+    cmptr = <span class="hljs-built_in">CMSG_FIRSTHDR</span>(&amp;msg);
+    cmptr-&gt;cmsg_len = <span class="hljs-built_in">CMSG_LEN</span>(<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">int</span>));
+    cmptr-&gt;cmsg_level = SOL_SOCKET;
+    cmptr-&gt;cmsg_type = SCM_RIGHTS;
+
+    <span class="hljs-built_in">memmove</span>(<span class="hljs-built_in">CMSG_DATA</span>(cmptr), &amp;sendfd, <span class="hljs-keyword">sizeof</span>(sendfd));
+
+    msg.msg_name = (<span class="hljs-type">void</span> *)&amp;cliaddr;
+    msg.msg_namelen = <span class="hljs-keyword">sizeof</span>(<span class="hljs-keyword">struct</span> sockaddr_un);
+
+    iov[<span class="hljs-number">0</span>].iov_base = (<span class="hljs-type">void</span> *)<span class="hljs-string">&quot;&quot;</span>;
+    iov[<span class="hljs-number">0</span>].iov_len = <span class="hljs-number">1</span>;
+    msg.msg_iov = iov;
+    msg.msg_iovlen = <span class="hljs-number">1</span>;
+
+    <span class="hljs-type">ssize_t</span> sendResult = <span class="hljs-built_in">sendmsg</span>(socket, &amp;msg, <span class="hljs-number">0</span>);
+    <span class="hljs-keyword">if</span> (sendResult &lt;= <span class="hljs-number">0</span>) {
+        <span class="hljs-built_in">perror</span>(<span class="hljs-string">&quot;IPC failure: Sending data over socket failed&quot;</span>);
+        <span class="hljs-built_in">free</span>(control_un.control);
+        <span class="hljs-keyword">return</span> <span class="hljs-number">-1</span>;
+    }
+
+    <span class="hljs-built_in">free</span>(control_un.control);
+    <span class="hljs-keyword">return</span> <span class="hljs-number">0</span>;
+}
+</code></pre>
+<p><strong>发送端：OS 特定 IPC（Windows）</strong>：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">ipcSendShareableHandle</span><span class="hljs-params">(HANDLE *handle, HANDLE &amp;shareableHandle, PROCESS_INFORMATION process)</span> </span>{
+    HANDLE hProcess = <span class="hljs-built_in">OpenProcess</span>(PROCESS_DUP_HANDLE, FALSE, process.dwProcessId);
+    HANDLE hDup = INVALID_HANDLE_VALUE;
+    <span class="hljs-built_in">DuplicateHandle</span>(<span class="hljs-built_in">GetCurrentProcess</span>(), shareableHandle, hProcess, &amp;hDup, <span class="hljs-number">0</span>, FALSE, DUPLICATE_SAME_ACCESS);
+    DWORD cbWritten;
+    <span class="hljs-built_in">WriteFile</span>(handle-&gt;hMailslot[i], &amp;hDup, (DWORD)<span class="hljs-keyword">sizeof</span>(hDup), &amp;cbWritten, (LPOVERLAPPED)<span class="hljs-literal">NULL</span>);
+    <span class="hljs-built_in">CloseHandle</span>(hProcess);
+    <span class="hljs-keyword">return</span> <span class="hljs-number">0</span>;
+}
+</code></pre>
+<p><strong>发送端：Fabric IPC</strong>：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-built_in">MPI_Send</span>(&amp;fh, <span class="hljs-keyword">sizeof</span>(CUmemFabricHandle), MPI_BYTE, <span class="hljs-number">1</span>, <span class="hljs-number">0</span>, MPI_COMM_WORLD);
+</code></pre>
+<p><strong>接收端：OS 特定 IPC（Linux）</strong>：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">ipcRecvShareableHandle</span><span class="hljs-params">(<span class="hljs-type">int</span> socket, <span class="hljs-type">int</span>* fd)</span> </span>{
+    <span class="hljs-keyword">struct</span> <span class="hljs-title class_">msghdr</span> msg = {<span class="hljs-number">0</span>};
+    <span class="hljs-keyword">struct</span> <span class="hljs-title class_">iovec</span> iov[<span class="hljs-number">1</span>];
+    <span class="hljs-keyword">struct</span> <span class="hljs-title class_">cmsghdr</span> cm;
+
+    <span class="hljs-comment">// Union to guarantee alignment requirements for control array</span>
+    <span class="hljs-keyword">union</span> {
+        <span class="hljs-keyword">struct</span> <span class="hljs-title class_">cmsghdr</span> cm;
+        <span class="hljs-comment">// This will not work on QNX as QNX CMSG_SPACE calls __cmsg_alignbytes</span>
+        <span class="hljs-comment">// And __cmsg_alignbytes is a runtime function instead of compile-time macros</span>
+        <span class="hljs-comment">// char control[CMSG_SPACE(sizeof(int))]</span>
+        <span class="hljs-type">char</span>* control;
+    } control_un;
+
+    <span class="hljs-type">size_t</span> sizeof_control = <span class="hljs-built_in">CMSG_SPACE</span>(<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">int</span>)) * <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">char</span>);
+    control_un.control = (<span class="hljs-type">char</span>*) <span class="hljs-built_in">malloc</span>(sizeof_control);
+    <span class="hljs-keyword">struct</span> <span class="hljs-title class_">cmsghdr</span> *cmptr;
+    <span class="hljs-type">ssize_t</span> n;
+    <span class="hljs-type">int</span> receivedfd;
+    <span class="hljs-type">char</span> dummy_buffer[<span class="hljs-number">1</span>];
+    <span class="hljs-type">ssize_t</span> sendResult;
+    msg.msg_control = control_un.control;
+    msg.msg_controllen = sizeof_control;
+
+    iov[<span class="hljs-number">0</span>].iov_base = (<span class="hljs-type">void</span> *)dummy_buffer;
+    iov[<span class="hljs-number">0</span>].iov_len = <span class="hljs-keyword">sizeof</span>(dummy_buffer);
+
+    msg.msg_iov = iov;
+    msg.msg_iovlen = <span class="hljs-number">1</span>;
+    <span class="hljs-keyword">if</span> ((n = <span class="hljs-built_in">recvmsg</span>(socket, &amp;msg, <span class="hljs-number">0</span>)) &lt;= <span class="hljs-number">0</span>) {
+        <span class="hljs-built_in">perror</span>(<span class="hljs-string">&quot;IPC failure: Receiving data over socket failed&quot;</span>);
+        <span class="hljs-built_in">free</span>(control_un.control);
+        <span class="hljs-keyword">return</span> <span class="hljs-number">-1</span>;
+    }
+
+    <span class="hljs-keyword">if</span> (((cmptr = <span class="hljs-built_in">CMSG_FIRSTHDR</span>(&amp;msg)) != <span class="hljs-literal">NULL</span>) &amp;&amp;
+        (cmptr-&gt;cmsg_len == <span class="hljs-built_in">CMSG_LEN</span>(<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">int</span>)))) {
+        <span class="hljs-keyword">if</span> ((cmptr-&gt;cmsg_level != SOL_SOCKET) || (cmptr-&gt;cmsg_type != SCM_RIGHTS)) {
+        <span class="hljs-built_in">free</span>(control_un.control);
+        <span class="hljs-keyword">return</span> <span class="hljs-number">-1</span>;
+        }
+
+        <span class="hljs-built_in">memmove</span>(&amp;receivedfd, <span class="hljs-built_in">CMSG_DATA</span>(cmptr), <span class="hljs-keyword">sizeof</span>(receivedfd));
+        *fd = receivedfd;
+    } <span class="hljs-keyword">else</span> {
+        <span class="hljs-built_in">free</span>(control_un.control);
+        <span class="hljs-keyword">return</span> <span class="hljs-number">-1</span>;
+    }
+
+    <span class="hljs-built_in">free</span>(control_un.control);
+    <span class="hljs-keyword">return</span> <span class="hljs-number">0</span>;
+}
+</code></pre>
+<p><strong>接收端：OS 特定 IPC（Windows）</strong>：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">ipcRecvShareableHandle</span><span class="hljs-params">(HANDLE &amp;handle, HANDLE *shareableHandle)</span> </span>{
+    DWORD cbRead;
+    <span class="hljs-built_in">ReadFile</span>(handle, shareableHandle, (DWORD)<span class="hljs-keyword">sizeof</span>(*shareableHandles), &amp;cbRead, <span class="hljs-literal">NULL</span>);
+    <span class="hljs-keyword">return</span> <span class="hljs-number">0</span>;
+}
+</code></pre>
+<p><strong>接收端：Fabric IPC</strong>：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-built_in">MPI_Recv</span>(&amp;fh, <span class="hljs-keyword">sizeof</span>(CUmemFabricHandle), MPI_BYTE, <span class="hljs-number">1</span>, <span class="hljs-number">0</span>, MPI_COMM_WORLD);
+</code></pre>
+<p><strong>导入内存句柄（Importing Memory Handle）</strong>：同样地，接收进程可按需导入 OS 特定 IPC 句柄（仅限单节点）或 Fabric 特定 IPC 句柄（支持单节点与多节点）。</p>
+<p><strong>OS 特定句柄（Linux）</strong>：</p>
+<pre><code class="hljs language-cpp">CUmemAllocationHandleType handleType = CU_MEM_HANDLE_TYPE_POSIX_FILE_DESCRIPTOR;
+<span class="hljs-built_in">cuMemImportFromShareableHandle</span>(handle, (<span class="hljs-type">void</span>*) &amp;fd, handleType);
+</code></pre>
+<p><strong>Fabric 句柄</strong>：</p>
+<pre><code class="hljs language-cpp">CUmemAllocationHandleType handleType = CU_MEM_HANDLE_TYPE_FABRIC;
+<span class="hljs-built_in">cuMemImportFromShareableHandle</span>(handle, (<span class="hljs-type">void</span>*) &amp;fh, handleType);
+</code></pre>
+<h3 id="41833-预留与映射reserve-and-map">4.18.3.3. 预留与映射（Reserve and Map）</h3>
+<p><strong>预留虚拟地址范围（Reserving a Virtual Address Range）</strong>：</p>
+<p>由于 VMM 将“地址”与“物理内存”解耦为两个独立概念，应用程序必须先划出一段虚拟地址范围，用来容纳由 <code>cuMemCreate</code> 创建的物理内存分配。预留的虚拟地址区间大小必须至少大于或等于用户计划映射进该区间的所有物理内存块大小之和。</p>
+<p>应用程序可通过向 <code>cuMemAddressReserve</code> 传入合适参数来预留一段虚拟地址范围。刚获得的虚拟地址范围尚未关联任何设备或主机物理内存。这段预留的虚拟地址区间可以映射到系统中任意设备上的物理内存块，从而为应用程序提供一个<strong>由不同设备物理显存共同支撑的连续虚拟地址（VA）视图</strong>。使用完毕后，应用程序应调用 <code>cuMemAddressFree</code> 将虚拟地址范围归还给 CUDA；在调用 <code>cuMemAddressFree</code> 之前，用户必须确保整段 VA 范围已全部解除映射。这组函数在概念上与 Linux 的 <code>mmap</code>/<code>munmap</code> 或 Windows 的 <code>VirtualAlloc</code>/<code>VirtualFree</code> 十分相似。以下代码示例展示了 <code>cuMemAddressReserve</code> 的基本用法：</p>
+<pre><code class="hljs language-cpp">CUdeviceptr ptr;
+<span class="hljs-comment">// `ptr` holds the returned start of virtual address range reserved.</span>
+CUresult result = <span class="hljs-built_in">cuMemAddressReserve</span>(&amp;ptr, size, <span class="hljs-number">0</span>, <span class="hljs-number">0</span>, <span class="hljs-number">0</span>); <span class="hljs-comment">// alignment = 0 for default alignment</span>
+</code></pre>
+<p><strong>映射内存（Mapping Memory）</strong>：</p>
+<p>前两步得到的物理内存分配与预留虚拟地址空间，正是 VMM API 将“内存”与“地址”彻底分离的直接体现。为了使已分配的物理内存变得可用，用户必须将其映射到地址空间中：调用 <code>cuMemMap</code>，将 <code>cuMemAddressReserve</code> 返回的虚拟地址范围与 <code>cuMemCreate</code> 或 <code>cuMemImportFromShareableHandle</code> 获得的物理分配句柄关联起来。</p>
+<p>只要预留的虚拟地址空间足够大，用户就可以将来自多块设备的物理分配依次映射至相邻的连续虚拟地址区间中。若要解除物理分配与虚拟地址范围之间的绑定，需调用 <code>cuMemUnmap</code> 取消映射。用户可以在同一段预留 VA 范围内反复执行映射与取消映射操作，唯一约束是不得在<strong>已经被映射</strong>的 VA 区间上重复创建映射。以下代码示例展示了 <code>cuMemMap</code> 的用法：</p>
+<pre><code class="hljs language-cpp">CUdeviceptr ptr;
+<span class="hljs-comment">// `ptr`: address in the address range previously reserved by cuMemAddressReserve.</span>
+<span class="hljs-comment">// `allocHandle`: CUmemGenericAllocationHandle obtained by a previous call to cuMemCreate.</span>
+CUresult result = <span class="hljs-built_in">cuMemMap</span>(ptr, size, <span class="hljs-number">0</span>, allocHandle, <span class="hljs-number">0</span>);
+</code></pre>
+<h3 id="41834-访问权限控制access-rights">4.18.3.4. 访问权限控制（Access Rights）</h3>
+<p>CUDA VMM API 允许应用程序通过显式访问控制机制保护虚拟地址范围。需要特别注意：<strong>仅通过 <code>cuMemMap</code> 将物理内存映射到某段 VA 范围，并不会使该地址立即变为可访问状态</strong>；若直接由 CUDA 核函数访问尚未授权的映射地址，将直接导致程序崩溃（非法访存异常）。用户必须在源设备及所有需要访问该内存的设备上，显式调用 <code>cuMemSetAccess</code> 配置访问控制，从而对指定设备开放或限制该段已映射地址范围的访问权限。以下代码示例展示了 <code>cuMemSetAccess</code> 的用法：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">setAccessOnDevice</span><span class="hljs-params">(<span class="hljs-type">int</span> device, CUdeviceptr ptr, <span class="hljs-type">size_t</span> size)</span> </span>{
+    CUmemAccessDesc accessDesc = {};
+    accessDesc.location.type = CU_MEM_LOCATION_TYPE_DEVICE;
+    accessDesc.location.id = device;
+    accessDesc.flags = CU_MEM_ACCESS_FLAGS_PROT_READWRITE;
+
+    <span class="hljs-comment">// Make the address accessible</span>
+    <span class="hljs-built_in">cuMemSetAccess</span>(ptr, size, &amp;accessDesc, <span class="hljs-number">1</span>);
+}
+</code></pre>
+<p>VMM 暴露的访问控制机制使开发者能够精确声明希望与对等设备共享哪些分配。如前所述，传统的 <code>cudaEnablePeerAccess</code> 会强制将所有历史与未来的 <code>cudaMalloc</code> 分配全部映射到目标对等设备——虽然在很多场景下省去了手动跟踪每块内存映射状态的麻烦，但会带来显著的性能与页表维护开销。借助分配粒度的细粒度访问控制，VMM 能够以极低开销实现按需对等映射。</p>
+<p>可参考官方示例 <code>vectorAddMMAP</code> 进一步了解 VMM API 的完整用法。</p>
+<h3 id="41835-释放内存releasing-the-memory">4.18.3.5. 释放内存（Releasing the Memory）</h3>
+<p>要正确释放已分配的物理显存与虚拟地址空间，源进程和目标进程均应严格按照以下顺序依次调用 <code>cuMemUnmap</code>、<code>cuMemRelease</code> 和 <code>cuMemAddressFree</code>：</p>
+<ol>
+<li><code>cuMemUnmap</code>：将先前映射的内存区域从虚拟地址范围中解除映射，切断物理内存与预留虚拟地址空间之间的关联；</li>
+<li><code>cuMemRelease</code>：释放先前创建的物理内存分配句柄（当所有引用计数归零时将物理显存归还系统）；</li>
+<li><code>cuMemAddressFree</code>：释放先前预留的虚拟地址范围，使其可供后续重新预留使用。</li>
+</ol>
+<p>严格遵循上述顺序可确保物理内存与虚拟地址空间均得到干净、彻底的回收：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-built_in">cuMemUnmap</span>(ptr, size);
+<span class="hljs-built_in">cuMemRelease</span>(handle);
+<span class="hljs-built_in">cuMemAddressFree</span>(ptr, size);
+</code></pre>
+<div class="callout"><p><strong>注</strong>：在 OS 特定句柄场景下，导出的句柄必须显式关闭（原文注为调用 <code>fclose</code>；在 Linux POSIX 文件描述符场景下实际对应 <code>close(fd)</code>，Windows 句柄对应 <code>CloseHandle</code>）。对于基于 Fabric 句柄的场景，则无需执行此步骤。</p>
+</div>
+<h2 id="4184-组播内存共享multicast-memory-sharing">4.18.4. 组播内存共享（Multicast Memory Sharing）</h2>
+<p>组播对象管理 API（Multicast Object Management API）允许应用程序创建组播对象，并与上述 VMM API 协同工作，在通过 NVSwitch 互联且支持该特性的 NVLink GPU 上充分发挥 <strong>NVLink SHARP</strong> 的硬件能力。NVLink SHARP 允许 CUDA 应用程序利用<strong>网内计算（In-Fabric Computing）</strong>来加速 NVSwitch 互联 GPU 之间的广播（Broadcast）与归约（Reduction）等集合通信操作。</p>
+<p>其工作原理是：多块经由 NVLink 互联的 GPU 组成一个<strong>组播组（Multicast Team）</strong>，组内每一块 GPU 各自用本地物理显存为同一个组播对象提供后端存储。因此，由 $N$ 块 GPU 组成的组播组拥有同一组播对象的 $N$ 份物理副本（Replica），分别驻留在各参与 GPU 的本地显存中。随后，使用组播映射地址的 <code>multimem</code> PTX 指令即可直接对组播对象的全部物理副本执行网内广播或归约操作。</p>
+<p>使用组播对象时，应用程序需遵循以下步骤：</p>
+<ol>
+<li>查询设备对组播特性的支持情况（<code>CU_DEVICE_ATTRIBUTE_MULTICAST_SUPPORTED</code>）。</li>
+<li>调用 <code>cuMulticastCreate</code> 创建组播对象句柄。</li>
+<li>使用前文介绍的 <code>cuMemExportToShareableHandle</code> 将该组播句柄共享给所有管理参与 GPU 的进程。</li>
+<li>调用 <code>cuMulticastAddDevice</code> 将所有参与组播组的 GPU 加入该组播对象。</li>
+<li>为每一块参与 GPU 分别使用 <code>cuMemCreate</code> 分配物理内存，并将其绑定至该组播句柄。<strong>注意：必须在任何设备开始绑定物理内存之前，先将所有参与设备全部添加到组播组中。</strong></li>
+<li>与常规单播映射一样，预留虚拟地址范围、映射组播句柄并设置访问权限。同一份物理内存允许同时存在单播映射与组播映射；关于如何确保指向同一物理内存的多个映射之间的一致性，请参阅第 4.18.5.3 节《虚拟别名支持》。</li>
+<li>针对组播映射地址使用 <code>multimem</code> PTX 指令执行网内集合操作。</li>
+</ol>
+<p>GitHub 上的 <em>Multi GPU Programming Models</em> 仓库中的 <code>multi_node_p2p</code> 示例包含了使用 Fabric 内存及组播对象以发挥 NVLink SHARP 性能的完整代码。需要说明的是，该示例主要面向 <strong>NCCL</strong> 或 <strong>NVSHMEM</strong> 等底层通信库开发者，展示了诸如 NVSHMEM 等高层编程模型在（多节点）NVLink 域内部的底层实现方式；一般应用开发者通常应当直接使用更高层的 MPI、NCCL 或 NVSHMEM 接口，而非直接手写这套底层 API。</p>
+<div class="callout"><p><strong>注</strong>：此处描述的组播共享将组播对象映射到各设备的虚拟地址空间，并通过 <code>multimem</code> 指令对其进行操作——这属于<strong>以地址为中心（Address-Centric）</strong>的模型。计算互联传输（Compute Fabric Transport）则提供了<strong>以资源为中心（Resource-Centric）</strong>的对应机制，即组播<strong>逻辑端点（Logical Endpoint）</strong>：它在不将对象映射到本地虚拟地址空间的情况下，直接通过 NVLink Fabric 服务整个组播组，并为每次操作提供显式完成状态，因而更适用于关注大规模 Fabric 故障恢复的场景。</p>
+</div>
+<h3 id="41841-分配组播对象allocating-multicast-objects">4.18.4.1. 分配组播对象（Allocating Multicast Objects）</h3>
+<p>组播对象通过 <code>cuMulticastCreate</code> 创建：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">CUmemGenericAllocationHandle <span class="hljs-title">createMCHandle</span><span class="hljs-params">(<span class="hljs-type">int</span> numDevices, <span class="hljs-type">size_t</span> size)</span> </span>{
+    CUmemAllocationProp mcProp = {};
+    mcProp.numDevices = numDevices;
+    mcProp.handleTypes = CU_MEM_HANDLE_TYPE_FABRIC; <span class="hljs-comment">// or on single node CU_MEM_HANDLE_TYPE_POSIX_FILE_DESCRIPTOR</span>
+
+    <span class="hljs-type">size_t</span> granularity = <span class="hljs-number">0</span>;
+    <span class="hljs-built_in">cuMulticastGetGranularity</span>(&amp;granularity, &amp;mcProp, CU_MEM_ALLOC_GRANULARITY_MINIMUM);
+
+    <span class="hljs-comment">// Ensure size matches granularity requirements for the allocation</span>
+    <span class="hljs-type">size_t</span> padded_size = <span class="hljs-built_in">ROUND_UP</span>(size, granularity);
+
+    mcProp.size = padded_size;
+
+    <span class="hljs-comment">// Create Multicast Object this has no devices and no physical memory associated yet</span>
+    CUmemGenericAllocationHandle mcHandle;
+    <span class="hljs-built_in">cuMulticastCreate</span>(&amp;mcHandle, &amp;mcProp);
+
+    <span class="hljs-keyword">return</span> mcHandle;
+}
+</code></pre>
+<div class="callout"><p><strong>译注</strong>：上述代码严格保留自官方指南原文；在实际使用 CUDA 驱动 API 头文件（<code>cuda.h</code>）编译时，<code>cuMulticastCreate</code> 与 <code>cuMulticastGetGranularity</code> 接受的属性结构体类型为 <code>CUmulticastObjectProp</code>（其成员包含 <code>numDevices</code>、<code>size</code>、<code>handleTypes</code> 等），而非 <code>CUmemAllocationProp</code>。</p>
+</div>
+<h3 id="41842-向组播对象添加设备add-devices-to-multicast-objects">4.18.4.2. 向组播对象添加设备（Add Devices to Multicast Objects）</h3>
+<p>通过 <code>cuMulticastAddDevice</code> 将设备加入组播组：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-built_in">cuMulticastAddDevice</span>(&amp;mcHandle, device);
+</code></pre>
+<p>在任何设备将物理内存绑定到该组播对象之前，必须在所有管理参与设备的进程上完成此添加步骤。</p>
+<h3 id="41843-将物理内存绑定到组播对象bind-memory-to-multicast-objects">4.18.4.3. 将物理内存绑定到组播对象（Bind Memory to Multicast Objects）</h3>
+<p>在组播对象创建完成且所有参与设备均已加入组播对象之后，需要为每块设备调用 <code>cuMulticastBindMem</code>，将通过 <code>cuMemCreate</code> 分配的本地物理显存绑定为组播对象的后端存储：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-built_in">cuMulticastBindMem</span>(mcHandle, mcOffset, memHandle, memOffset, size, <span class="hljs-number">0</span> <span class="hljs-comment">/*flags*/</span>);
+</code></pre>
+<h3 id="41844-使用组播映射use-multicast-mappings">4.18.4.4. 使用组播映射（Use Multicast Mappings）</h3>
+<p>要在 CUDA C++ 中使用组播映射，需要通过内联 PTX 或 <code>cuda::ptx</code> 封装调用 <code>multimem</code> PTX 指令：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">all_reduce_norm_barrier_kernel</span><span class="hljs-params">(<span class="hljs-type">float</span>* l2_norm,
+                                               <span class="hljs-type">float</span>* partial_l2_norm_mc,
+                                               <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span>* arrival_counter_uc, <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span>* arrival_counter_mc,
+                                               <span class="hljs-type">const</span> <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> expected_count)</span> </span>{
+    <span class="hljs-built_in">assert</span>( <span class="hljs-number">1</span> == blockDim.x * blockDim.y * blockDim.z * gridDim.x * gridDim.y * gridDim.z );
+    <span class="hljs-type">float</span> l2_norm_sum = <span class="hljs-number">0.0</span>;
+<span class="hljs-meta">#<span class="hljs-keyword">if</span> __CUDA_ARCH__ &gt;= 900</span>
+
+    <span class="hljs-comment">// atomic reduction to all replicas</span>
+    <span class="hljs-comment">// this can be conceptually thought of as __threadfence_system(); atomicAdd_system(arrival_counter_mc, 1);</span>
+    cuda::ptx::<span class="hljs-built_in">multimem_red</span>(cuda::ptx::<span class="hljs-type">release_t</span>, cuda::ptx::<span class="hljs-type">scope_sys_t</span>, cuda::ptx::<span class="hljs-type">op_add_t</span>, arrival_counter_mc, n);
+
+    <span class="hljs-comment">// Need a fence between Multicast (mc) and Unicast (uc) access to the same memory `arrival_counter_uc` and `arrival_counter_mc`:</span>
+    <span class="hljs-comment">// - fence.proxy instructions establish an ordering between memory accesses that may happen through different proxies</span>
+    <span class="hljs-comment">// - Value .alias of the .proxykind qualifier refers to memory accesses performed using virtually aliased addresses to the same memory location.</span>
+    <span class="hljs-comment">// from https://docs.nvidia.com/cuda/parallel-thread-execution/#parallel-synchronization-and-communication-instructions-membar</span>
+    cuda::ptx::<span class="hljs-built_in">fence_proxy_alias</span>();
+
+    <span class="hljs-comment">// spin wait with acquire ordering on UC mapping till all peers have arrived in this iteration</span>
+    <span class="hljs-comment">// Note: all ranks need to reach another barrier after this kernel, such that it is not possible for the barrier to be unblocked by an</span>
+    <span class="hljs-comment">// arrival of a rank for the next iteration if some other rank is slow.</span>
+    <span class="hljs-function">cuda::atomic_ref&lt;<span class="hljs-type">unsigned</span> <span class="hljs-type">int</span>,cuda::thread_scope_system&gt; <span class="hljs-title">ac</span><span class="hljs-params">(arrival_counter_uc)</span></span>;
+    <span class="hljs-keyword">while</span> (expected_count &gt; ac.<span class="hljs-built_in">load</span>(cuda::memory_order_acquire));
+
+    <span class="hljs-comment">// Atomic load reduction from all replicas. It does not provide ordering so it can be relaxed.</span>
+    <span class="hljs-function"><span class="hljs-keyword">asm</span> <span class="hljs-title">volatile</span> <span class="hljs-params">(<span class="hljs-string">&quot;multimem.ld_reduce.relaxed.sys.global.add.f32 %0, [%1];&quot;</span> : <span class="hljs-string">&quot;=f&quot;</span>(l2_norm_sum) : <span class="hljs-string">&quot;l&quot;</span>(partial_l2_norm_mc) : <span class="hljs-string">&quot;memory&quot;</span>)</span></span>;
+
+<span class="hljs-meta">#<span class="hljs-keyword">else</span></span>
+    <span class="hljs-meta">#<span class="hljs-keyword">error</span> <span class="hljs-string">&quot;ERROR: multimem instructions require compute capability 9.0 or larger.&quot;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">endif</span></span>
+
+    *l2_norm = std::<span class="hljs-built_in">sqrt</span>(l2_norm_sum);
+}
+</code></pre>
+<h2 id="4185-高级配置advanced-configuration">4.18.5. 高级配置（Advanced Configuration）</h2>
+<h3 id="41851-内存类型memory-type">4.18.5.1. 内存类型（Memory Type）</h3>
+<p>VMM 还提供了一种机制，允许应用程序申请特定设备支持的特殊类型物理内存。在调用 <code>cuMemCreate</code> 时，应用程序可以通过配置 <code>CUmemAllocationProp::allocFlags</code> 来显式开启（Opt-in）特定的硬件内存特性。应用程序必须先确认目标设备支持所请求的特殊内存类型。</p>
+<h3 id="41852-可压缩内存compressible-memory">4.18.5.2. 可压缩内存（Compressible Memory）</h3>
+<p>可压缩内存（Compressible Memory）可用于加速访问具有非结构化稀疏性（Unstructured Sparsity）或其他可压缩数据模式的数据。依据具体数据分布特征，硬件压缩能够节省 DRAM 带宽、L2 缓存读取带宽以及 L2 缓存容量。在支持计算数据压缩（Compute Data Compression）的设备上，应用程序可将 <code>CUmemAllocationProp::allocFlags::compressionType</code> 设置为 <code>CU_MEM_ALLOCATION_COMP_GENERIC</code> 来申请可压缩内存。使用前必须通过属性 <code>CU_DEVICE_ATTRIBUTE_GENERIC_COMPRESSION_SUPPORTED</code> 查询设备支持状态，如下所示：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-type">int</span> compressionSupported = <span class="hljs-number">0</span>;
+<span class="hljs-built_in">cuDeviceGetAttribute</span>(&amp;compressionSupported, CU_DEVICE_ATTRIBUTE_GENERIC_COMPRESSION_SUPPORTED, device);
+</code></pre>
+<p>在支持计算数据压缩的设备上，必须在分配物理内存时显式开启该选项：</p>
+<pre><code class="hljs language-cpp">prop.allocFlags.compressionType = CU_MEM_ALLOCATION_COMP_GENERIC;
+</code></pre>
+<p>受限于硬件压缩元数据资源等各种因素，最终获得的物理分配可能并未真正启用压缩属性。为了确认压缩标志是否实际生效，用户应当在分配完成后调用 <code>cuMemGetAllocationPropertiesFromHandle</code> 回查所分配句柄的实际属性：</p>
+<pre><code class="hljs language-cpp">CUmemAllocationProp allocationProp = {};
+<span class="hljs-built_in">cuMemGetAllocationPropertiesFromHandle</span>(&amp;allocationProp, allocationHandle);
+
+<span class="hljs-keyword">if</span> (allocationProp.allocFlags.compressionType == CU_MEM_ALLOCATION_COMP_GENERIC)
+{
+    <span class="hljs-comment">// Obtained compressible memory allocation</span>
+}
+</code></pre>
+<h3 id="41853-虚拟别名支持virtual-aliasing-support">4.18.5.3. 虚拟别名支持（Virtual Aliasing Support）</h3>
+<p>VMM API 允许通过针对不同虚拟地址多次调用 <code>cuMemMap</code>，为<strong>同一份物理内存分配</strong>创建多个虚拟内存映射（即多个“代理”，Proxies），这一机制称为<strong>虚拟别名（Virtual Aliasing）</strong>。除非 PTX ISA 另有明确规定，否则对同一物理内存的某个代理（虚拟地址）发起的写操作，在发起该写入的设备操作（如网格启动 Grid Launch、<code>memcpy</code>、<code>memset</code> 等）彻底完成之前，相对于同一内存的其他任何代理均被视为<strong>不一致且不连贯（Inconsistent and Incoherent）</strong>。同样地，若某个网格在写操作发生前就已在 GPU 上驻留运行，即便它在该写操作完成之后才执行读取，其通过另一代理看到的数据仍然被视为不一致且不连贯。</p>
+<p>例如，假设设备指针 <code>A</code> 与 <code>B</code> 是指向同一物理内存分配的虚拟别名，则以下核函数代码属于<strong>未定义行为（Undefined Behavior）</strong>：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">foo</span><span class="hljs-params">(<span class="hljs-type">char</span> *A, <span class="hljs-type">char</span> *B)</span> </span>{
+  *A = <span class="hljs-number">0x1</span>;
+  <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;%d\n&quot;</span>, *B);    <span class="hljs-comment">// Undefined behavior!  *B can take on either</span>
+<span class="hljs-comment">// the previous value or some value in-between.</span>
+}
+</code></pre>
+<p>相反，如果两个核函数之间通过流（Stream）或事件（Event）建立了严格的单调先后顺序，则以下代码具有良定义行为（Defined Behavior）：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">foo1</span><span class="hljs-params">(<span class="hljs-type">char</span> *A)</span> </span>{
+  *A = <span class="hljs-number">0x1</span>;
+}
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">foo2</span><span class="hljs-params">(<span class="hljs-type">char</span> *B)</span> </span>{
+  <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;%d\n&quot;</span>, *B);    <span class="hljs-comment">// *B == *A == 0x1 assuming foo2 waits for foo1</span>
+<span class="hljs-comment">// to complete before launching</span>
+}
+
+<span class="hljs-built_in">cudaMemcpyAsync</span>(B, input, size, stream1);    <span class="hljs-comment">// Aliases are allowed at</span>
+<span class="hljs-comment">// operation boundaries</span>
+foo1&lt;&lt;&lt;<span class="hljs-number">1</span>,<span class="hljs-number">1</span>,<span class="hljs-number">0</span>,stream1&gt;&gt;&gt;(A);                  <span class="hljs-comment">// allowing foo1 to access A.</span>
+<span class="hljs-built_in">cudaEventRecord</span>(event, stream1);
+<span class="hljs-built_in">cudaStreamWaitEvent</span>(stream2, event);
+foo2&lt;&lt;&lt;<span class="hljs-number">1</span>,<span class="hljs-number">1</span>,<span class="hljs-number">0</span>,stream2&gt;&gt;&gt;(B);
+<span class="hljs-built_in">cudaStreamWaitEvent</span>(stream3, event);
+<span class="hljs-built_in">cudaMemcpyAsync</span>(output, B, size, stream3);  <span class="hljs-comment">// Both launches of foo2 and</span>
+                                            <span class="hljs-comment">// cudaMemcpy (which both</span>
+                                            <span class="hljs-comment">// read) wait for foo1 (which writes)</span>
+                                            <span class="hljs-comment">// to complete before proceeding</span>
+</code></pre>
+<p>如果确实需要在<strong>同一个核函数内部</strong>通过不同的虚拟别名代理访问同一份物理内存，则必须在两次访存之间插入 <code>fence.proxy.alias</code> 代理栅栏指令。借助 <code>cuda::ptx::fence_proxy_alias()</code>（或对应内联 PTX 汇编），前述示例可修改为完全合法的代码：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">foo</span><span class="hljs-params">(<span class="hljs-type">char</span> *A, <span class="hljs-type">char</span> *B)</span> </span>{
+  *A = <span class="hljs-number">0x1</span>;
+  cuda::ptx::<span class="hljs-built_in">fence_proxy_alias</span>();
+  <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;%d\n&quot;</span>, *B);    <span class="hljs-comment">// *B == *A == 0x1</span>
+}
+</code></pre>
+<h3 id="41854-跨进程通信中-os-特定句柄的细节os-specific-handle-details-for-ipc">4.18.5.4. 跨进程通信中 OS 特定句柄的细节（OS-Specific Handle Details for IPC）</h3>
+<p>调用 <code>cuMemCreate</code> 时，用户可以在分配阶段提前声明该物理内存将用于进程间通信（IPC）或图形 API 互操作（Graphics Interop），具体做法是将 <code>CUmemAllocationProp::requestedHandleTypes</code> 设置为对应平台的句柄类型位掩码。在 Windows 平台上，当 <code>CUmemAllocationProp::requestedHandleTypes</code> 设置为 <code>CU_MEM_HANDLE_TYPE_WIN32</code> 时，应用程序还必须在 <code>CUmemAllocationProp::win32HandleMetaData</code> 中提供一个 <code>LPSECURITYATTRIBUTES</code> 安全属性结构体，用以限定导出后的句柄可传递至哪些进程的作用域。</p>
+<p>在尝试导出由 <code>cuMemCreate</code> 分配的内存之前，用户必须先按目标平台查询设备是否支持相应的句柄类型。以下代码示例展示了跨平台的句柄支持探测方式：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-type">int</span> deviceSupportsIpcHandle;
+<span class="hljs-meta">#<span class="hljs-keyword">if</span> defined(__linux__)</span>
+    <span class="hljs-built_in">cuDeviceGetAttribute</span>(&amp;deviceSupportsIpcHandle, CU_DEVICE_ATTRIBUTE_HANDLE_TYPE_POSIX_FILE_DESCRIPTOR_SUPPORTED, device));
+<span class="hljs-meta">#<span class="hljs-keyword">else</span></span>
+    <span class="hljs-built_in">cuDeviceGetAttribute</span>(&amp;deviceSupportsIpcHandle, CU_DEVICE_ATTRIBUTE_HANDLE_TYPE_WIN32_HANDLE_SUPPORTED, device));
+<span class="hljs-meta">#<span class="hljs-keyword">endif</span></span>
+</code></pre>
+<p>确认支持后，按对应平台正确配置 <code>CUmemAllocationProp::requestedHandleTypes</code> 字段：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">if</span> defined(__linux__)</span>
+    prop.requestedHandleTypes = CU_MEM_HANDLE_TYPE_POSIX_FILE_DESCRIPTOR;
+<span class="hljs-meta">#<span class="hljs-keyword">else</span></span>
+    prop.requestedHandleTypes = CU_MEM_HANDLE_TYPE_WIN32;
+    prop.win32HandleMetaData = <span class="hljs-comment">// Windows specific LPSECURITYATTRIBUTES attribute.</span>
+<span class="hljs-meta">#<span class="hljs-keyword">endif</span></span>
+</code></pre>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../04-17-inter-process-communication/"><span class="pager-dir">← 上一节 (4.17)</span><span class="pager-title">4.17 进程间通信 (CUDA IPC)</span></a>
+        <a class="pager-card next" href="../04-19-compute-fabric-transport/"><span class="pager-dir">下一节 (4.19) →</span><span class="pager-title">4.19 计算织物传输 (Fabric)</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#4181-预备知识preliminaries">4.18.1. 预备知识（Preliminaries）</a></li><li class="toc-h3"><a href="#41811-核心术语定义definitions">4.18.1.1. 核心术语定义（Definitions）</a></li><li class="toc-h3"><a href="#41812-特性支持查询query-for-support">4.18.1.2. 特性支持查询（Query for Support）</a></li><li class="toc-h2"><a href="#4182-api-概览api-overview">4.18.2. API 概览（API Overview）</a></li><li class="toc-h2"><a href="#4183-单播内存共享unicast-memory-sharing">4.18.3. 单播内存共享（Unicast Memory Sharing）</a></li><li class="toc-h3"><a href="#41831-分配与导出allocate-and-export">4.18.3.1. 分配与导出（Allocate and Export）</a></li><li class="toc-h3"><a href="#41832-共享与导入share-and-import">4.18.3.2. 共享与导入（Share and Import）</a></li><li class="toc-h3"><a href="#41833-预留与映射reserve-and-map">4.18.3.3. 预留与映射（Reserve and Map）</a></li><li class="toc-h3"><a href="#41834-访问权限控制access-rights">4.18.3.4. 访问权限控制（Access Rights）</a></li><li class="toc-h3"><a href="#41835-释放内存releasing-the-memory">4.18.3.5. 释放内存（Releasing the Memory）</a></li><li class="toc-h2"><a href="#4184-组播内存共享multicast-memory-sharing">4.18.4. 组播内存共享（Multicast Memory Sharing）</a></li><li class="toc-h3"><a href="#41841-分配组播对象allocating-multicast-objects">4.18.4.1. 分配组播对象（Allocating Multicast Objects）</a></li><li class="toc-h3"><a href="#41842-向组播对象添加设备add-devices-to-multicast-objects">4.18.4.2. 向组播对象添加设备（Add Devices to Multicast Objects）</a></li><li class="toc-h3"><a href="#41843-将物理内存绑定到组播对象bind-memory-to-multicast-objects">4.18.4.3. 将物理内存绑定到组播对象（Bind Memory to Multicast Objects）</a></li><li class="toc-h3"><a href="#41844-使用组播映射use-multicast-mappings">4.18.4.4. 使用组播映射（Use Multicast Mappings）</a></li><li class="toc-h2"><a href="#4185-高级配置advanced-configuration">4.18.5. 高级配置（Advanced Configuration）</a></li><li class="toc-h3"><a href="#41851-内存类型memory-type">4.18.5.1. 内存类型（Memory Type）</a></li><li class="toc-h3"><a href="#41852-可压缩内存compressible-memory">4.18.5.2. 可压缩内存（Compressible Memory）</a></li><li class="toc-h3"><a href="#41853-虚拟别名支持virtual-aliasing-support">4.18.5.3. 虚拟别名支持（Virtual Aliasing Support）</a></li><li class="toc-h3"><a href="#41854-跨进程通信中-os-特定句柄的细节os-specific-handle-details-for-ipc">4.18.5.4. 跨进程通信中 OS 特定句柄的细节（OS-Specific Handle Details for IPC）</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

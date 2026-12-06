@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4.14 基于 Cluster Launch Control 的硬件工作窃取（CLC） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="Blackwell 异步取消未发射 CTA 块、动态负载均衡与可抢占持久化调度" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/04-14-cluster-launch-control/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link active" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">4.14 · 完整译文版</div>
+        <h1 class="chapter-title">4.14 基于 Cluster Launch Control 的硬件工作窃取（CLC）</h1>
+        <p class="chapter-subtitle">Blackwell 异步取消未发射 CTA 块、动态负载均衡与可抢占持久化调度</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/04-14-cluster-launch-control/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>在开发 CUDA 应用程序时，处理可变数据规模与可变计算量的问题至关重要。传统上，CUDA 开发者主要采用两种方式来确定核函数需要启动的线程块数量：<strong>每线程块固定工作量（Fixed Work per Thread Block）</strong>与<strong>固定线程块数量（Fixed Number of Thread Blocks）</strong>。这两种方法各有其优势与局限性。</p>
+<p><strong>每线程块固定工作量（Fixed Work per Thread Block）：</strong>在这种方法中，启动的线程块数量由问题规模决定，而每个线程块所完成的工作量保持恒定。</p>
+<p>该方法的主要优势包括：</p>
+<ul>
+<li><strong>SM 间负载均衡（Load balancing between SMs）</strong>：当各个线程块的运行时间存在波动，且/或线程块总数远大于 GPU 能够同时执行的线程块数量（从而产生较低的尾波效应，low-tail effect）时，该方法允许 GPU 调度器在部分 SM 上比其他 SM 调度运行更多的线程块，以动态平衡负载。</li>
+<li><strong>抢占能力（Preemption）</strong>：即使高优先级核函数是在低优先级核函数开始执行之后才启动的，GPU 调度器仍可以在低优先级核函数的部分线程块执行完毕时，立即调度高优先级核函数的线程块开始执行；待高优先级核函数全部执行完成后，再继续恢复低优先级核函数剩余线程块的执行。</li>
+</ul>
+<p><strong>固定线程块数量（Fixed Number of Thread Blocks）：</strong>该方法通常以块跨步循环（block-stride loop）或网格跨步循环（grid-stride loop）的形式实现，启动的线程块数量与问题规模无关；相反，每个线程块完成的工作量是问题规模的函数。通常，线程块数量根据目标 GPU 上的 SM 数量以及期望达到的占用率（occupancy）来确定。</p>
+<p>该方法的主要优势包括：</p>
+<ul>
+<li><strong>降低线程块开销（Reduced thread block overheads）</strong>：该方法不仅摊销并降低了线程块的启动延迟，还最大限度减少了所有线程块都需要执行的共享前置计算的开销。这些共享计算开销往往远高于线程块启动延迟本身。例如，在卷积核函数中，存在一段与线程块索引无关、用于计算卷积系数的序言（prologue）代码；由于启动的线程块总数是固定的，该序言只需执行较少的次数，从而显著减少了冗余计算。</li>
+</ul>
+<p><strong>簇启动控制（Cluster Launch Control，CLC）</strong>是 NVIDIA Blackwell GPU 架构（计算能力 10.0）引入的一项硬件特性，旨在融合上述两种传统方法的优势。它允许开发者在核函数运行期间取消尚未执行的线程块或线程块簇，从而赋予开发者对线程块调度更精细的控制力。这一机制使<strong>工作窃取（Work Stealing）</strong>成为可能。在并行计算中，工作窃取是一种动态负载均衡技术：空闲的处理单元会主动从繁忙处理单元的任务队列中“窃取”任务来执行，而不是被动等待任务分配。</p>
+<figure class="book-figure"><img src="../assets/images/cluster_launch_control.png" alt="图 54：簇启动控制（Cluster Launch Control）执行流程。线程块从起点（START）出发，依次初始化共享内存屏障（Initialize Barrier）、同步线程（Synchronize Threads）、发起异步取消请求（Asynchronous Cancellation Request），在执行核函数计算（Kernel Computation）的同时隐藏请求延迟，随后同步取消请求结果（Synchronize Cancellation Request）并判断是否取消成功（Cancelled?）：若为 YES 则返回线程同步步骤继续窃取下一个任务块，若为 NO 则结束退出（END）。" loading="lazy" /><figcaption>图 54：簇启动控制（Cluster Launch Control）执行流程。线程块从起点（START）出发，依次初始化共享内存屏障（Initialize Barrier）、同步线程（Synchronize Threads）、发起异步取消请求（Asynchronous Cancellation Request），在执行核函数计算（Kernel Computation）的同时隐藏请求延迟，随后同步取消请求结果（Synchronize Cancellation Request）并判断是否取消成功（Cancelled?）：若为 YES 则返回线程同步步骤继续窃取下一个任务块，若为 NO 则结束退出（END）。</figcaption></figure>
+<p>借助簇启动控制，一个正在运行的线程块可以尝试取消另一个尚未开始执行的线程块的启动。如果取消请求成功，该线程块便获取被取消线程块的索引，从而“窃取”对方的工作任务并代为执行。如果没有更多可供取消的线程块索引，或者存在其他调度原因（例如有更高优先级的核函数正等待调度），取消请求将会失败。在后一种情况下，只要当前线程块在取消失败后正常退出，GPU 调度器便可以腾出资源开始执行高优先级核函数；待高优先级核函数完成后，调度器将继续调度当前核函数尚未执行的其余线程块。上图展示了这一过程的完整执行流程。</p>
+<p>下表总结了三种方法的优势与不足：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">特性维度</th>
+<th style="text-align:center">每线程块固定工作量（Fixed Work per Thread Block）</th>
+<th style="text-align:center">固定线程块数量（Fixed Number of Thread Blocks）</th>
+<th style="text-align:center">簇启动控制（Cluster Launch Control）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">降低开销（Reduced overheads）</td>
+<td style="text-align:center">✗</td>
+<td style="text-align:center">✓</td>
+<td style="text-align:center">✓</td>
+</tr>
+<tr>
+<td style="text-align:left">抢占支持（Preemption）</td>
+<td style="text-align:center">✓</td>
+<td style="text-align:center">✗</td>
+<td style="text-align:center">✓</td>
+</tr>
+<tr>
+<td style="text-align:left">负载均衡（Load balancing）</td>
+<td style="text-align:center">✓</td>
+<td style="text-align:center">✗</td>
+<td style="text-align:center">✓</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="4141-api-详情">4.14.1. API 详情</h2>
+<p>通过簇启动控制 API 取消线程块是一个<strong>异步（asynchronous）</strong>操作，并借助共享内存屏障（shared memory barrier，即 <code>mbarrier</code>）完成同步，其编程模式与异步数据拷贝（asynchronous data copies）非常相似。</p>
+<p>该 API 通过 <code>libcu++</code>（<code>&lt;cuda/ptx&gt;</code>）提供，主要包含两类操作：</p>
+<ul>
+<li><strong>请求指令（Request instruction）</strong>：向硬件提交取消请求，并将编码后的取消结果写入指定的 <code>__shared__</code> 变量。</li>
+<li><strong>解码指令（Decoding instructions）</strong>：从编码结果中解析出取消成功/失败状态，以及被取消线程块的索引坐标。</li>
+</ul>
+<p>请注意，簇启动控制操作在 CUDA 内存模型中被建模为<strong>异步代理操作（async proxy operations）</strong>（参见“异步线程与异步代理 / Async Thread and Async Proxy”相关章节）。</p>
+<h3 id="41411-线程块取消">4.14.1.1. 线程块取消</h3>
+<p>使用簇启动控制的推荐方式是由<strong>单个线程</strong>发起请求，即每次仅提交一个取消请求。</p>
+<p>整个取消流程包含五个步骤，划分为两个阶段：</p>
+<ul>
+<li><strong>准备阶段（Setup Phase，步骤 1–2）</strong>：声明并初始化取消结果缓冲区与同步屏障变量。</li>
+<li><strong>工作窃取循环（Work-Stealing Loop，步骤 3–5）</strong>：反复执行请求提交、同步完成与结果解码处理。</li>
+</ul>
+<p>具体操作步骤如下：</p>
+<ol>
+<li>声明用于线程块取消的变量：</li>
+</ol>
+<pre><code class="hljs language-cpp">__shared__ uint4 result; <span class="hljs-comment">// Request result.</span>
+__shared__ <span class="hljs-type">uint64_t</span> bar; <span class="hljs-comment">// Synchronization barrier.</span>
+<span class="hljs-type">int</span> phase = <span class="hljs-number">0</span>;           <span class="hljs-comment">// Synchronization barrier phase.</span>
+</code></pre>
+<ol start="2">
+<li>以到达计数（arrival count）为 <code>1</code> 初始化共享内存屏障：</li>
+</ol>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">if</span> (cg::thread_block::<span class="hljs-built_in">thread_rank</span>() == <span class="hljs-number">0</span>)
+    ptx::<span class="hljs-built_in">mbarrier_init</span>(&amp;bar, <span class="hljs-number">1</span>);
+__syncthreads();
+</code></pre>
+<ol start="3">
+<li>由单个线程提交异步取消请求，并设置屏障的期望事务字节数（transaction count）：</li>
+</ol>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">if</span> (cg::thread_block::<span class="hljs-built_in">thread_rank</span>() == <span class="hljs-number">0</span>) {
+    cg::<span class="hljs-built_in">invoke_one</span>(cg::<span class="hljs-built_in">coalesced_threads</span>(), [&amp;](){ptx::<span class="hljs-built_in">clusterlaunchcontrol_try_cancel</span>(&amp;result, &amp;bar);});
+    ptx::<span class="hljs-built_in">mbarrier_arrive_expect_tx</span>(ptx::sem_relaxed, ptx::scope_cta, ptx::space_shared, &amp;bar, <span class="hljs-keyword">sizeof</span>(uint4));
+}
+</code></pre>
+<div class="callout"><p><strong>注意</strong>：由于线程块取消指令属于统一指令（uniform instruction），建议将其放在 <code>invoke_one</code> 线程选择器内部提交。这使得编译器能够将多余的剥离循环（peeling loop）优化消除。</p>
+</div>
+<ol start="4">
+<li>同步（等待完成）异步取消请求：</li>
+</ol>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">while</span> (!ptx::<span class="hljs-built_in">mbarrier_try_wait_parity</span>(&amp;bar, phase))
+{}
+phase ^= <span class="hljs-number">1</span>;
+</code></pre>
+<ol start="5">
+<li>读取取消状态以及被取消线程块的索引：</li>
+</ol>
+<pre><code class="hljs language-cpp"><span class="hljs-type">bool</span> success = ptx::<span class="hljs-built_in">clusterlaunchcontrol_query_cancel_is_canceled</span>(result);
+<span class="hljs-keyword">if</span> (success) {
+    <span class="hljs-comment">// Don&#x27;t need all three for 1D/2D thread blocks:</span>
+    <span class="hljs-type">int</span> bx = ptx::<span class="hljs-built_in">clusterlaunchcontrol_query_cancel_get_first_ctaid_x</span>(result);
+    <span class="hljs-type">int</span> by = ptx::<span class="hljs-built_in">clusterlaunchcontrol_query_cancel_get_first_ctaid_y</span>(result);
+    <span class="hljs-type">int</span> bz = ptx::<span class="hljs-built_in">clusterlaunchcontrol_query_cancel_get_first_ctaid_z</span>(result);
+}
+</code></pre>
+<ol start="6">
+<li>确保异步代理（async proxy）与通用代理（generic proxy）之间共享内存操作的内存可见性，并防止工作窃取循环相邻迭代之间发生数据竞争（data races）。</li>
+</ol>
+<h3 id="41412-线程块取消的约束条件">4.14.1.2. 线程块取消的约束条件</h3>
+<p>线程块取消的约束主要与<strong>失败的取消请求</strong>相关：</p>
+<ul>
+<li>
+<p>在<strong>观测（observing）</strong>到前一次取消请求失败之后，再次提交新的取消请求属于<strong>未定义行为（undefined behavior）</strong>。在下面的两段代码示例中，假设第一次取消请求失败，只有第一段代码会触发未定义行为；第二段代码是合法的，因为在两次取消请求提交之间并没有发生对失败结果的观测：</p>
+<p><strong>非法代码（Invalid code）：</strong></p>
+</li>
+</ul>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// First request:</span>
+ptx::<span class="hljs-built_in">clusterlaunchcontrol_try_cancel</span>(&amp;result0, &amp;bar0);
+
+<span class="hljs-comment">// First request query:</span>
+[Synchronize bar0 code here.]
+<span class="hljs-type">bool</span> success0 = ptx::<span class="hljs-built_in">clusterlaunchcontrol_query_cancel_is_canceled</span>(result0);
+<span class="hljs-built_in">assert</span>(!success0); <span class="hljs-comment">// Observed failure; second cancellation will be invalid.</span>
+
+<span class="hljs-comment">// Second request - next line is Undefined Behavior:</span>
+ptx::<span class="hljs-built_in">clusterlaunchcontrol_try_cancel</span>(&amp;result1, &amp;bar1);
+</code></pre>
+<p><strong>合法代码（Valid code）：</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// First request:</span>
+ptx::<span class="hljs-built_in">clusterlaunchcontrol_try_cancel</span>(&amp;result0, &amp;bar0);
+
+<span class="hljs-comment">// Second request:</span>
+ptx::<span class="hljs-built_in">clusterlaunchcontrol_try_cancel</span>(&amp;result1, &amp;bar1);
+
+<span class="hljs-comment">// First request query:</span>
+[Synchronize bar0 code here.]
+<span class="hljs-type">bool</span> success0 = ptx::<span class="hljs-built_in">clusterlaunchcontrol_query_cancel_is_canceled</span>(result0);
+<span class="hljs-built_in">assert</span>(!success0); <span class="hljs-comment">// Observed failure; second cancellation was valid.</span>
+</code></pre>
+<ul>
+<li>对一次已失败的取消请求结果调用索引提取函数（获取被取消的线程块索引），属于<strong>未定义行为（Undefined Behavior）</strong>。</li>
+<li>不建议由多个线程同时提交取消请求。这会导致同时取消多个线程块，且需要格外谨慎的同步处理，例如：
+<ul>
+<li>每个发起提交的线程都必须提供各自独立的 <code>__shared__</code> 结果指针，以避免数据竞争。</li>
+<li>如果多个提交共用同一个屏障进行同步，则必须相应调整屏障的到达计数（arrival count）和期望事务字节数（transaction count）。</li>
+</ul>
+</li>
+</ul>
+<h2 id="4142-示例向量-标量乘法">4.14.2. 示例：向量-标量乘法</h2>
+<p>在接下来的两个小节中，我们通过向量-标量乘法核函数演示如何利用簇启动控制实现工作窃取。我们将针对同一问题展示两种实现变体：一种基于普通线程块（thread blocks），另一种基于线程块簇（thread block clusters）。</p>
+<h3 id="41421-用例线程块thread-blocks">4.14.2.1. 用例：线程块（Thread Blocks）</h3>
+<p>下面三个核函数分别演示了实现向量-标量乘法 $\overline{v} := \alpha \overline{v}$ 的三种方式：<strong>每线程块固定工作量</strong>、<strong>固定线程块数量</strong>以及<strong>簇启动控制</strong>。</p>
+<ul>
+<li><strong>每线程块固定工作量（Fixed Work per Thread Block）：</strong></li>
+</ul>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__global__
+<span class="hljs-type">void</span> <span class="hljs-title">kernel_fixed_work</span> <span class="hljs-params">(<span class="hljs-type">float</span>* data, <span class="hljs-type">int</span> n)</span>
+</span>{
+    <span class="hljs-comment">// Prologue:</span>
+    <span class="hljs-type">float</span> alpha = <span class="hljs-built_in">compute_scalar</span>();
+
+    <span class="hljs-comment">// Computation:</span>
+    <span class="hljs-type">int</span> i = blockIdx.x * blockDim.x + threadIdx.x;
+    <span class="hljs-keyword">if</span> (i &lt; n)
+        data[i] *= alpha;
+}
+
+<span class="hljs-comment">// Launch: kernel_fixed_work&lt;&lt;&lt;(n + 1023) / 1024, 1024&gt;&gt;&gt;(data, n);</span>
+</code></pre>
+<ul>
+<li><strong>固定线程块数量（Fixed Number of Thread Blocks）：</strong></li>
+</ul>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__global__
+<span class="hljs-type">void</span> <span class="hljs-title">kernel_fixed_blocks</span> <span class="hljs-params">(<span class="hljs-type">float</span>* data, <span class="hljs-type">int</span> n)</span>
+</span>{
+    <span class="hljs-comment">// Prologue:</span>
+    <span class="hljs-type">float</span> alpha = <span class="hljs-built_in">compute_scalar</span>();
+
+    <span class="hljs-comment">// Computation:</span>
+    <span class="hljs-type">int</span> i = blockIdx.x * blockDim.x + threadIdx.x;
+    <span class="hljs-keyword">while</span> (i &lt; n) {
+        data[i] *= alpha;
+        i += gridDim.x * blockDim.x;
+    }
+}
+
+<span class="hljs-comment">// Launch: kernel_fixed_blocks&lt;&lt;&lt;SM_COUNT, 1024&gt;&gt;&gt;(data, n);</span>
+</code></pre>
+<ul>
+<li><strong>簇启动控制（Cluster Launch Control）：</strong></li>
+</ul>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/ptx&gt;</span></span>
+
+<span class="hljs-keyword">namespace</span> cg = cooperative_groups;
+<span class="hljs-keyword">namespace</span> ptx = cuda::ptx;
+
+<span class="hljs-function">__global__
+<span class="hljs-type">void</span> <span class="hljs-title">kernel_cluster_launch_control</span> <span class="hljs-params">(<span class="hljs-type">float</span>* data, <span class="hljs-type">int</span> n)</span>
+</span>{
+    <span class="hljs-comment">// Cluster launch control initialization:</span>
+    __shared__ uint4 result;
+    __shared__ <span class="hljs-type">uint64_t</span> bar;
+    <span class="hljs-type">int</span> phase = <span class="hljs-number">0</span>;
+
+    <span class="hljs-keyword">if</span> (cg::thread_block::<span class="hljs-built_in">thread_rank</span>() == <span class="hljs-number">0</span>)
+        ptx::<span class="hljs-built_in">mbarrier_init</span>(&amp;bar, <span class="hljs-number">1</span>);
+
+    <span class="hljs-comment">// Prologue:</span>
+    <span class="hljs-type">float</span> alpha = <span class="hljs-built_in">compute_scalar</span>(); <span class="hljs-comment">// Device function not shown in this code snippet.</span>
+
+    <span class="hljs-comment">// Work-stealing loop:</span>
+    <span class="hljs-type">int</span> bx = blockIdx.x; <span class="hljs-comment">// Assuming 1D x-axis thread blocks.</span>
+
+    <span class="hljs-keyword">while</span> (<span class="hljs-literal">true</span>) {
+        <span class="hljs-comment">// Protect result from overwrite in the next iteration,</span>
+        <span class="hljs-comment">// (also ensure barrier initialization at 1st iteration):</span>
+        __syncthreads();
+
+        <span class="hljs-comment">// Cancellation request:</span>
+        <span class="hljs-keyword">if</span> (cg::thread_block::<span class="hljs-built_in">thread_rank</span>() == <span class="hljs-number">0</span>) {
+            <span class="hljs-comment">// Acquire write of result in the async proxy:</span>
+            ptx::<span class="hljs-built_in">fence_proxy_async_generic_sync_restrict</span>(ptx::sem_acquire, ptx::space_cluster, ptx::scope_cluster);
+
+            cg::<span class="hljs-built_in">invoke_one</span>(cg::<span class="hljs-built_in">coalesced_threads</span>(), [&amp;](){ptx::<span class="hljs-built_in">clusterlaunchcontrol_try_cancel</span>(&amp;result, &amp;bar);});
+            ptx::<span class="hljs-built_in">mbarrier_arrive_expect_tx</span>(ptx::sem_relaxed, ptx::scope_cta, ptx::space_shared, &amp;bar, <span class="hljs-keyword">sizeof</span>(uint4));
+        }
+
+        <span class="hljs-comment">// Computation:</span>
+        <span class="hljs-type">int</span> i = bx * blockDim.x + threadIdx.x;
+        <span class="hljs-keyword">if</span> (i &lt; n)
+            data[i] *= alpha;
+
+        <span class="hljs-comment">// Cancellation request synchronization:</span>
+        <span class="hljs-keyword">while</span> (!ptx::<span class="hljs-built_in">mbarrier_try_wait_parity</span>(ptx::sem_acquire, ptx::scope_cta, &amp;bar, phase))
+        {}
+        phase ^= <span class="hljs-number">1</span>;
+
+        <span class="hljs-comment">// Cancellation request decoding:</span>
+        <span class="hljs-type">bool</span> success = ptx::<span class="hljs-built_in">clusterlaunchcontrol_query_cancel_is_canceled</span>(result);
+        <span class="hljs-keyword">if</span> (!success)
+            <span class="hljs-keyword">break</span>;
+
+        bx = ptx::<span class="hljs-built_in">clusterlaunchcontrol_query_cancel_get_first_ctaid_x</span>&lt;<span class="hljs-type">int</span>&gt;(result);
+
+        <span class="hljs-comment">// Release read of result to the async proxy:</span>
+        ptx::<span class="hljs-built_in">fence_proxy_async_generic_sync_restrict</span>(ptx::sem_release, ptx::space_shared, ptx::scope_cluster);
+    }
+}
+
+<span class="hljs-comment">// Launch: kernel_cluster_launch_control&lt;&lt;&lt;(n + 1023) / 1024, 1024&gt;&gt;&gt;(data, n);</span>
+</code></pre>
+<h3 id="41422-用例线程块簇thread-block-clusters">4.14.2.2. 用例：线程块簇（Thread Block Clusters）</h3>
+<p>在线程块簇（Thread Block Clusters）场景下，线程块取消的整体步骤与非簇场景相同，只需做少量针对性调整。与非簇场景一样，不建议由<strong>同一个簇内的多个线程</strong>同时提交取消请求，因为这会尝试取消多个线程块簇。</p>
+<p>具体调整如下：</p>
+<ul>
+<li>取消请求必须由整个簇内的<strong>单个簇级线程</strong>（<code>cg::cluster_group::thread_rank() == 0</code>）提交。</li>
+<li>簇内每一个线程块的共享内存结果变量 <code>result</code> 都会收到相同的（编码后的）被取消线程块索引值（即取消结果通过硬件多播 / multicasted 写入簇内所有块）。所有线程块收到的索引均对应被取消簇内部的局部块坐标 <code>{0, 0, 0}</code>。因此，簇内各线程块在解码后必须加上自身的簇内局部块索引偏移量。</li>
+<li>簇内每个线程块都使用其本地 <code>__shared__</code> 内存屏障完成同步。所有屏障操作必须使用簇级作用域 <code>ptx::scope_cluster</code>。</li>
+<li>在簇模式下发起取消请求要求簇内所有线程块均已存在并就绪。开发者可以通过同步 API 中的 <code>cg::cluster_group::sync()</code> 来保证簇内所有线程块均已启动运行。</li>
+</ul>
+<p>下面的核函数演示了在线程块簇场景下使用簇启动控制的完整实现：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/ptx&gt;</span></span>
+
+<span class="hljs-keyword">namespace</span> cg = cooperative_groups;
+<span class="hljs-keyword">namespace</span> ptx = cuda::ptx;
+
+__global__ __cluster_dims__(<span class="hljs-number">2</span>, <span class="hljs-number">1</span>, <span class="hljs-number">1</span>)
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">kernel_cluster_launch_control</span> <span class="hljs-params">(<span class="hljs-type">float</span>* data, <span class="hljs-type">int</span> n)</span>
+</span>{
+    <span class="hljs-comment">// Cluster launch control initialization:</span>
+    __shared__ uint4 result;
+    __shared__ <span class="hljs-type">uint64_t</span> bar;
+    <span class="hljs-type">int</span> phase = <span class="hljs-number">0</span>;
+
+    <span class="hljs-keyword">if</span> (cg::thread_block::<span class="hljs-built_in">thread_rank</span>() == <span class="hljs-number">0</span>) {
+        ptx::<span class="hljs-built_in">mbarrier_init</span>(&amp;bar, <span class="hljs-number">1</span>);
+        ptx::<span class="hljs-built_in">fence_mbarrier_init</span>(ptx::sem_release, ptx::scope_cluster); <span class="hljs-comment">// CGA-level fence.</span>
+    }
+
+    <span class="hljs-comment">// Prologue:</span>
+    <span class="hljs-type">float</span> alpha = <span class="hljs-built_in">compute_scalar</span>(); <span class="hljs-comment">// Device function not shown in this code snippet.</span>
+
+    <span class="hljs-comment">// Work-stealing loop:</span>
+    <span class="hljs-type">int</span> bx = blockIdx.x; <span class="hljs-comment">// Assuming 1D x-axis thread blocks.</span>
+
+    <span class="hljs-keyword">while</span> (<span class="hljs-literal">true</span>) {
+        <span class="hljs-comment">// Protect result from overwrite in the next iteration,</span>
+        <span class="hljs-comment">// (also ensure all thread blocks have started at 1st iteration):</span>
+        cg::cluster_group::<span class="hljs-built_in">sync</span>();
+
+        <span class="hljs-comment">// Cancellation request by a single cluster thread:</span>
+        <span class="hljs-keyword">if</span> (cg::cluster_group::<span class="hljs-built_in">thread_rank</span>() == <span class="hljs-number">0</span>) {
+            <span class="hljs-comment">// Acquire write of result in the async proxy:</span>
+            ptx::<span class="hljs-built_in">fence_proxy_async_generic_sync_restrict</span>(ptx::sem_acquire, ptx::space_cluster, ptx::scope_cluster);
+
+            cg::<span class="hljs-built_in">invoke_one</span>(cg::<span class="hljs-built_in">coalesced_threads</span>(), [&amp;](){ptx::<span class="hljs-built_in">clusterlaunchcontrol_try_cancel_multicast</span>(&amp;result, &amp;bar);});
+        }
+
+        <span class="hljs-comment">// Cancellation completion tracked by each thread block:</span>
+        <span class="hljs-keyword">if</span> (cg::thread_block::<span class="hljs-built_in">thread_rank</span>() == <span class="hljs-number">0</span>)
+            ptx::<span class="hljs-built_in">mbarrier_arrive_expect_tx</span>(ptx::sem_relaxed, ptx::scope_cluster, ptx::space_shared, &amp;bar, <span class="hljs-keyword">sizeof</span>(uint4));
+
+        <span class="hljs-comment">// Computation:</span>
+        <span class="hljs-type">int</span> i = bx * blockDim.x + threadIdx.x;
+        <span class="hljs-keyword">if</span> (i &lt; n)
+            data[i] *= alpha;
+
+        <span class="hljs-comment">// Cancellation request synchronization:</span>
+        <span class="hljs-keyword">while</span> (!ptx::<span class="hljs-built_in">mbarrier_try_wait_parity</span>(ptx::sem_acquire, ptx::scope_cluster, &amp;bar, phase))
+        {}
+        phase ^= <span class="hljs-number">1</span>;
+
+        <span class="hljs-comment">// Cancellation request decoding:</span>
+        <span class="hljs-type">bool</span> success = ptx::<span class="hljs-built_in">clusterlaunchcontrol_query_cancel_is_canceled</span>(result);
+        <span class="hljs-keyword">if</span> (!success)
+            <span class="hljs-keyword">break</span>;
+
+        bx = ptx::<span class="hljs-built_in">clusterlaunchcontrol_query_cancel_get_first_ctaid_x</span>&lt;<span class="hljs-type">int</span>&gt;(result);
+        bx += cg::cluster_group::<span class="hljs-built_in">block_index</span>().x; <span class="hljs-comment">// Add local offset.</span>
+
+        <span class="hljs-comment">// Release read of result to the async proxy:</span>
+        ptx::<span class="hljs-built_in">fence_proxy_async_generic_sync_restrict</span>(ptx::sem_release, ptx::space_shared, ptx::scope_cluster);
+    }
+}
+
+<span class="hljs-comment">// Launch: kernel_cluster_launch_control&lt;&lt;&lt;(n + 1023) / 1024, 1024&gt;&gt;&gt;(data, n);</span>
+</code></pre>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../04-13-async-copies/"><span class="pager-dir">← 上一节 (4.13)</span><span class="pager-title">4.13 异步拷贝与 TMA</span></a>
+        <a class="pager-card next" href="../04-15-l2-cache-control/"><span class="pager-dir">下一节 (4.15) →</span><span class="pager-title">4.15 L2 缓存持久化控制</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#4141-api-详情">4.14.1. API 详情</a></li><li class="toc-h3"><a href="#41411-线程块取消">4.14.1.1. 线程块取消</a></li><li class="toc-h3"><a href="#41412-线程块取消的约束条件">4.14.1.2. 线程块取消的约束条件</a></li><li class="toc-h2"><a href="#4142-示例向量-标量乘法">4.14.2. 示例：向量-标量乘法</a></li><li class="toc-h3"><a href="#41421-用例线程块thread-blocks">4.14.2.1. 用例：线程块（Thread Blocks）</a></li><li class="toc-h3"><a href="#41422-用例线程块簇thread-block-clusters">4.14.2.2. 用例：线程块簇（Thread Block Clusters）</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

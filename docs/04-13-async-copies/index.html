@@ -1,0 +1,1718 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4.13 异步数据拷贝（cp.async 与 TMA Tensor Copy） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="cuda::memcpy_async、Tensor Map 描述符、1D–5D 多维 TMA 拷贝与 Multicast" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/04-13-async-copies/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link active" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">4.13 · 完整译文版</div>
+        <h1 class="chapter-title">4.13 异步数据拷贝（cp.async 与 TMA Tensor Copy）</h1>
+        <p class="chapter-subtitle">cuda::memcpy_async、Tensor Map 描述符、1D–5D 多维 TMA 拷贝与 Multicast</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/04-13-async-copies/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>在第 3.2.5 节的基础上，本节针对 GPU 内存层次结构中的异步数据搬运提供详细的工程指导与代码示例。内容涵盖用于逐元素拷贝的 <strong>LDGSTS</strong>、用于大块（一维与多维）传输的<strong>张量内存加速器（Tensor Memory Accelerator, TMA）</strong>，以及用于从寄存器到分布式共享内存（Distributed Shared Memory）拷贝的 <strong>STAS</strong>，并展示这些机制如何与异步屏障（Asynchronous Barriers）和流水线（Pipelines）协同工作。</p>
+<h2 id="4131-使用-ldgsts">4.13.1. 使用 LDGSTS</h2>
+<p>许多 CUDA 应用需要在全局内存（Global Memory）与共享内存（Shared Memory）之间频繁搬运数据，其中往往涉及较小的数据元素或不规则的访存模式。<strong>LDGSTS</strong>（计算能力 CC 8.0 及以上，参见 PTX 文档）的核心目标是为从全局内存到共享内存的较小粒度、逐元素数据传输提供高效的异步搬运机制，同时通过计算与访存的重叠执行提升计算资源利用率。</p>
+<p><strong>传输粒度（Dimensions）</strong>。LDGSTS 支持单次拷贝 4、8 或 16 字节。拷贝 4 字节或 8 字节时始终工作在所谓的 <strong>L1 ACCESS</strong> 模式下，数据会同时缓存在 L1 缓存中；而拷贝 16 字节时会启用 <strong>L1 BYPASS</strong> 模式，数据绕过 L1 直接写入共享内存，从而避免污染 L1 缓存。</p>
+<p><strong>源与目的地址（Source and destination）</strong>。LDGSTS 异步拷贝仅支持<strong>从全局内存到共享内存</strong>这一单一方向。源指针与目的指针必须根据拷贝字节数分别满足 4、8 或 16 字节对齐。当共享内存与全局内存地址均满足 128 字节对齐时，可获得最佳性能。</p>
+<p><strong>异步性（Asynchronicity）</strong>。使用 LDGSTS 执行的数据传输是异步的，在内存模型中被建模为<strong>异步线程操作（Async Thread Operation）</strong>（参见“Async Thread 与 Async Proxy”一节）。这使得发起拷贝的线程能够在硬件异步搬运数据的同时继续执行后续计算。<em>在具体硬件实现中，该数据传输是否真正异步执行取决于硬件微架构实现，未来架构可能会有所变化。</em></p>
+<p>LDGSTS 必须在操作完成时发出完成信号。LDGSTS 可通过<strong>共享内存屏障（Shared Memory Barrier）</strong>或<strong>流水线（Pipeline）</strong>机制来提供完成信号。默认情况下，每个线程仅等待自身发起的 LDGSTS 拷贝完成。因此，如果你使用 LDGSTS 预取将由块内其他线程共享读取的数据，在通过 LDGSTS 完成机制完成同步之后，仍必须调用 <code>__syncthreads()</code>。</p>
+<p>表：LDGSTS（CC 8.0+）异步拷贝支持的数据流向、完成机制与编程接口</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>源内存空间（Source）</th>
+<th>目的内存空间（Destination）</th>
+<th>完成机制（Completion Mechanism）</th>
+<th>编程接口（API）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>global</code></td>
+<td><code>global</code></td>
+<td>不支持</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>shared::cta</code></td>
+<td><code>global</code></td>
+<td>不支持</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>global</code></td>
+<td><code>shared::cta</code></td>
+<td>共享内存屏障（Shared Memory Barrier）、流水线（Pipeline）</td>
+<td><code>cuda::memcpy_async</code>、<code>cooperative_groups::memcpy_async</code>、<code>__pipeline_memcpy_async</code></td>
+</tr>
+<tr>
+<td><code>global</code></td>
+<td><code>shared::cluster</code></td>
+<td>不支持</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>shared::cluster</code></td>
+<td><code>shared::cta</code></td>
+<td>不支持</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>shared::cta</code></td>
+<td><code>shared::cta</code></td>
+<td>不支持</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<p>下文将通过典型示例演示如何使用 LDGSTS，并阐明不同 API 之间的差异。</p>
+<h3 id="41311-条件代码中的批量加载">4.13.1.1. 条件代码中的批量加载</h3>
+<p>在下面这个模板计算（Stencil）示例中，线程块的第一个 Warp 负责协同加载中心区域以及左右边界光晕（Halo）所需的全部数据。若采用同步拷贝，由于代码包含条件分支，编译器可能会生成交错的“从全局内存加载（LDG）—写入共享内存（STS）”指令序列，而不是更优的“连续发射 3 条 LDG 后再发射 3 条 STS”——后者才能最大化隐藏全局内存访问延迟。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">stencil_kernel</span><span class="hljs-params">(<span class="hljs-type">const</span> <span class="hljs-type">float</span> *left, <span class="hljs-type">const</span> <span class="hljs-type">float</span> *center, <span class="hljs-type">const</span> <span class="hljs-type">float</span> *right)</span>
+</span>{
+    <span class="hljs-comment">// Left halo (8 elements) - center (32 elements) - right halo (8 elements)</span>
+    __shared__ <span class="hljs-type">float</span> buffer[<span class="hljs-number">8</span> + <span class="hljs-number">32</span> + <span class="hljs-number">8</span>];
+    <span class="hljs-type">const</span> <span class="hljs-type">int</span> tid = threadIdx.x;
+
+    <span class="hljs-keyword">if</span> (tid &lt; <span class="hljs-number">8</span>) {
+        buffer[tid] = left[tid]; <span class="hljs-comment">// Left halo</span>
+    } <span class="hljs-keyword">else</span> <span class="hljs-keyword">if</span> (tid &gt;= <span class="hljs-number">32</span> - <span class="hljs-number">8</span>) {
+        buffer[tid + <span class="hljs-number">16</span>] = right[tid]; <span class="hljs-comment">// Right halo</span>
+    }
+    <span class="hljs-keyword">if</span> (tid &lt; <span class="hljs-number">32</span>) {
+      buffer[tid + <span class="hljs-number">8</span>] = center[tid]; <span class="hljs-comment">// Center</span>
+    }
+    __syncthreads();
+
+    <span class="hljs-comment">// Compute stencil</span>
+}
+</code></pre>
+<p>为了确保数据按最优方式加载，我们可以用异步拷贝替换上述同步内存拷贝，使数据直接从全局内存搬运至共享内存。这不仅避免了经由寄存器中转从而降低寄存器占用，还确保所有全局内存加载请求同时处于在途（in-flight）状态。以下分别展示三种 API 的实现方式：</p>
+<p><strong>实现方式一：CUDA C++ <code>cuda::memcpy_async</code></strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/barrier&gt;</span></span>
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">stencil_kernel</span><span class="hljs-params">(<span class="hljs-type">const</span> <span class="hljs-type">float</span> *left, <span class="hljs-type">const</span> <span class="hljs-type">float</span> *center, <span class="hljs-type">const</span> <span class="hljs-type">float</span> *right)</span>
+</span>{
+    <span class="hljs-keyword">auto</span> block = cooperative_groups::this_thread_block();
+    <span class="hljs-keyword">auto</span> thread = cooperative_groups::this_thread();
+    <span class="hljs-keyword">using</span> <span class="hljs-type">barrier_t</span> = cuda::barrier&lt;cuda::thread_scope_block&gt;;
+    __shared__ <span class="hljs-type">barrier_t</span> barrier;
+    __shared__ <span class="hljs-type">float</span> buffer[<span class="hljs-number">8</span> + <span class="hljs-number">32</span> + <span class="hljs-number">8</span>];
+    
+    <span class="hljs-comment">// Initialize synchronization object.</span>
+    <span class="hljs-keyword">if</span> (block.<span class="hljs-built_in">thread_rank</span>() == <span class="hljs-number">0</span>) {
+        <span class="hljs-built_in">init</span>(&amp;barrier, block.<span class="hljs-built_in">size</span>());
+    }
+    __syncthreads();
+
+    <span class="hljs-comment">// Version 1: Issue the copies in individual threads.</span>
+    <span class="hljs-keyword">if</span> (tid &lt; <span class="hljs-number">8</span>) {
+        cuda::<span class="hljs-built_in">memcpy_async</span>(buffer + tid, left + tid, cuda::<span class="hljs-built_in">aligned_size_t</span>&lt;<span class="hljs-number">4</span>&gt;(<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>)), barrier); <span class="hljs-comment">// Left halo</span>
+        <span class="hljs-comment">// or cuda::memcpy_async(thread, buffer + tid, left + tid, cuda::aligned_size_t&lt;4&gt;(sizeof(float)), barrier);</span>
+    } <span class="hljs-keyword">else</span> <span class="hljs-keyword">if</span> (tid &gt;= <span class="hljs-number">32</span> - <span class="hljs-number">8</span>) {
+        cuda::<span class="hljs-built_in">memcpy_async</span>(buffer + tid + <span class="hljs-number">16</span>, right + tid, cuda::<span class="hljs-built_in">aligned_size_t</span>&lt;<span class="hljs-number">4</span>&gt;(<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>)), barrier); <span class="hljs-comment">// Right halo</span>
+        <span class="hljs-comment">// or cuda::memcpy_async(thread, buffer + tid + 16, right + tid, cuda::aligned_size_t&lt;4&gt;(sizeof(float)), barrier);</span>
+    }
+    <span class="hljs-keyword">if</span> (tid &lt; <span class="hljs-number">32</span>) {
+        cuda::<span class="hljs-built_in">memcpy_async</span>(buffer + <span class="hljs-number">40</span>, right + tid, cuda::<span class="hljs-built_in">aligned_size_t</span>&lt;<span class="hljs-number">4</span>&gt;(<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>)), barrier); <span class="hljs-comment">// Center</span>
+        <span class="hljs-comment">// or cuda::memcpy_async(thread, buffer + 40, right + tid, cuda::aligned_size_t&lt;4&gt;(sizeof(float)), barrier);</span>
+    }
+    
+    <span class="hljs-comment">// Version 2: Cooperatively issue the copies across all threads.</span>
+    cuda::<span class="hljs-built_in">memcpy_async</span>(block, buffer, left, cuda::<span class="hljs-built_in">aligned_size_t</span>&lt;<span class="hljs-number">4</span>&gt;(<span class="hljs-number">8</span> * <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>)), barrier); <span class="hljs-comment">// Left halo</span>
+    cuda::<span class="hljs-built_in">memcpy_async</span>(block, buffer + <span class="hljs-number">8</span>, center, cuda::<span class="hljs-built_in">aligned_size_t</span>&lt;<span class="hljs-number">4</span>&gt;(<span class="hljs-number">32</span> * <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>)), barrier); <span class="hljs-comment">// Center</span>
+    cuda::<span class="hljs-built_in">memcpy_async</span>(block, buffer + <span class="hljs-number">40</span>, right, cuda::<span class="hljs-built_in">aligned_size_t</span>&lt;<span class="hljs-number">4</span>&gt;(<span class="hljs-number">8</span> * <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>)), barrier); <span class="hljs-comment">// Right halo</span>
+    
+    <span class="hljs-comment">// Wait for all copies to complete.</span>
+    barrier.<span class="hljs-built_in">arrive_and_wait</span>();
+    __syncthreads();
+
+    <span class="hljs-comment">// Compute stencil      </span>
+}
+</code></pre>
+<p><strong>实现方式二：CUDA C++ <code>cooperative_groups::memcpy_async</code></strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups/memcpy_async.h&gt;</span></span>
+
+<span class="hljs-keyword">namespace</span> cg = cooperative_groups;
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">stencil_kernel</span><span class="hljs-params">(<span class="hljs-type">const</span> <span class="hljs-type">float</span> *left, <span class="hljs-type">const</span> <span class="hljs-type">float</span> *center, <span class="hljs-type">const</span> <span class="hljs-type">float</span> *right)</span>
+</span>{
+    cg::thread_block block = cg::this_thread_block();
+    <span class="hljs-comment">// Left halo (8 elements) - center (32 elements) - right halo (8 elements). </span>
+    __shared__ <span class="hljs-type">float</span> buffer[<span class="hljs-number">8</span> + <span class="hljs-number">32</span> + <span class="hljs-number">8</span>];
+
+    <span class="hljs-comment">// Cooperatively issue the copies across all threads.</span>
+    cg::<span class="hljs-built_in">memcpy_async</span>(block, buffer, left, <span class="hljs-number">8</span> * <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>)); <span class="hljs-comment">// Left halo</span>
+    cg::<span class="hljs-built_in">memcpy_async</span>(block, buffer + <span class="hljs-number">8</span>, center, <span class="hljs-number">32</span> * <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>)); <span class="hljs-comment">// Center</span>
+    cg::<span class="hljs-built_in">memcpy_async</span>(block, buffer + <span class="hljs-number">40</span>, right, <span class="hljs-number">8</span> * <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>)); <span class="hljs-comment">// Right halo</span>
+    cg::<span class="hljs-built_in">wait</span>(block); <span class="hljs-comment">// Waits for all copies to complete.</span>
+    __syncthreads();
+
+    <span class="hljs-comment">// Compute stencil.</span>
+}
+</code></pre>
+<p><strong>实现方式三：CUDA C 底层原语（Primitives）</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda_pipeline.h&gt;</span></span>
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">stencil_kernel</span><span class="hljs-params">(<span class="hljs-type">const</span> <span class="hljs-type">float</span> *left, <span class="hljs-type">const</span> <span class="hljs-type">float</span> *center, <span class="hljs-type">const</span> <span class="hljs-type">float</span> *right)</span>
+</span>{
+    <span class="hljs-comment">// Left halo (8 elements) - center (32 elements) - right halo (8 elements).</span>
+    __shared__ <span class="hljs-type">float</span> buffer[<span class="hljs-number">8</span> + <span class="hljs-number">32</span> + <span class="hljs-number">8</span>];
+    <span class="hljs-type">const</span> <span class="hljs-type">int</span> tid = threadIdx.x;
+
+    <span class="hljs-keyword">if</span> (tid &lt; <span class="hljs-number">8</span>) {
+        __pipeline_memcpy_async(buffer + tid, left + tid, <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>)); <span class="hljs-comment">// Left halo</span>
+    } <span class="hljs-keyword">else</span> <span class="hljs-keyword">if</span> (tid &gt;= <span class="hljs-number">32</span> - <span class="hljs-number">8</span>) {
+        __pipeline_memcpy_async(buffer + tid + <span class="hljs-number">16</span>, right + tid, <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>)); <span class="hljs-comment">// Right halo</span>
+    }
+    <span class="hljs-keyword">if</span> (tid &lt; <span class="hljs-number">32</span>) {
+        __pipeline_memcpy_async(buffer + tid + <span class="hljs-number">8</span>, center + tid, <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>)); <span class="hljs-comment">// Center</span>
+    }
+    __pipeline_commit();
+    __pipeline_wait_prior(<span class="hljs-number">0</span>);
+    __syncthreads();
+
+    <span class="hljs-comment">// Compute stencil.</span>
+}
+</code></pre>
+<p>针对 <code>cuda::barrier</code> 的 <code>cuda::memcpy_async</code> 重载版本允许使用异步屏障同步异步数据传输。该重载在语义上等同于由另一个绑定到该屏障的虚拟线程执行拷贝：在发起操作时将屏障当前阶段的期望到达计数加 1，在拷贝操作完成时再将其减 1。因此，只有当所有参与该屏障的线程均已到达、<strong>并且</strong>所有绑定到该屏障当前阶段的 <code>memcpy_async</code> 均已完成时，屏障阶段才会翻转推进。此处我们使用线程块作用域的 <code>barrier</code>（块内所有线程均参与），由于阶段之间没有其他独立计算需要插入，直接调用 <code>arrive_and_wait()</code> 合并到达与等待操作。</p>
+<p>注意，既可以采用单线程粒度拷贝（Version 1），也可以采用协同块级拷贝（Version 2）实现相同效果。在 Version 2 中，API 会在底层自动调度和拆分各线程的拷贝任务。在两个版本中，我们均使用 <code>cuda::aligned_size_t&lt;4&gt;()</code> 向编译器明示数据按 4 字节对齐且拷贝字节数为 4 的倍数，从而允许编译器生成 LDGSTS 指令。此外，为了与 <code>cuda::barrier</code> 互操作，此处使用的是 <code>&lt;cuda/barrier&gt;</code> 头文件提供的 <code>cuda::memcpy_async</code>。</p>
+<p><code>cooperative_groups::memcpy_async</code> 实现通过线程块内所有线程协同调度内存传输，并使用 <code>cg::wait(block)</code> 等待完成，而无需显式管理屏障对象。</p>
+<p>基于底层原语的实现使用 <code>__pipeline_memcpy_async()</code> 发起逐元素传输，使用 <code>__pipeline_commit()</code> 将整批拷贝提交为一个批次，再使用 <code>__pipeline_wait_prior(0)</code> 等待流水线中全部操作完成。相较于高层 API，该方式代码更冗长，但提供了最直接的硬件控制力，同时<strong>确保底层必定发射 LDGSTS 指令</strong>（而高层 API 并不强制保证）。</p>
+<div class="callout"><p><strong>注意（Note）</strong></p>
+<p>在本例中，<code>cooperative_groups::memcpy_async</code> 的效率低于另外两种 API，因为它在每次发起拷贝调用时都会立即自动执行一次 commit 操作，从而无法像其他 API 那样将多条拷贝批量聚合后再统一执行单次 commit。</p>
+</div>
+<h3 id="41312-数据预取">4.13.1.2. 数据预取</h3>
+<p>本例演示如何使用异步数据拷贝将数据从全局内存预取到共享内存。在迭代式的“拷贝—计算”循环模式中，预取允许用当前迭代的计算时间来隐藏后续迭代的数据传输延迟，从而提高在途字节数（bytes-in-flight）。</p>
+<p><strong>实现方式一：CUDA C++ <code>cuda::memcpy_async</code></strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/pipeline&gt;</span></span>
+
+<span class="hljs-keyword">template</span> &lt;<span class="hljs-type">size_t</span> num_stages = <span class="hljs-number">2</span> <span class="hljs-comment">/* Pipeline with num_stages stages */</span>&gt;
+__global__ <span class="hljs-type">void</span> <span class="hljs-built_in">prefetch_kernel</span>(<span class="hljs-type">int</span>* global_out, <span class="hljs-type">int</span> <span class="hljs-type">const</span>* global_in, <span class="hljs-type">size_t</span> size, <span class="hljs-type">size_t</span> batch_size) {
+    <span class="hljs-keyword">auto</span> grid = cooperative_groups::this_grid();
+    <span class="hljs-keyword">auto</span> block = cooperative_groups::this_thread_block();
+    <span class="hljs-keyword">auto</span> thread = cooperative_groups::this_thread();
+    <span class="hljs-built_in">assert</span>(size == batch_size * grid.<span class="hljs-built_in">size</span>()); <span class="hljs-comment">// Assume input size fits batch_size * grid_size</span>
+
+    <span class="hljs-keyword">extern</span> __shared__ <span class="hljs-type">int</span> shared[]; <span class="hljs-comment">// num_stages * block.size() * sizeof(int) bytes</span>
+    <span class="hljs-type">size_t</span> shared_offset[num_stages];
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> s = <span class="hljs-number">0</span>; s &lt; num_stages; ++s) shared_offset[s] = s * block.<span class="hljs-built_in">size</span>();
+
+    cuda::pipeline&lt;cuda::thread_scope_thread&gt; pipeline = cuda::<span class="hljs-built_in">make_pipeline</span>();
+
+    <span class="hljs-keyword">auto</span> block_batch = [&amp;](<span class="hljs-type">size_t</span> batch) -&gt; <span class="hljs-type">int</span> {
+        <span class="hljs-keyword">return</span> block.<span class="hljs-built_in">group_index</span>().x * block.<span class="hljs-built_in">size</span>() + grid.<span class="hljs-built_in">size</span>() * batch;
+    };
+
+    <span class="hljs-comment">// Fill the pipeline with the first ``num_stages`` batches.</span>
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> s = <span class="hljs-number">0</span>; s &lt; num_stages; ++s) {
+        pipeline.<span class="hljs-built_in">producer_acquire</span>();
+        cuda::<span class="hljs-built_in">memcpy_async</span>(shared + shared_offset[s] + tid, global_in + <span class="hljs-built_in">block_batch</span>(s) + tid, cuda::<span class="hljs-built_in">aligned_size_t</span>&lt;<span class="hljs-number">4</span>&gt;(<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">int</span>)), pipeline);
+        pipeline.<span class="hljs-built_in">producer_commit</span>();
+    }
+
+    <span class="hljs-type">int</span> stage = <span class="hljs-number">0</span>;
+
+    <span class="hljs-comment">// compute_batch: next batch to process</span>
+    <span class="hljs-comment">// fetch_batch:   next batch to fetch from global memory</span>
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">size_t</span> compute_batch = <span class="hljs-number">0</span>, fetch_batch = num_stages; compute_batch &lt; batch_size; ++compute_batch, ++fetch_batch) {
+        <span class="hljs-comment">// Wait for the first requested stage to complete.</span>
+        <span class="hljs-keyword">constexpr</span> <span class="hljs-type">size_t</span> pending_batches = num_stages - <span class="hljs-number">1</span>;
+        cuda::<span class="hljs-built_in">pipeline_consumer_wait_prior</span>&lt;pending_batches&gt;(pipeline);
+        __syncthreads(); <span class="hljs-comment">// Not required if each thread works on the data it copied.</span>
+
+        <span class="hljs-comment">// Compute on the current batch</span>
+        <span class="hljs-built_in">compute</span>(global_out + <span class="hljs-built_in">block_batch</span>(compute_batch) + tid, shared + shared_offset[stage] + tid);
+        
+        <span class="hljs-comment">// Release the current stage.</span>
+        pipeline.<span class="hljs-built_in">consumer_release</span>();
+        __syncthreads(); <span class="hljs-comment">// Not required if each thread works on the data it copied.</span>
+
+        <span class="hljs-comment">// Load future stage ``num_stages`` ahead of current compute batch.</span>
+        pipeline.<span class="hljs-built_in">producer_acquire</span>();
+        <span class="hljs-keyword">if</span> (fetch_batch &lt; batch_size) {
+            cuda::<span class="hljs-built_in">memcpy_async</span>(shared + shared_offset[stage] + tid, global_in + <span class="hljs-built_in">block_batch</span>(fetch_batch) + tid, cuda::<span class="hljs-built_in">aligned_size_t</span>&lt;<span class="hljs-number">4</span>&gt;(<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">int</span>)), pipeline);
+        }
+        pipeline.<span class="hljs-built_in">producer_commit</span>();
+        stage = (stage + <span class="hljs-number">1</span>) % num_stages;
+    }
+}
+</code></pre>
+<p><strong>实现方式二：CUDA C++ <code>cooperative_groups::memcpy_async</code></strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups/memcpy_async.h&gt;</span></span>
+
+<span class="hljs-keyword">namespace</span> cg = cooperative_groups;
+
+<span class="hljs-keyword">template</span> &lt;<span class="hljs-type">size_t</span> num_stages = <span class="hljs-number">2</span> <span class="hljs-comment">/* Pipeline with num_stages stages */</span>&gt;
+__global__ <span class="hljs-type">void</span> <span class="hljs-built_in">prefetch_kernel</span>(<span class="hljs-type">int</span>* global_out, <span class="hljs-type">int</span> <span class="hljs-type">const</span>* global_in, <span class="hljs-type">size_t</span> size, <span class="hljs-type">size_t</span> batch_size) {
+    <span class="hljs-keyword">auto</span> grid = cooperative_groups::this_grid();
+    <span class="hljs-keyword">auto</span> block = cooperative_groups::this_thread_block();
+    <span class="hljs-built_in">assert</span>(size == batch_size * grid.<span class="hljs-built_in">size</span>()); <span class="hljs-comment">// Assume input size fits batch_size * grid_size</span>
+
+    <span class="hljs-keyword">extern</span> __shared__ <span class="hljs-type">int</span> shared[]; <span class="hljs-comment">// num_stages * block.size() * sizeof(int) bytes</span>
+    <span class="hljs-type">size_t</span> shared_offset[num_stages];
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> s = <span class="hljs-number">0</span>; s &lt; num_stages; ++s) shared_offset[s] = s * block.<span class="hljs-built_in">size</span>();
+
+    cuda::pipeline&lt;cuda::thread_scope_thread&gt; pipeline = cuda::<span class="hljs-built_in">make_pipeline</span>();
+
+    <span class="hljs-keyword">auto</span> block_batch = [&amp;](<span class="hljs-type">size_t</span> batch) -&gt; <span class="hljs-type">int</span> {
+        <span class="hljs-keyword">return</span> block.<span class="hljs-built_in">group_index</span>().x * block.<span class="hljs-built_in">size</span>() + grid.<span class="hljs-built_in">size</span>() * batch;
+    };
+
+    <span class="hljs-comment">// Fill the pipeline with the first ``num_stages`` batches.</span>
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> s = <span class="hljs-number">0</span>; s &lt; num_stages; ++s) {
+        <span class="hljs-type">size_t</span> block_batch_idx = <span class="hljs-built_in">block_batch</span>(s);
+        cg::<span class="hljs-built_in">memcpy_async</span>(block, shared + shared_offset[s], global_in + block_batch_idx, cuda::<span class="hljs-built_in">aligned_size_t</span>&lt;<span class="hljs-number">4</span>&gt;(<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">int</span>));
+    }
+
+    <span class="hljs-type">int</span> stage = <span class="hljs-number">0</span>;
+
+    <span class="hljs-comment">// compute_batch: next batch to process</span>
+    <span class="hljs-comment">// fetch_batch:   next batch to fetch from global memory</span>
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">size_t</span> compute_batch = <span class="hljs-number">0</span>, fetch_batch = num_stages; compute_batch &lt; batch_size; ++compute_batch, ++fetch_batch) {
+        <span class="hljs-comment">// Wait for the first requested stage to complete.</span>
+        <span class="hljs-type">size_t</span> pending_batches = (fetch_batch &lt; batch_size - num_stages) ? num_stages - <span class="hljs-number">1</span> : batch_size - fetch_batch - <span class="hljs-number">1</span>;
+        cg::<span class="hljs-built_in">wait_prior</span>(pending_batches);
+        __syncthreads(); <span class="hljs-comment">// Not required if each thread works on the data it copied.</span>
+
+        <span class="hljs-comment">// Compute on the current batch.</span>
+        <span class="hljs-built_in">compute</span>(global_out + <span class="hljs-built_in">block_batch</span>(compute_batch) + tid, shared + shared_offset[stage] + tid);
+        
+        __syncthreads(); <span class="hljs-comment">// Not required if each thread works on the data it copied.</span>
+
+        <span class="hljs-comment">// Load future stage ``num_stages`` ahead of current compute batch.</span>
+        <span class="hljs-type">size_t</span> fetch_batch_idx = <span class="hljs-built_in">block_batch</span>(fetch_batch);
+        <span class="hljs-keyword">if</span> (fetch_batch &lt; batch_size) {
+            cg::<span class="hljs-built_in">memcpy_async</span>(block, shared + shared_offset[stage], global_in + <span class="hljs-built_in">block_batch</span>(fetch_batch), cuda::<span class="hljs-built_in">aligned_size_t</span>&lt;<span class="hljs-number">4</span>&gt;(<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">int</span>)) * block.<span class="hljs-built_in">size</span>());
+        }
+        stage = (stage + <span class="hljs-number">1</span>) % num_stages;
+    }
+}
+</code></pre>
+<p><strong>实现方式三：CUDA C 底层原语（Primitives）</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda_awbarrier_primitives.h&gt;</span></span>
+
+<span class="hljs-keyword">template</span> &lt;<span class="hljs-type">size_t</span> num_stages = <span class="hljs-number">2</span> <span class="hljs-comment">/* Pipeline with num_stages stages */</span>&gt;
+__global__ <span class="hljs-type">void</span> <span class="hljs-built_in">prefetch_kernel</span>(<span class="hljs-type">int</span>* global_out, <span class="hljs-type">int</span> <span class="hljs-type">const</span>* global_in, <span class="hljs-type">size_t</span> size, <span class="hljs-type">size_t</span> batch_size) {
+    <span class="hljs-keyword">auto</span> grid = cooperative_groups::this_grid();
+    <span class="hljs-keyword">auto</span> block = cooperative_groups::this_thread_block();
+    <span class="hljs-built_in">assert</span>(size == batch_size * grid.<span class="hljs-built_in">size</span>()); <span class="hljs-comment">// Assume input size fits batch_size * grid_size</span>
+
+    <span class="hljs-keyword">extern</span> __shared__ <span class="hljs-type">int</span> shared[]; <span class="hljs-comment">// num_stages * block.size() * sizeof(int) bytes</span>
+    <span class="hljs-type">size_t</span> shared_offset[num_stages];
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> s = <span class="hljs-number">0</span>; s &lt; num_stages; ++s) shared_offset[s] = s * block.<span class="hljs-built_in">size</span>();
+
+    <span class="hljs-keyword">auto</span> block_batch = [&amp;](<span class="hljs-type">size_t</span> batch) -&gt; <span class="hljs-type">int</span> {
+        <span class="hljs-keyword">return</span> block.<span class="hljs-built_in">group_index</span>().x * block.<span class="hljs-built_in">size</span>() + grid.<span class="hljs-built_in">size</span>() * batch;
+    };
+
+    <span class="hljs-comment">// Fill the pipeline with the first ``num_stages`` batches.</span>
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> s = <span class="hljs-number">0</span>; s &lt; num_stages; ++s) {
+        __pipeline_memcpy_async(shared + shared_offset[s] + tid, global_in + <span class="hljs-built_in">block_batch</span>(s)+ tid, cuda::<span class="hljs-built_in">aligned_size_t</span>&lt;<span class="hljs-number">4</span>&gt;(<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">int</span>)));
+        __pipeline_commit();
+    }
+
+    <span class="hljs-comment">// compute_batch: next batch to process</span>
+    <span class="hljs-comment">// fetch_batch:   next batch to fetch from global memory</span>
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">size_t</span> compute_batch = <span class="hljs-number">0</span>, fetch_batch = num_stages; compute_batch &lt; batch_size; ++compute_batch, ++fetch_batch) {
+        <span class="hljs-comment">// Wait for the first requested stage to complete.</span>
+        <span class="hljs-keyword">constexpr</span> <span class="hljs-type">size_t</span> pending_batches = num_stages - <span class="hljs-number">1</span>;
+        __pipeline_wait_prior&lt;pending_batches&gt;();
+        __syncthreads(); <span class="hljs-comment">// Not required if each thread works on the data it copied.</span>
+
+        <span class="hljs-comment">// Compute on the current batch.</span>
+        <span class="hljs-built_in">compute</span>(global_out + <span class="hljs-built_in">block_batch</span>(compute_batch) + tid, shared + shared_offset[stage] + tid);
+        
+        __syncthreads(); <span class="hljs-comment">// Not required if each thread works on the data it copied.</span>
+
+        <span class="hljs-comment">// Load future stage ``num_stages`` ahead of current compute batch.</span>
+        <span class="hljs-keyword">if</span> (fetch_batch &lt; batch_size) {
+            __pipeline_memcpy_async(shared + shared_offset[stage] + tid, global_in + <span class="hljs-built_in">block_batch</span>(fetch_batch) + tid, cuda::<span class="hljs-built_in">aligned_size_t</span>&lt;<span class="hljs-number">4</span>&gt;(<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">int</span>)));
+        }
+        __pipeline_commit();
+        stage = (stage + <span class="hljs-number">1</span>) % num_stages;
+    }
+}
+</code></pre>
+<p><code>cuda::memcpy_async</code> 版本演示了如何将 <code>cuda::pipeline</code>（参见“Pipelines”一节）与 <code>cuda::memcpy_async</code> 结合实现多级数据预取，其核心步骤如下：</p>
+<ul>
+<li>初始化一个线程局部作用域（<code>cuda::thread_scope_thread</code>）的流水线对象；</li>
+<li>通过连续提交前 <code>num_stages</code> 个 <code>memcpy_async</code> 操作预热填满流水线；</li>
+<li>在主循环中遍历所有批次：阻塞等待最先请求的当前批次传输完成，随后对当前批次执行计算，最后在仍有未加载批次时发射下一轮 <code>memcpy_async</code>。</li>
+</ul>
+<p><code>cooperative_groups::memcpy_async</code> 版本展示了基于协同组的多级预取。它与前者的主要区别在于无需显式管理流水线对象，而是由 <code>cooperative_groups::memcpy_async</code> 在底层自动分阶段调度内存传输。</p>
+<p>CUDA C 底层原语版本以与第一种方式极为相似的结构，直接使用底层原语实现多级预取。</p>
+<p>本例中确保高效代码生成的一个关键细节是：<strong>即使已经没有更多批次需要从全局内存加载，也要在流水线中维持恒定的 <code>num_stages</code> 个提交阶段</strong>——也就是即便 <code>fetch_batch &gt;= batch_size</code> 跳过拷贝，仍然执行一次空提交（<code>pipeline.producer_commit()</code> 或 <code>__pipeline_commit()</code>）。这样一来，<code>wait_prior</code> 的参数 <code>pending_batches = num_stages - 1</code> 始终是编译期常量，能直接生成静态单条等待指令。注意，在 <code>cooperative_groups</code> API 中无法实现这一技巧，因为用户无法直接操作其内部隐藏的流水线，只能在运行时动态计算 <code>pending_batches</code>。</p>
+<h3 id="41313-通过-warp-特化实现生产者-消费者模式">4.13.1.3. 通过 Warp 特化实现生产者-消费者模式</h3>
+<p>本例演示如何实现<strong>生产者-消费者（Producer-Consumer）模式</strong>：将线程块中的单个 Warp 特化（Warp Specialization）为生产者，专门负责将全局内存数据异步拷贝到共享内存；其余 Warp 则作为消费者，从共享内存读取数据并执行计算。为了使生产者与消费者线程能够并发执行，我们在共享内存中采用<strong>双缓冲（Double-Buffering）</strong>：当消费者 Warp 处理其中一个缓冲区的数据时，生产者 Warp 异步将下一批数据搬运至另一个缓冲区。</p>
+<p><strong>实现方式一：CUDA C++ <code>cuda::memcpy_async</code></strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/pipeline&gt;</span></span>
+
+<span class="hljs-meta">#<span class="hljs-keyword">pragma</span> nv_diag_suppress static_var_with_dynamic_init</span>
+
+<span class="hljs-keyword">using</span> pipeline = cuda::pipeline&lt;cuda::thread_scope_block&gt;;
+
+<span class="hljs-function">__device__ <span class="hljs-type">void</span> <span class="hljs-title">produce</span><span class="hljs-params">(pipeline &amp;pipe, <span class="hljs-type">int</span> num_stages, <span class="hljs-type">int</span> stage, <span class="hljs-type">int</span> num_batches, <span class="hljs-type">int</span> batch, <span class="hljs-type">float</span> *buffer, <span class="hljs-type">int</span> buffer_len, <span class="hljs-type">float</span> *in, <span class="hljs-type">int</span> N)</span>
+</span>{
+  <span class="hljs-keyword">if</span> (batch &lt; num_batches)
+  {
+    pipe.<span class="hljs-built_in">producer_acquire</span>();
+    <span class="hljs-comment">/* copy data from in(batch) to buffer(stage) using asynchronous memory copies */</span>
+    cuda::<span class="hljs-built_in">memcpy_async</span>(buffer + stage * buffer_len + threadIdx.x, in + batch * buffer_len + threadIdx.x, cuda::<span class="hljs-built_in">aligned_size_t</span>&lt;<span class="hljs-number">4</span>&gt;(<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>)), pipe);
+    pipe.<span class="hljs-built_in">producer_commit</span>();
+  }
+}
+
+<span class="hljs-function">__device__ <span class="hljs-type">void</span> <span class="hljs-title">consume</span><span class="hljs-params">(pipeline &amp;pipe, <span class="hljs-type">int</span> num_stages, <span class="hljs-type">int</span> stage, <span class="hljs-type">int</span> num_batches, <span class="hljs-type">int</span> batch, <span class="hljs-type">float</span> *buffer, <span class="hljs-type">int</span> buffer_len, <span class="hljs-type">float</span> *out, <span class="hljs-type">int</span> N)</span>
+</span>{
+  pipe.<span class="hljs-built_in">consumer_wait</span>();
+  <span class="hljs-comment">/* consume buffer(stage) and update out(batch) */</span>
+  pipe.<span class="hljs-built_in">consumer_release</span>();
+}
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">producer_consumer_pattern</span><span class="hljs-params">(<span class="hljs-type">float</span> *in, <span class="hljs-type">float</span> *out, <span class="hljs-type">int</span> N, <span class="hljs-type">int</span> buffer_len)</span>
+</span>{
+  <span class="hljs-keyword">auto</span> block = cooperative_groups::this_thread_block();
+  <span class="hljs-keyword">constexpr</span> <span class="hljs-type">int</span> warpSize = <span class="hljs-number">32</span>;
+
+  <span class="hljs-comment">/* Shared memory buffer declared below is of size 2 * buffer_len
+     so that we can alternatively work between two buffers.
+     buffer_0 = buffer and buffer_1 = buffer + buffer_len */</span>
+  __shared__ <span class="hljs-keyword">extern</span> <span class="hljs-type">float</span> buffer[];
+
+  <span class="hljs-type">const</span> <span class="hljs-type">int</span> num_batches = N / buffer_len;
+
+  <span class="hljs-comment">// Create a partitioned pipeline with 2 stages where the first warp is the producer and the other warps are consumers.</span>
+  <span class="hljs-keyword">constexpr</span> <span class="hljs-keyword">auto</span> scope = cuda::thread_scope_block;
+  <span class="hljs-keyword">constexpr</span> <span class="hljs-type">int</span> num_stages = <span class="hljs-number">2</span>;
+  cuda::std::<span class="hljs-type">size_t</span> producer_count = warpSize;
+  __shared__ cuda::pipeline_shared_state&lt;scope, num_stages&gt; shared_state;
+  pipeline pipe = cuda::<span class="hljs-built_in">make_pipeline</span>(block, &amp;shared_state, producer_count);
+
+  <span class="hljs-comment">// Producer fills the pipeline</span>
+  <span class="hljs-keyword">if</span> (block.<span class="hljs-built_in">thread_rank</span>() &lt; producer_count)
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> s = <span class="hljs-number">0</span>; s &lt; num_stages; ++s)
+      <span class="hljs-built_in">produce</span>(pipe, num_stages, s, num_batches, s, buffer, buffer_len, in, N);
+
+  <span class="hljs-comment">// Process the batches</span>
+  <span class="hljs-type">int</span> stage = <span class="hljs-number">0</span>;
+  <span class="hljs-keyword">for</span> (<span class="hljs-type">size_t</span> b = <span class="hljs-number">0</span>; b &lt; num_batches; ++b)
+  {
+    <span class="hljs-keyword">if</span> (block.<span class="hljs-built_in">thread_rank</span>() &lt; producer_count)
+    {
+      <span class="hljs-comment">// Producers prefetch the next batch</span>
+      <span class="hljs-built_in">produce</span>(pipe, num_stages, stage, num_batches, b + num_stages, buffer, buffer_len, in, N);
+    }
+    <span class="hljs-keyword">else</span>
+    {
+      <span class="hljs-comment">// Consumers consume the oldest batch</span>
+      <span class="hljs-built_in">consume</span>(pipe, num_stages, stage, num_batches, b, buffer, buffer_len, out, N);
+    }
+    stage = (stage + <span class="hljs-number">1</span>) % num_stages;
+  }
+}
+</code></pre>
+<p><strong>实现方式二：CUDA C 底层原语（Primitives）</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda_awbarrier_primitives.h&gt;</span></span>
+
+<span class="hljs-function">__device__ <span class="hljs-type">void</span> <span class="hljs-title">produce</span><span class="hljs-params">(<span class="hljs-type">__mbarrier_t</span> ready[], <span class="hljs-type">__mbarrier_t</span> filled[], <span class="hljs-type">float</span> *buffer, <span class="hljs-type">int</span> buffer_len, <span class="hljs-type">float</span> *in, <span class="hljs-type">int</span> N)</span>
+</span>{
+  <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; N / buffer_len; ++i)
+  {
+    <span class="hljs-type">__mbarrier_token_t</span> token = __mbarrier_arrive(&amp;ready[i % <span class="hljs-number">2</span>]); <span class="hljs-comment">/* wait for buffer_(i%2) to be ready to be filled */</span>
+    <span class="hljs-keyword">while</span>(!__mbarrier_try_wait(&amp;ready[i % <span class="hljs-number">2</span>], token, <span class="hljs-number">1000</span>)) {}
+    <span class="hljs-comment">/* produce, i.e., fill in, buffer_(i%2)  */</span>
+    __pipeline_memcpy_async(buffer + i * buffer_len + threadIdx.x, in + i * buffer_len + threadIdx.x, cuda::<span class="hljs-built_in">aligned_size_t</span>&lt;<span class="hljs-number">4</span>&gt;(<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>)));
+    __pipeline_arrive_on(filled[i % <span class="hljs-number">2</span>]);
+    __mbarrier_arrive(filled[i % <span class="hljs-number">2</span>]);  <span class="hljs-comment">/* buffer_(i%2) is filled */</span>
+  }
+}
+
+<span class="hljs-function">__device__ <span class="hljs-type">void</span> <span class="hljs-title">consume</span><span class="hljs-params">(<span class="hljs-type">__mbarrier_t</span> ready[], <span class="hljs-type">__mbarrier_t</span> filled[], <span class="hljs-type">float</span> *buffer, <span class="hljs-type">int</span> buffer_len, <span class="hljs-type">float</span> *out, <span class="hljs-type">int</span> N)</span>
+</span>{
+  __mbarrier_arrive(&amp;ready[<span class="hljs-number">0</span>]); <span class="hljs-comment">/* buffer_0 is ready for initial fill */</span>
+  __mbarrier_arrive(&amp;ready[<span class="hljs-number">1</span>]); <span class="hljs-comment">/* buffer_1 is ready for initial fill */</span>
+  <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; N / buffer_len; ++i)
+  {
+    <span class="hljs-type">__mbarrier_token_t</span> token = __mbarrier_arrive(&amp;filled[i % <span class="hljs-number">2</span>]);
+    <span class="hljs-keyword">while</span>(!__mbarrier_try_wait(&amp;filled[i % <span class="hljs-number">2</span>], token, <span class="hljs-number">1000</span>)) {}
+    <span class="hljs-comment">/* consume buffer_(i%2) */</span>
+    __mbarrier_arrive(&amp;ready[i % <span class="hljs-number">2</span>]); <span class="hljs-comment">/* buffer_(i%2) is ready to be re-filled */</span>
+  }
+}
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">producer_consumer_pattern</span><span class="hljs-params">(<span class="hljs-type">int</span> N, <span class="hljs-type">float</span> *in, <span class="hljs-type">float</span> *out, <span class="hljs-type">int</span> buffer_len)</span>
+</span>{
+
+  <span class="hljs-comment">/* Shared memory buffer declared below is of size 2 * buffer_len
+     so that we can alternatively work between two buffers.
+     buffer_0 = buffer and buffer_1 = buffer + buffer_len */</span>
+  __shared__ <span class="hljs-keyword">extern</span> <span class="hljs-type">float</span> buffer[];
+
+  <span class="hljs-comment">/* bar[0] and bar[1] track if buffers buffer_0 and buffer_1 are ready to be filled,
+     while bar[2] and bar[3] track if buffers buffer_0 and buffer_1 are filled-in respectively */</span>
+  __shared__ <span class="hljs-type">__mbarrier_t</span> bar[<span class="hljs-number">4</span>];
+
+  <span class="hljs-comment">// Initialize the barriers</span>
+  <span class="hljs-keyword">auto</span> block = cooperative_groups::this_thread_block();
+  <span class="hljs-keyword">if</span> (block.<span class="hljs-built_in">thread_rank</span>() &lt; <span class="hljs-number">4</span>)
+    __mbarrier_init(bar + block.<span class="hljs-built_in">thread_rank</span>(), block.<span class="hljs-built_in">size</span>());
+  __syncthreads();
+
+  <span class="hljs-keyword">if</span> (block.<span class="hljs-built_in">thread_rank</span>() &lt; warpSize)
+    <span class="hljs-built_in">produce</span>(bar, bar + <span class="hljs-number">2</span>, buffer, buffer_len, in, N);
+  <span class="hljs-keyword">else</span>
+    <span class="hljs-built_in">consume</span>(bar, bar + <span class="hljs-number">2</span>, buffer, buffer_len, out, N);
+}
+</code></pre>
+<p><code>cuda::memcpy_async</code> 版本展示了抽象层级最高的实现方式：利用 2 级 <code>cuda::pipeline</code> 构建一个<strong>分区流水线（Partitioned Pipeline）</strong>（参见“Pipelines”一节），其中第一个 Warp 担任生产者，其余 Warp 担任消费者。生产者首先填满两个流水线阶段；随后在主处理循环中，当消费者处理当前批次时，生产者异步拉取后续批次，维持稳定连续的数据流。</p>
+<p>CUDA C 底层原语版本则将 <code>__pipeline_memcpy_async()</code> 与共享内存屏障（<code>__mbarrier_t</code>）结合作为完成机制来协调异步传输。<code>__pipeline_arrive_on()</code> 函数将异步内存拷贝绑定到指定屏障上：它首先将屏障的期望到达计数加 1，当排在它之前的所有异步操作全部完成时，硬件会自动将该计数减 1，因此对屏障到达计数的净影响为 0。正因如此，生产者线程随后仍需显式调用 <code>__mbarrier_arrive()</code> 完成自身在该屏障上的到达操作。</p>
+<h2 id="4132-使用张量内存加速器tma">4.13.2. 使用张量内存加速器（TMA）</h2>
+<p>许多应用程序需要在全局内存与共享内存之间搬运海量数据。这些数据在全局内存中往往按多维数组排布，并伴随非连续的访存模式。为了减少全局内存访问次数，通常需要将多维数组的子块（Sub-tile）先拷贝到共享内存中再用于计算。此类加载和存储涉及大量重复且容易出错的地址与边界计算。为了将这些开销从 SM 线程中卸载，计算能力 <strong>9.0（Hopper）及更高架构</strong>（参见 PTX 文档）引入了硬件单元——<strong>张量内存加速器（Tensor Memory Accelerator, TMA）</strong>。TMA 的首要目标是提供从全局内存到共享内存的高效多维数组数据传输机制。</p>
+<p><strong>命名约定（Naming）</strong>。张量内存加速器（TMA）是泛指本节所述全部特性的广义术语。为了保持向前兼容性并减少与 PTX ISA 规范的术语差异，本节正文会根据具体拷贝类型将 TMA 操作分别称为<strong>大块异步拷贝（bulk-asynchronous copies）</strong>（用于一维连续内存）或<strong>大块张量异步拷贝（bulk-tensor asynchronous copies）</strong>（用于多维张量）。使用“bulk（大块）”一词是为了将这类操作与上一节介绍的逐元素异步内存拷贝（LDGSTS）区分开来。</p>
+<p><strong>维度支持（Dimensions）</strong>。TMA 同时支持一维数组与多维数组（最高支持 <strong>5 维</strong>）的拷贝。一维连续数组的大块异步拷贝编程模型与多维数组的大块张量异步拷贝编程模型有所不同：</p>
+<ul>
+<li>执行多维数组的大块张量异步拷贝时，硬件需要一个<strong>张量映射（Tensor Map）</strong>对象，用于描述该多维数组在全局内存和共享内存中的布局。张量映射通常在主机端通过 <code>cuTensorMapEncode*</code> 驱动 API 创建，然后作为带 <code>__grid_constant__</code> 修饰的 <code>const</code> 核函数参数从主机传入设备（参见 <code>__grid_constant__</code> 参数一节），供设备端在共享内存与全局内存之间搬运数据瓦片（Tile）。</li>
+<li>相比之下，执行连续一维数组的大块异步拷贝<strong>无需张量映射</strong>，只需在设备端直接传入源/目的指针和传输字节数即可发起。</li>
+</ul>
+<p><strong>源与目的地址（Source and destination）</strong>。TMA 操作的源与目的地址可位于共享内存或全局内存：既支持从全局内存读取到共享内存、从共享内存写回全局内存，也支持从共享内存拷贝到同一线程块簇（Cluster）中另一线程块的<strong>分布式共享内存（Distributed Shared Memory）</strong>。此外，在线程块簇内，大块张量异步拷贝还可以指定为<strong>多播（Multicast）</strong>模式，从而将全局内存中的同一份数据一次性传输至簇内多个线程块的共享内存中。需要注意的是，多播特性仅针对访问<strong>当前设备本地全局内存</strong>（即非经由 NVLink 访问对等 GPU 显存）以及 PTX 多播目标 ISA 注释中列出的特定数据中心 GPU 架构进行了优化；在其他目标平台或跨卡访问场景下可能出现显著性能下降。因此建议仅在访问本地 GPU 全局内存且位于 PTX 多播推荐架构上时使用多播特性。</p>
+<p><strong>异步性（Asynchronicity）</strong>。TMA 数据传输是异步的，在内存模型中被建模为<strong>异步代理操作（Async Proxy Operation）</strong>（参见“Async Thread 与 Async Proxy”一节）。这使得发起线程能够在硬件异步搬运数据的同时继续执行其他计算。<em>数据传输在硬件底层是否实际异步执行取决于硬件微架构实现，并可能在未来发生变化。</em></p>
+<p>大块异步操作支持多种完成信号机制：</p>
+<ul>
+<li>当操作从全局内存读取至共享内存时，线程块内的任意线程均可通过等待<strong>共享内存屏障（Shared Memory Barrier）</strong>来获知数据已就绪可读。</li>
+<li>当大块异步操作将数据从共享内存写回全局内存或分布式共享内存时，仅能由发起该操作的线程等待操作完成（对于写回全局内存，采用基于<strong>大块异步组（bulk async-group）</strong>的完成机制）。</li>
+</ul>
+<p>下表（以及 PTX ISA 文档）总结了不同方向的完成机制。在计算能力 <strong>10.7</strong> 的设备上，从全局内存到共享内存的大块异步拷贝还支持在传输过程中检查数据是否包含哨兵值（Sentinel Value），并通过共享内存屏障回报检测结果（参见第 4.6.3 节）。</p>
+<p>表：TMA（CC 9.0+）异步拷贝支持的数据流向与完成机制</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>源内存空间（Source）</th>
+<th>目的内存空间（Destination）</th>
+<th>完成机制（Completion Mechanism）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>global</code></td>
+<td><code>global</code></td>
+<td>不支持</td>
+</tr>
+<tr>
+<td><code>shared::cta</code></td>
+<td><code>global</code></td>
+<td>大块异步组（bulk async-group）</td>
+</tr>
+<tr>
+<td><code>global</code></td>
+<td><code>shared::cta</code></td>
+<td>共享内存屏障（shared memory barrier）</td>
+</tr>
+<tr>
+<td><code>global</code></td>
+<td><code>shared::cluster</code></td>
+<td>共享内存屏障（多播 / multicast）</td>
+</tr>
+<tr>
+<td><code>shared::cta</code></td>
+<td><code>shared::cluster</code></td>
+<td>共享内存屏障（shared memory barrier）</td>
+</tr>
+<tr>
+<td><code>shared::cta</code></td>
+<td><code>shared::cta</code></td>
+<td>不支持</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="41321-使用-tma-传输一维数组">4.13.2.1. 使用 TMA 传输一维数组</h3>
+<p>下表汇总了一维大块异步 TMA 拷贝支持的所有源/目的内存空间、完成机制及对应设备端编程接口：</p>
+<p>表：一维大块异步拷贝（Bulk-Asynchronous Copy, TMA, CC 9.0+）支持矩阵</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>源内存空间（Source）</th>
+<th>目的内存空间（Destination）</th>
+<th>完成机制（Completion Mechanism）</th>
+<th>编程接口（API）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>global</code></td>
+<td><code>global</code></td>
+<td>不支持</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>shared::cta</code></td>
+<td><code>global</code></td>
+<td>bulk async-group</td>
+<td><code>cuda::ptx::cp_async_bulk</code></td>
+</tr>
+<tr>
+<td><code>global</code></td>
+<td><code>shared::cta</code></td>
+<td>shared memory barrier</td>
+<td><code>cuda::memcpy_async</code>、<code>cuda::device::memcpy_async_tx</code>、<code>cuda::ptx::cp_async_bulk</code></td>
+</tr>
+<tr>
+<td><code>global</code></td>
+<td><code>shared::cluster</code></td>
+<td>shared memory barrier</td>
+<td><code>cuda::ptx::cp_async_bulk</code></td>
+</tr>
+<tr>
+<td><code>shared::cta</code></td>
+<td><code>shared::cluster</code></td>
+<td>shared memory barrier</td>
+<td><code>cuda::ptx::cp_async_bulk</code></td>
+</tr>
+<tr>
+<td><code>shared::cta</code></td>
+<td><code>shared::cta</code></td>
+<td>不支持</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<p>部分功能需要内联 PTX，目前由 CUDA 标准 C++ 库（libcu++）的 <code>cuda::ptx</code> 命名空间封装提供。可通过如下编译期断言检查目标架构是否支持 TMA 封装：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">if</span> defined(__CUDA_MINIMUM_ARCH__) &amp;&amp; __CUDA_MINIMUM_ARCH__ &lt; 900</span>
+<span class="hljs-keyword">static_assert</span>(<span class="hljs-literal">false</span>, <span class="hljs-string">&quot;Device code is being compiled with older architectures that are incompatible with TMA.&quot;</span>);
+<span class="hljs-meta">#<span class="hljs-keyword">endif</span> <span class="hljs-comment">// __CUDA_MINIMUM_ARCH__</span></span>
+</code></pre>
+<p>注意：<code>cuda::memcpy_async</code> 仅在源地址和目的地址均满足 <strong>16 字节对齐</strong>且传输字节数为 <strong>16 的倍数</strong>时才会使用 TMA，否则会自动回退到同步拷贝；而 <code>cuda::device::memcpy_async_tx</code> 与 <code>cuda::ptx::cp_async_bulk</code> 始终无条件使用 TMA，如果未满足对齐与长度约束将导致<strong>未定义行为（Undefined Behavior）</strong>。</p>
+<p>下文通过一个对一维数组执行“读—改—写（Read-Modify-Write）”的示例演示一维大块异步拷贝的完整流程。该核函数依次执行以下步骤：</p>
+<ol>
+<li>初始化一个共享内存屏障，作为从全局内存到共享内存大块异步拷贝的完成通知机制；</li>
+<li>发起将一块数据从全局内存拷贝到共享内存的 TMA 请求；</li>
+<li>到达并等待共享内存屏障翻转以确认拷贝完成；</li>
+<li>在共享内存缓冲区中对元素执行自增计算；</li>
+<li>使用代理栅栏（Proxy Fence）确保通用代理（Generic Proxy）对共享内存的写入对随后的大块异步拷贝（Async Proxy）可见；</li>
+<li>发起将共享内存缓冲区写回全局内存的 TMA 大块异步拷贝；</li>
+<li>等待该写回操作完成对共享内存的读取。</li>
+</ol>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/barrier&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/ptx&gt;</span></span>
+
+<span class="hljs-keyword">using</span> barrier = cuda::barrier&lt;cuda::thread_scope_block&gt;;
+<span class="hljs-keyword">namespace</span> ptx = cuda::ptx;
+
+<span class="hljs-type">static</span> <span class="hljs-keyword">constexpr</span> <span class="hljs-type">size_t</span> buf_len = <span class="hljs-number">1024</span>;
+
+<span class="hljs-function">__device__ <span class="hljs-keyword">inline</span> <span class="hljs-type">bool</span> <span class="hljs-title">is_elected</span><span class="hljs-params">()</span>
+</span>{
+    <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> tid = threadIdx.x;
+    <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> warp_id = tid / <span class="hljs-number">32</span>;
+    <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> uniform_warp_id = __shfl_sync(<span class="hljs-number">0xFFFFFFFF</span>, warp_id, <span class="hljs-number">0</span>); <span class="hljs-comment">// Broadcast from lane 0.</span>
+    <span class="hljs-keyword">return</span> (uniform_warp_id == <span class="hljs-number">0</span> &amp;&amp; ptx::<span class="hljs-built_in">elect_sync</span>(<span class="hljs-number">0xFFFFFFFF</span>)); <span class="hljs-comment">// Elect a leader thread among warp 0.</span>
+}
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">add_one_kernel</span><span class="hljs-params">(<span class="hljs-type">int</span>* data, <span class="hljs-type">size_t</span> offset)</span>
+</span>{
+  <span class="hljs-comment">// Shared memory buffer. The destination shared memory buffer of</span>
+  <span class="hljs-comment">// a bulk operation should be 16 byte aligned.</span>
+  <span class="hljs-function">__shared__ <span class="hljs-title">alignas</span><span class="hljs-params">(<span class="hljs-number">16</span>)</span> <span class="hljs-type">int</span> smem_data[buf_len]</span>;
+
+  <span class="hljs-comment">// 1. Initialize shared memory barrier with the number of threads participating in the barrier.</span>
+  <span class="hljs-meta">#<span class="hljs-keyword">pragma</span> nv_diag_suppress static_var_with_dynamic_init</span>
+  __shared__ barrier bar;
+  <span class="hljs-keyword">if</span> (threadIdx.x == <span class="hljs-number">0</span>) {
+    <span class="hljs-built_in">init</span>(&amp;bar, blockDim.x);
+  }
+  __syncthreads();
+
+  <span class="hljs-comment">// 2. Initiate TMA transfer to copy global to shared memory from a single thread.</span>
+  <span class="hljs-keyword">if</span> (<span class="hljs-built_in">is_elected</span>()) {
+    <span class="hljs-comment">// Launch the async copy and communicate how many bytes are expected to come in (the transaction count).</span>
+    
+    <span class="hljs-comment">// Version 1: cuda::memcpy_async</span>
+    cuda::<span class="hljs-built_in">memcpy_async</span>(
+        smem_data, data + offset, 
+        cuda::<span class="hljs-built_in">aligned_size_t</span>&lt;<span class="hljs-number">16</span>&gt;(<span class="hljs-keyword">sizeof</span>(smem_data)),
+        bar);
+    
+    <span class="hljs-comment">// Version 2: cuda::device::memcpy_async_tx</span>
+    <span class="hljs-comment">// cuda::device::memcpy_async_tx(</span>
+    <span class="hljs-comment">//   smem_data, data + offset, </span>
+    <span class="hljs-comment">//   cuda::aligned_size_t&lt;16&gt;(sizeof(smem_data)),</span>
+    <span class="hljs-comment">//   bar);</span>
+    <span class="hljs-comment">// cuda::device::barrier_expect_tx(</span>
+    <span class="hljs-comment">//     cuda::device::barrier_native_handle(bar),</span>
+    <span class="hljs-comment">//     sizeof(smem_data));</span>
+
+    <span class="hljs-comment">// Version 3: cuda::ptx::cp_async_bulk</span>
+    <span class="hljs-comment">// ptx::cp_async_bulk(</span>
+    <span class="hljs-comment">//     ptx::space_shared, ptx::space_global,</span>
+    <span class="hljs-comment">//     smem_data, data + offset, </span>
+    <span class="hljs-comment">//     sizeof(smem_data), </span>
+    <span class="hljs-comment">//     cuda::device::barrier_native_handle(bar));</span>
+    <span class="hljs-comment">// cuda::device::barrier_expect_tx(</span>
+    <span class="hljs-comment">//     cuda::device::barrier_native_handle(bar),</span>
+    <span class="hljs-comment">//     sizeof(smem_data));</span>
+  }
+  
+  <span class="hljs-comment">// 3a. All threads arrive on the barrier.</span>
+  barrier::arrival_token token = bar.<span class="hljs-built_in">arrive</span>();
+  
+  <span class="hljs-comment">// 3b. Wait for the data to have arrived.</span>
+  bar.<span class="hljs-built_in">wait</span>(std::<span class="hljs-built_in">move</span>(token));
+
+  <span class="hljs-comment">// 4. Compute saxpy and write back to shared memory.</span>
+  <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = threadIdx.x; i &lt; buf_len; i += blockDim.x) {
+    smem_data[i] += <span class="hljs-number">1</span>;
+  }
+
+  <span class="hljs-comment">// 5. Wait for shared memory writes to be visible to TMA engine.</span>
+  ptx::<span class="hljs-built_in">fence_proxy_async</span>(ptx::space_shared);
+  __syncthreads();
+  <span class="hljs-comment">// After syncthreads, writes by all threads are visible to TMA engine.</span>
+
+  <span class="hljs-comment">// 6. Initiate TMA transfer to copy shared memory to global memory.</span>
+  <span class="hljs-keyword">if</span> (<span class="hljs-built_in">is_elected</span>()) {
+    ptx::<span class="hljs-built_in">cp_async_bulk</span>(
+        ptx::space_global, ptx::space_shared,
+        data + offset, smem_data, <span class="hljs-keyword">sizeof</span>(smem_data));
+    <span class="hljs-comment">// 7. Wait for TMA transfer to have finished reading shared memory.</span>
+    <span class="hljs-comment">// Create a &quot;bulk async-group&quot; out of the previous bulk copy operation.</span>
+    ptx::<span class="hljs-built_in">cp_async_bulk_commit_group</span>();
+    <span class="hljs-comment">// Wait for the group to have completed reading from shared memory.</span>
+    ptx::<span class="hljs-built_in">cp_async_bulk_wait_group_read</span>(ptx::<span class="hljs-built_in">n32_t</span>&lt;<span class="hljs-number">0</span>&gt;());
+  }
+}
+</code></pre>
+<p><strong>屏障初始化（Barrier initialization）</strong>。屏障被初始化为线程块内参与同步的总线程数（<code>blockDim.x</code>），因此仅当块内所有线程都到达该屏障后屏障才会翻转。关于共享内存屏障的更多细节，参见“共享内存屏障”一节。</p>
+<p><strong>TMA 读取（TMA read）</strong>。大块异步拷贝指令指示硬件将一大块数据拷入共享内存，并在读取完成后更新共享内存屏障的事务计数（Transaction Count）。一般而言，<strong>发射尽可能少次数、但单次传输体积尽可能大的大块拷贝</strong>可获得最佳性能；由于拷贝由硬件异步执行，无需将其人为切分成小块。</p>
+<p>发起大块异步拷贝的线程还必须告知屏障预期到达的事务量（<code>tx</code>），此处事务量以<strong>字节</strong>为单位计量。<code>cuda::memcpy_async</code> 会自动完成这一设置；而使用 <code>cuda::device::memcpy_async_tx</code> 或 <code>cuda::ptx::cp_async_bulk</code> 时不会自动设置，必须显式调用 <code>cuda::device::barrier_expect_tx</code>（对应底层 PTX <code>cuda::ptx::mbarrier_expect_tx</code>）。若有多个线程更新同一屏障的期望事务计数，最终期望值为各次更新之和。只有当<strong>所有参与线程均已到达</strong>且<strong>所有预期字节均已写入共享内存</strong>时，屏障才会翻转。屏障一旦翻转，共享内存中的这批数据即可安全地被线程读取，也可安全地被后续大块异步拷贝使用。更多关于屏障事务计数的信息，参见“跟踪异步内存操作（Tracking Asynchronous Memory Operations）”一节。</p>
+<p><strong>屏障等待（Barrier wait）</strong>。本例通过到达令牌（Token）调用 <code>bar.wait()</code> 等待屏障翻转；在追求极致性能的场景下，使用屏障的<strong>显式阶段跟踪（Explicit Phase Tracking）</strong>往往更高效（参见“显式阶段跟踪”一节）。</p>
+<p><strong>共享内存写入与代理同步（SMEM write and sync）</strong>。对缓冲区执行自增计算会经由通用代理（Generic Proxy）读写共享内存。为了使这些写入对后续的 TMA 写回操作可见，必须调用 <code>cuda::ptx::fence_proxy_async(ptx::space_shared)</code>。该代理栅栏将当前线程对共享内存的通用代理写入定序于后续通过异步代理（Async Proxy）执行的 TMA 读取之前。每个线程先通过 <code>fence_proxy_async</code> 将其共享内存写入发布至异步代理视图，再通过 <code>__syncthreads()</code> 确保块内所有线程的写入与栅栏均发生在被选举线程执行 TMA 写回之前。</p>
+<p><strong>TMA 写回与同步（TMA write and sync）</strong>。从共享内存写回全局内存同样由单个线程发起，但其完成状态<strong>不由共享内存屏障跟踪</strong>，而是使用线程局部机制：可将多次 TMA 写回打包提交为一个<strong>大块异步组（bulk async-group）</strong>，随后由发起线程等待该组内所有操作完成对共享内存的读取（如上述代码中的 <code>cp_async_bulk_wait_group_read</code>，从而允许立即复用共享内存缓冲区），或等待其完成对全局内存的写入并使写入对发起线程可见。详细信息参见 PTX ISA 文档中的 <code>cp.async.bulk.wait_group</code>。注意：大块异步拷贝（TMA）与非大块异步拷贝（LDGSTS）使用完全独立的异步组，PTX 中分别对应 <code>cp.async.bulk.wait_group</code> 与 <code>cp.async.wait_group</code> 两条不同指令。</p>
+<div class="callout"><p><strong>注意（Note）：单线程发射与 <code>elect_sync</code> 选举</strong></p>
+<p>强烈建议由线程块内的<strong>单个线程</strong>发起 TMA 操作。虽然 <code>if (threadIdx.x == 0)</code> 看似足够，但编译器在通用控制流分析中未必能证明确实只有单个线程进入该分支，从而可能生成遍历所有活跃线程的<strong>剥离循环（Peeling Loop）</strong>，导致 Warp 串行化与性能下降。为避免此问题，我们定义了辅助函数 <code>is_elected()</code>，先通过 <code>__shfl_sync</code> 确保 Warp 0 一致性判断，再利用 <code>cuda::ptx::elect_sync(0xFFFFFFFF)</code> 在 Warp 0 内选举唯一领导线程——编译器明确知晓 <code>elect_sync</code> 的单线程语义，能够生成高效的均匀控制流指令。此外，也可以通过 <code>cooperative_groups::invoke_one</code> 实现同等效果。</p>
+</div>
+<p>一维大块异步拷贝指令对源地址、目的地址与传输大小有如下对齐约束：</p>
+<p>表：一维大块异步拷贝（1D TMA）的地址与尺寸对齐约束</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>地址 / 尺寸项</th>
+<th>对齐与约束要求</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>全局内存地址（Global memory address）</td>
+<td>必须满足 <strong>16 字节对齐</strong></td>
+</tr>
+<tr>
+<td>共享内存地址（Shared memory address）</td>
+<td>必须满足 <strong>16 字节对齐</strong></td>
+</tr>
+<tr>
+<td>共享内存屏障地址（Shared memory barrier address）</td>
+<td>必须满足 <strong>8 字节对齐</strong>（由 <code>cuda::barrier</code> 自动保证）</td>
+</tr>
+<tr>
+<td>传输字节数（Size of transfer）</td>
+<td>必须为 <strong>16 字节的整数倍</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h4>4.13.2.1.1. 数据预取</h4>
+<p>本例演示如何使用 TMA 将数据从全局内存预取到共享内存。在迭代式的拷贝-计算模式中，这允许用当前迭代的计算来隐藏后续迭代的数据传输延迟，从而提升在途字节数。</p>
+<p><strong>实现方式：CUDA C++ <code>cuda::device::memcpy_async_tx</code></strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/barrier&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/ptx&gt;</span></span>
+
+<span class="hljs-keyword">namespace</span> ptx = cuda::ptx;
+<span class="hljs-keyword">namespace</span> cg = cooperative_groups;
+
+<span class="hljs-function">__device__ <span class="hljs-keyword">inline</span> <span class="hljs-type">bool</span> <span class="hljs-title">is_elected</span><span class="hljs-params">()</span>
+</span>{
+    <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> tid = threadIdx.x;
+    <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> warp_id = tid / <span class="hljs-number">32</span>;
+    <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> uniform_warp_id = __shfl_sync(<span class="hljs-number">0xFFFFFFFF</span>, warp_id, <span class="hljs-number">0</span>); <span class="hljs-comment">// Broadcast from lane 0.</span>
+    <span class="hljs-keyword">return</span> (uniform_warp_id == <span class="hljs-number">0</span> &amp;&amp; ptx::<span class="hljs-built_in">elect_sync</span>(<span class="hljs-number">0xFFFFFFFF</span>)); <span class="hljs-comment">// Elect a leader thread among warp 0.</span>
+}
+
+<span class="hljs-keyword">template</span> &lt;<span class="hljs-type">int</span> block_size, <span class="hljs-type">int</span> num_stages&gt;
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">prefetch_kernel</span><span class="hljs-params">(<span class="hljs-type">int</span>* global_out, <span class="hljs-type">int</span> <span class="hljs-type">const</span>* global_in, <span class="hljs-type">size_t</span> size, <span class="hljs-type">size_t</span> batch_size)</span> </span>{
+    <span class="hljs-keyword">auto</span> grid = cg::this_grid();
+    <span class="hljs-keyword">auto</span> block = cg::this_thread_block();
+    <span class="hljs-type">const</span> <span class="hljs-type">int</span> tid = threadIdx.x;
+    <span class="hljs-built_in">assert</span>(size == batch_size * grid.<span class="hljs-built_in">size</span>()); <span class="hljs-comment">// Assume input size fits batch_size * grid_size</span>
+
+    <span class="hljs-comment">// 1. Initialization Phase</span>
+    __shared__ <span class="hljs-type">int</span> shared[num_stages * block_size];
+    <span class="hljs-type">size_t</span> shared_offset[num_stages];
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> s = <span class="hljs-number">0</span>; s &lt; num_stages; ++s) shared_offset[s] = s * block.<span class="hljs-built_in">size</span>();
+
+    <span class="hljs-keyword">auto</span> block_batch = [&amp;](<span class="hljs-type">size_t</span> batch) -&gt; <span class="hljs-type">int</span> {
+        <span class="hljs-keyword">return</span> block.<span class="hljs-built_in">group_index</span>().x * block.<span class="hljs-built_in">size</span>() + grid.<span class="hljs-built_in">size</span>() * batch;
+    };
+
+    <span class="hljs-comment">// Initialize shared memory barrier with the number of threads participating in the barrier.</span>
+    <span class="hljs-comment">// We will use explicit phase tracking for the barrier, which allows us to have only one </span>
+    <span class="hljs-comment">// thread arrive on the barrier to set the transaction count and other threads wait for </span>
+    <span class="hljs-comment">// a parity-based phase flip.</span>
+    <span class="hljs-meta">#<span class="hljs-keyword">pragma</span> nv_diag_suppress static_var_with_dynamic_init</span>
+    __shared__ cuda::barrier&lt;cuda::thread_scope_block&gt; bar[num_stages];
+    <span class="hljs-keyword">if</span> (tid == <span class="hljs-number">0</span>) {
+        <span class="hljs-meta">#<span class="hljs-keyword">pragma</span> unroll num_stages</span>
+        <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; num_stages; i++) {
+            <span class="hljs-built_in">init</span>(&amp;bar[i], <span class="hljs-number">1</span>);
+        }
+    }
+    __syncthreads();
+
+    <span class="hljs-comment">// Fill the pipeline with the first ``num_stages`` batches.</span>
+    <span class="hljs-keyword">if</span> (<span class="hljs-built_in">is_elected</span>()) {
+        <span class="hljs-type">size_t</span> num_bytes = block_size * <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">int</span>);
+
+        <span class="hljs-meta">#<span class="hljs-keyword">pragma</span> unroll num_stages</span>
+        <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> s = <span class="hljs-number">0</span>; s &lt; num_stages; ++s) {
+            cuda::device::<span class="hljs-built_in">memcpy_async_tx</span>(&amp;shared[shared_offset[s]], &amp;global_in[<span class="hljs-built_in">block_batch</span>(s)], cuda::<span class="hljs-built_in">aligned_size_t</span>&lt;<span class="hljs-number">16</span>&gt;(num_bytes), bar[s]);
+            (<span class="hljs-type">void</span>)cuda::device::<span class="hljs-built_in">barrier_arrive_tx</span>(bar[s], <span class="hljs-number">1</span>, num_bytes);
+        }
+    }
+
+    <span class="hljs-comment">// 2. Main Processing Loop.</span>
+    <span class="hljs-comment">// compute_batch: next batch to process.</span>
+    <span class="hljs-comment">// fetch_batch:   next batch to fetch from global memory.</span>
+    <span class="hljs-type">int</span> stage = <span class="hljs-number">0</span>;       <span class="hljs-comment">// current stage in the shared memory buffer.</span>
+    <span class="hljs-type">uint32_t</span> parity = <span class="hljs-number">0</span>; <span class="hljs-comment">// barrierparity</span>
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">size_t</span> compute_batch = <span class="hljs-number">0</span>, fetch_batch = num_stages; compute_batch &lt; batch_size; ++compute_batch, ++fetch_batch) {
+        <span class="hljs-comment">// (a) Wait on current batch.</span>
+        <span class="hljs-keyword">while</span> (!ptx::<span class="hljs-built_in">mbarrier_try_wait_parity</span>(ptx::sem_acquire, ptx::scope_cta, cuda::device::<span class="hljs-built_in">barrier_native_handle</span>(bar[stage]), parity)) {}
+
+        <span class="hljs-comment">// (b) Compute on the current batch.</span>
+        <span class="hljs-built_in">compute</span>(global_out + <span class="hljs-built_in">block_batch</span>(compute_batch) + tid, shared + shared_offset[stage] + tid);
+        __syncthreads();
+
+        <span class="hljs-comment">// (c) Load next stage ``num_stages`` ahead of current compute batch.</span>
+        <span class="hljs-keyword">if</span> (<span class="hljs-built_in">is_elected</span>() &amp;&amp; fetch_batch &lt; batch_size) {
+            <span class="hljs-type">size_t</span> num_bytes = block_size * <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">int</span>);
+            cuda::device::<span class="hljs-built_in">memcpy_async_tx</span>(&amp;shared[shared_offset[stage]], &amp;global_in[<span class="hljs-built_in">block_batch</span>(fetch_batch)], cuda::<span class="hljs-built_in">aligned_size_t</span>&lt;<span class="hljs-number">16</span>&gt;(num_bytes), bar[stage]);
+            (<span class="hljs-type">void</span>)cuda::device::<span class="hljs-built_in">barrier_arrive_tx</span>(bar[stage], <span class="hljs-number">1</span>, num_bytes);
+        }
+
+        <span class="hljs-comment">// (d) Stage management.</span>
+        stage++;
+        <span class="hljs-keyword">if</span> (stage == num_stages) {
+            stage = <span class="hljs-number">0</span>;
+            parity ^= <span class="hljs-number">1</span>;
+        }
+    }
+}
+</code></pre>
+<p>本例使用 <code>cuda::device::memcpy_async_tx</code> 执行 TMA 拷贝，并采用<strong>显式阶段跟踪（Explicit Phase Tracking）</strong>的共享内存屏障同步多级预取：</p>
+<ul>
+<li><strong>初始化阶段（Initialization Phase）</strong>：为每个流水线阶段配置一个期望到达线程数为 1 的共享内存屏障，并由选举出的单个线程将前 <code>num_stages</code> 个批次预先发起加载到不同的共享内存分段中。</li>
+<li><strong>主处理循环（Main Processing Loop）</strong>：
+<ul>
+<li><strong>等待（Wait）</strong>：所有线程调用 <code>mbarrier_try_wait_parity()</code> 等待当前阶段的屏障相位翻转（表明数据全部就绪）；</li>
+<li><strong>计算（Compute）</strong>：处理当前批次的数据，完成后通过 <code>__syncthreads()</code> 确保消费完毕、共享内存槽位可安全覆写；</li>
+<li><strong>预取（Prefetch）</strong>：由选举线程发射超前当前计算批次 <code>num_stages</code> 步的下一次 <code>memcpy_async_tx</code> 并通过 <code>barrier_arrive_tx</code> 到达并设定预期字节数；</li>
+<li><strong>阶段轮转管理（Stage Management）</strong>：采用环形缓冲区方式递增 <code>stage</code>，每转完一整圈翻转一次屏障奇偶相位（<code>parity ^= 1</code>）。</li>
+</ul>
+</li>
+</ul>
+<h3 id="41322-使用-tma-传输多维数组">4.13.2.2. 使用 TMA 传输多维数组</h3>
+<p>本节聚焦于<strong>多维 TMA 拷贝</strong>。多维情况与一维情况的核心区别在于：必须在主机端（或在设备端按特定方式）创建一个<strong>张量映射（Tensor Map）</strong>并传递给 CUDA 核函数。</p>
+<p>下表汇总了多维大块张量异步 TMA 拷贝支持的所有源/目的内存空间、完成机制及设备端 API：</p>
+<p>表：多维大块张量异步拷贝（Bulk-Tensor Asynchronous Copy, TMA, CC 9.0+）支持矩阵</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>源内存空间（Source）</th>
+<th>目的内存空间（Destination）</th>
+<th>完成机制（Completion Mechanism）</th>
+<th>编程接口（API）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>global</code></td>
+<td><code>global</code></td>
+<td>不支持</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>shared::cta</code></td>
+<td><code>global</code></td>
+<td>bulk async-group</td>
+<td><code>cuda::ptx::cp_async_bulk_tensor</code></td>
+</tr>
+<tr>
+<td><code>global</code></td>
+<td><code>shared::cta</code></td>
+<td>shared memory barrier</td>
+<td><code>cuda::ptx::cp_async_bulk_tensor</code></td>
+</tr>
+<tr>
+<td><code>global</code></td>
+<td><code>shared::cluster</code></td>
+<td>shared memory barrier</td>
+<td><code>cuda::ptx::cp_async_bulk_tensor</code></td>
+</tr>
+<tr>
+<td><code>shared::cta</code></td>
+<td><code>shared::cluster</code></td>
+<td>shared memory barrier</td>
+<td><code>cuda::ptx::cp_async_bulk_tensor</code></td>
+</tr>
+<tr>
+<td><code>shared::cta</code></td>
+<td><code>shared::cta</code></td>
+<td>不支持</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<p>上述全部功能均依赖内联 PTX，目前通过 CUDA 标准 C++ 库的 <code>cuda::ptx</code> 命名空间对外提供。下文将依次讲解如何使用 CUDA 驱动 API 创建张量映射、如何将其传递至设备端，以及如何在设备端发起拷贝。</p>
+<p><strong>驱动 API（Driver API）</strong>。张量映射通过 <code>cuTensorMapEncodeTiled</code> 驱动 API 创建。既可以直接链接驱动库（<code>-lcuda</code>）调用，也可以通过 <code>cudaGetDriverEntryPointByVersion</code> 运行时查询函数指针来调用。下面的代码展示了如何获取 <code>cuTensorMapEncodeTiled</code> 的函数指针（更多信息参见“Driver Entry Point Access”一节）：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cudaTypedefs.h&gt;</span> <span class="hljs-comment">// PFN_cuTensorMapEncodeTiled, CUtensorMap</span></span>
+
+<span class="hljs-function">PFN_cuTensorMapEncodeTiled_v12000 <span class="hljs-title">get_cuTensorMapEncodeTiled</span><span class="hljs-params">()</span> </span>{
+  <span class="hljs-comment">// Get pointer to cuTensorMapEncodeTiled</span>
+  cudaDriverEntryPointQueryResult driver_status;
+  <span class="hljs-type">void</span>* cuTensorMapEncodeTiled_ptr = <span class="hljs-literal">nullptr</span>;
+  <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaGetDriverEntryPointByVersion</span>(<span class="hljs-string">&quot;cuTensorMapEncodeTiled&quot;</span>, &amp;cuTensorMapEncodeTiled_ptr, <span class="hljs-number">12000</span>, cudaEnableDefault, &amp;driver_status));
+  <span class="hljs-built_in">assert</span>(driver_status == cudaDriverEntryPointSuccess);
+
+  <span class="hljs-keyword">return</span> <span class="hljs-keyword">reinterpret_cast</span>&lt;PFN_cuTensorMapEncodeTiled_v12000&gt;(cuTensorMapEncodeTiled_ptr);
+}
+</code></pre>
+<p><strong>创建张量映射（Creation）</strong>。创建张量映射需要指定多项布局参数，包括全局内存数组基址、各维度的数组尺寸（以元素个数计）、相邻维度间的跨距（以字节计）以及共享内存目标瓦片的尺寸（以元素个数计）。以下代码为大小为 <code>GMEM_HEIGHT x GMEM_WIDTH</code> 的二维行主序（Row-Major）数组创建张量映射。请特别注意维度排列顺序：<strong>内存中变化最快的维度（最内层维度）排在数组最前面（索引 0）</strong>。</p>
+<pre><code class="hljs language-cpp">  CUtensorMap tensor_map{};
+  <span class="hljs-comment">// rank is the number of dimensions of the array.</span>
+  <span class="hljs-keyword">constexpr</span> <span class="hljs-type">uint32_t</span> rank = <span class="hljs-number">2</span>;
+  <span class="hljs-type">uint64_t</span> size[rank] = {GMEM_WIDTH, GMEM_HEIGHT};
+  <span class="hljs-comment">// The stride is the number of bytes to traverse from the first element of one row to the next.</span>
+  <span class="hljs-comment">// It must be a multiple of 16.</span>
+  <span class="hljs-type">uint64_t</span> stride[rank - <span class="hljs-number">1</span>] = {GMEM_WIDTH * <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">int</span>)};
+  <span class="hljs-comment">// The box_size is the size of the shared memory buffer that is used as the</span>
+  <span class="hljs-comment">// destination of a TMA transfer.</span>
+  <span class="hljs-type">uint32_t</span> box_size[rank] = {SMEM_WIDTH, SMEM_HEIGHT};
+  <span class="hljs-comment">// The distance between elements in units of sizeof(element). A stride of 2</span>
+  <span class="hljs-comment">// can be used to load only the real component of a complex-valued tensor, for instance.</span>
+  <span class="hljs-type">uint32_t</span> elem_stride[rank] = {<span class="hljs-number">1</span>, <span class="hljs-number">1</span>};
+
+  <span class="hljs-comment">// Get a function pointer to the cuTensorMapEncodeTiled driver API.</span>
+  <span class="hljs-keyword">auto</span> cuTensorMapEncodeTiled = <span class="hljs-built_in">get_cuTensorMapEncodeTiled</span>();
+
+  <span class="hljs-comment">// Create the tensor descriptor.</span>
+  CUresult res = <span class="hljs-built_in">cuTensorMapEncodeTiled</span>(
+    &amp;tensor_map,                <span class="hljs-comment">// CUtensorMap *tensorMap,</span>
+    CUtensorMapDataType::CU_TENSOR_MAP_DATA_TYPE_INT32,
+    rank,                       <span class="hljs-comment">// cuuint32_t tensorRank,</span>
+    tensor_ptr,                 <span class="hljs-comment">// void *globalAddress,</span>
+    size,                       <span class="hljs-comment">// const cuuint64_t *globalDim,</span>
+    stride,                     <span class="hljs-comment">// const cuuint64_t *globalStrides,</span>
+    box_size,                   <span class="hljs-comment">// const cuuint32_t *boxDim,</span>
+    elem_stride,                <span class="hljs-comment">// const cuuint32_t *elementStrides,</span>
+    <span class="hljs-comment">// Interleave patterns can be used to accelerate loading of values that</span>
+    <span class="hljs-comment">// are less than 4 bytes long.</span>
+    CUtensorMapInterleave::CU_TENSOR_MAP_INTERLEAVE_NONE,
+    <span class="hljs-comment">// Swizzling can be used to avoid shared memory bank conflicts.</span>
+    CUtensorMapSwizzle::CU_TENSOR_MAP_SWIZZLE_NONE,
+    <span class="hljs-comment">// L2 Promotion can be used to widen the effect of a cache-policy to a wider</span>
+    <span class="hljs-comment">// set of L2 cache lines.</span>
+    CUtensorMapL2promotion::CU_TENSOR_MAP_L2_PROMOTION_NONE,
+    <span class="hljs-comment">// Any element that is outside of bounds will be set to zero by the TMA transfer.</span>
+    CUtensorMapFloatOOBfill::CU_TENSOR_MAP_FLOAT_OOB_FILL_NONE
+  );
+</code></pre>
+<p><strong>主机到设备传递（Host-to-device transfer）</strong>。将张量映射提供给设备代码共有三种方式：</p>
+<ol>
+<li><strong>推荐方式</strong>：将张量映射作为带 <code>__grid_constant__</code> 修饰的 <code>const</code> 参数直接传给核函数。按值传递该参数时，部分版本的 GCC C++ 编译器会输出警告“the ABI for passing parameters with 64-byte alignment has changed in GCC 4.6”，该警告可以安全忽略。</li>
+</ol>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda.h&gt;</span></span>
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">kernel</span><span class="hljs-params">(<span class="hljs-type">const</span> __grid_constant__ CUtensorMap tensor_map)</span>
+</span>{
+   <span class="hljs-comment">// Use tensor_map here.</span>
+}
+<span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">main</span><span class="hljs-params">()</span> </span>{
+  CUtensorMap map;
+  <span class="hljs-comment">// [ ..Initialize map.. ]</span>
+  kernel&lt;&lt;&lt;<span class="hljs-number">1</span>, <span class="hljs-number">1</span>&gt;&gt;&gt;(map);
+}
+</code></pre>
+<ol start="2">
+<li><strong>设备端 <code>__constant__</code> 变量</strong>：作为 <code>__grid_constant__</code> 参数的替代方案，可使用全局 <code>__constant__</code> 变量并通过 <code>cudaMemcpyToSymbol</code> 拷入。</li>
+</ol>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda.h&gt;</span></span>
+
+__constant__ CUtensorMap global_tensor_map;
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">kernel</span><span class="hljs-params">()</span>
+</span>{
+  <span class="hljs-comment">// Use global_tensor_map here.</span>
+}
+<span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">main</span><span class="hljs-params">()</span> </span>{
+  CUtensorMap local_tensor_map;
+  <span class="hljs-comment">// [ ..Initialize map.. ]</span>
+  <span class="hljs-built_in">cudaMemcpyToSymbol</span>(global_tensor_map, &amp;local_tensor_map, <span class="hljs-keyword">sizeof</span>(CUtensorMap));
+  kernel&lt;&lt;&lt;<span class="hljs-number">1</span>, <span class="hljs-number">1</span>&gt;&gt;&gt;();
+}
+</code></pre>
+<ol start="3">
+<li><strong>设备端全局内存</strong>：也可以将张量映射拷贝到设备全局内存中并通过指针传递。但在访问全局内存中的张量映射前，<strong>每个线程块都必须先执行一次张量映射代理 acquire 栅栏</strong>，之后块内线程才可安全使用该更新后的张量映射。只要该张量映射后续未被再次修改，同一线程块内重复使用时无需再次执行栅栏。注意：这种方式的性能可能低于前两种方式。</li>
+</ol>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/ptx&gt;</span></span>
+<span class="hljs-keyword">namespace</span> ptx = cuda::ptx;
+
+__device__ CUtensorMap global_tensor_map;
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">kernel</span><span class="hljs-params">(CUtensorMap *tensor_map)</span>
+</span>{
+  <span class="hljs-comment">// Fence acquire tensor map:</span>
+  ptx::<span class="hljs-type">n32_t</span>&lt;<span class="hljs-number">128</span>&gt; size_bytes;
+  <span class="hljs-comment">// Since the tensor map was modified from the host using cudaMemcpy,</span>
+  <span class="hljs-comment">// the scope should be .sys.</span>
+  ptx::<span class="hljs-built_in">fence_proxy_tensormap_generic</span>(
+     ptx::sem_acquire, ptx::scope_sys, tensor_map, size_bytes
+ );
+ <span class="hljs-comment">// Safe to use tensor_map after fence inside this thread.</span>
+}
+<span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">main</span><span class="hljs-params">()</span> </span>{
+  CUtensorMap local_tensor_map;
+  <span class="hljs-comment">// [ ..Initialize map.. ]</span>
+  <span class="hljs-built_in">cudaMemcpy</span>(&amp;global_tensor_map, &amp;local_tensor_map, <span class="hljs-keyword">sizeof</span>(CUtensorMap), cudaMemcpyHostToDevice);
+  kernel&lt;&lt;&lt;<span class="hljs-number">1</span>, <span class="hljs-number">1</span>&gt;&gt;&gt;(global_tensor_map);
+}
+</code></pre>
+<p><strong>设备端使用（Use）</strong>。下面的核函数从一个更大的二维数组中加载大小为 <code>SMEM_HEIGHT x SMEM_WIDTH</code> 的二维子块（左上角元素坐标由 <code>x</code> 与 <code>y</code> 指定），在共享内存中完成修改后再将其写回全局内存：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda.h&gt;</span>         <span class="hljs-comment">// CUtensormap</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/barrier&gt;</span></span>
+
+<span class="hljs-keyword">using</span> barrier = cuda::barrier&lt;cuda::thread_scope_block&gt;;
+<span class="hljs-keyword">namespace</span> ptx = cuda::ptx;
+
+<span class="hljs-function">__device__ <span class="hljs-keyword">inline</span> <span class="hljs-type">bool</span> <span class="hljs-title">is_elected</span><span class="hljs-params">()</span>
+</span>{
+    <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> tid = threadIdx.x;
+    <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> warp_id = tid / <span class="hljs-number">32</span>;
+    <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> uniform_warp_id = __shfl_sync(<span class="hljs-number">0xFFFFFFFF</span>, warp_id, <span class="hljs-number">0</span>); <span class="hljs-comment">// Broadcast from lane 0.</span>
+    <span class="hljs-keyword">return</span> (uniform_warp_id == <span class="hljs-number">0</span> &amp;&amp; ptx::<span class="hljs-built_in">elect_sync</span>(<span class="hljs-number">0xFFFFFFFF</span>)); <span class="hljs-comment">// Elect a leader thread among warp 0.</span>
+}
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">kernel</span><span class="hljs-params">(<span class="hljs-type">const</span> __grid_constant__ CUtensorMap tensor_map, <span class="hljs-type">int</span> x, <span class="hljs-type">int</span> y)</span> </span>{
+  <span class="hljs-comment">// The destination shared memory buffer of a bulk tensor operation should be</span>
+  <span class="hljs-comment">// 128 byte aligned.</span>
+  <span class="hljs-function">__shared__ <span class="hljs-title">alignas</span><span class="hljs-params">(<span class="hljs-number">128</span>)</span> <span class="hljs-type">int</span> smem_buffer[SMEM_HEIGHT][SMEM_WIDTH]</span>;
+
+  <span class="hljs-comment">// Initialize shared memory barrier with the number of threads participating in the barrier.</span>
+  <span class="hljs-meta">#<span class="hljs-keyword">pragma</span> nv_diag_suppress static_var_with_dynamic_init</span>
+  __shared__ barrier bar;
+
+  <span class="hljs-keyword">if</span> (threadIdx.x == <span class="hljs-number">0</span>) {
+    <span class="hljs-comment">// Initialize barrier. All `blockDim.x` threads in block participate.</span>
+    <span class="hljs-built_in">init</span>(&amp;bar, blockDim.x);
+  }
+  <span class="hljs-comment">// Syncthreads so initialized barrier is visible to all threads.</span>
+  __syncthreads();
+
+  barrier::arrival_token token;
+  <span class="hljs-keyword">if</span> (<span class="hljs-built_in">is_elected</span>()) {
+    <span class="hljs-comment">// Initiate bulk tensor copy.</span>
+    <span class="hljs-type">int32_t</span> tensor_coords[<span class="hljs-number">2</span>] = { x, y };
+    ptx::<span class="hljs-built_in">cp_async_bulk_tensor</span>(
+      ptx::space_shared, ptx::space_global,
+      &amp;smem_buffer, &amp;tensor_map, tensor_coords,
+      cuda::device::<span class="hljs-built_in">barrier_native_handle</span>(bar));
+    <span class="hljs-comment">// Arrive on the barrier and tell how many bytes are expected to come in.</span>
+    token = cuda::device::<span class="hljs-built_in">barrier_arrive_tx</span>(bar, <span class="hljs-number">1</span>, <span class="hljs-keyword">sizeof</span>(smem_buffer));
+  } <span class="hljs-keyword">else</span> {
+    <span class="hljs-comment">// Other threads just arrive.</span>
+    token = bar.<span class="hljs-built_in">arrive</span>();
+  }
+  <span class="hljs-comment">// Wait for the data to have arrived.</span>
+  bar.<span class="hljs-built_in">wait</span>(std::<span class="hljs-built_in">move</span>(token));
+
+  <span class="hljs-comment">// Symbolically modify a value in shared memory.</span>
+  smem_buffer[<span class="hljs-number">0</span>][threadIdx.x] += threadIdx.x;
+
+  <span class="hljs-comment">// Wait for shared memory writes to be visible to TMA engine.</span>
+  ptx::<span class="hljs-built_in">fence_proxy_async</span>(ptx::space_shared);
+  __syncthreads();
+  <span class="hljs-comment">// After syncthreads, writes by all threads are visible to TMA engine.</span>
+
+  <span class="hljs-comment">// Initiate TMA transfer to copy shared memory to global memory</span>
+  <span class="hljs-keyword">if</span> (<span class="hljs-built_in">is_elected</span>()) {
+    <span class="hljs-type">int32_t</span> tensor_coords[<span class="hljs-number">2</span>] = { x, y };
+    ptx::<span class="hljs-built_in">cp_async_bulk_tensor</span>(
+      ptx::space_global, ptx::space_shared,
+      &amp;tensor_map, tensor_coords, &amp;smem_buffer);
+    <span class="hljs-comment">// Wait for TMA transfer to have finished reading shared memory.</span>
+    <span class="hljs-comment">// Create a &quot;bulk async-group&quot; out of the previous bulk copy operation.</span>
+    ptx::<span class="hljs-built_in">cp_async_bulk_commit_group</span>();
+    <span class="hljs-comment">// Wait for the group to have completed reading from shared memory.</span>
+    ptx::<span class="hljs-built_in">cp_async_bulk_wait_group_read</span>(ptx::<span class="hljs-built_in">n32_t</span>&lt;<span class="hljs-number">0</span>&gt;());
+  }
+
+  <span class="hljs-comment">// Destroy barrier. This invalidates the memory region of the barrier. If</span>
+  <span class="hljs-comment">// further computations were to take place in the kernel, this allows the</span>
+  <span class="hljs-comment">// memory location of the shared memory barrier to be reused.</span>
+  <span class="hljs-keyword">if</span> (threadIdx.x == <span class="hljs-number">0</span>) {
+    (&amp;bar)-&gt;~<span class="hljs-built_in">barrier</span>();
+  }
+}
+</code></pre>
+<p><strong>负索引与越界处理（Negative indices and out of bounds）</strong>。当从全局内存<strong>读取</strong>到共享内存的子块有部分超出张量边界时，共享内存中对应越界位置的区域会由硬件<strong>自动填零（zero-filled）</strong>，并且子块左上角起始坐标<strong>允许为负数</strong>（例如模板计算的光晕边界）。当从共享内存<strong>写回</strong>全局内存时，子块右侧/下侧仍允许部分越界（越界元素会被静默丢弃），但<strong>左上角起始坐标不得包含任何负索引</strong>。</p>
+<p><strong>尺寸与跨距（Size and stride）</strong>。张量的尺寸（size）指沿某一维度的元素数量，所有维度尺寸均必须大于等于 1。跨距（stride）指同一维度方向上相邻切片首元素之间的字节距离。例如，一个 $4 \times 4$ 的 <code>int</code> 矩阵各维尺寸为 4 和 4，每元素占 4 字节，因此跨距分别为 4 字节和 16 字节。受硬件对齐要求约束，一个 $4 \times 3$ 的行主序 <code>int</code> 矩阵的跨距同样必须是 4 字节和 16 字节——即每行末尾必须额外填充（Padding）4 字节，以确保下一行首地址满足 16 字节对齐。详细的对齐约束如下表所示：</p>
+<p>表：多维大块张量异步拷贝（Multi-D TMA）的地址与尺寸对齐约束</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>地址 / 尺寸项</th>
+<th>对齐与约束要求</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>全局内存地址（Global memory address）</td>
+<td>必须满足 <strong>16 字节对齐</strong></td>
+</tr>
+<tr>
+<td>全局内存尺寸（Global memory sizes）</td>
+<td>必须大于等于 1；<strong>无需</strong>为 16 字节的整数倍</td>
+</tr>
+<tr>
+<td>全局内存跨距（Global memory strides）</td>
+<td>必须为 <strong>16 字节的整数倍</strong></td>
+</tr>
+<tr>
+<td>共享内存地址（Shared memory address）</td>
+<td>必须满足 <strong>128 字节对齐</strong></td>
+</tr>
+<tr>
+<td>共享内存屏障地址（Shared memory barrier address）</td>
+<td>必须满足 <strong>8 字节对齐</strong>（由 <code>cuda::barrier</code> 自动保证）</td>
+</tr>
+<tr>
+<td>传输字节数（Size of transfer）</td>
+<td>必须为 <strong>16 字节的整数倍</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h4>4.13.2.2.1. 在设备端编码张量映射</h4>
+<p>前文介绍了如何在主机端利用 CUDA 驱动 API 创建张量映射。本节讲解如何<strong>在设备端动态编码瓦片型（Tiled-type）张量映射</strong>。当常规的 <code>const __grid_constant__</code> 参数传递方式不再适用时（例如，在单次核函数启动中处理一批尺寸各异的变长张量），设备端编码尤为有用。</p>
+<p>推荐的设计模式包含三步：</p>
+<ol>
+<li>在主机端利用驱动 API 创建一个张量映射“模板” <code>template_tensor_map</code>；</li>
+<li>在设备端核函数中拷贝 <code>template_tensor_map</code>，修改所需字段，将其写回全局内存并执行恰当的代理栅栏；</li>
+<li>在消费核函数中使用恰当的代理栅栏获取并使用该全局内存中的张量映射。</li>
+</ol>
+<p>顶层编排代码结构如下：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Initialize device context:</span>
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaDeviceSynchronize</span>());
+
+<span class="hljs-comment">// Create a tensor map template using the cuTensorMapEncodeTiled driver function</span>
+CUtensorMap template_tensor_map = <span class="hljs-built_in">make_tensormap_template</span>();
+
+<span class="hljs-comment">// Allocate tensor map and tensor in global memory</span>
+CUtensorMap* global_tensor_map;
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaMalloc</span>(&amp;global_tensor_map, <span class="hljs-keyword">sizeof</span>(CUtensorMap)));
+<span class="hljs-type">char</span>* global_buf;
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaMalloc</span>(&amp;global_buf, <span class="hljs-number">8</span> * <span class="hljs-number">256</span>));
+
+<span class="hljs-comment">// Fill global buffer with data.</span>
+fill_global_buf&lt;&lt;&lt;<span class="hljs-number">1</span>, <span class="hljs-number">1</span>&gt;&gt;&gt;(global_buf);
+
+<span class="hljs-comment">// Define the parameters of the tensor map that will be created on device.</span>
+tensormap_params p{};
+p.global_address    = global_buf;
+p.rank              = <span class="hljs-number">2</span>;
+p.box_dim[<span class="hljs-number">0</span>]        = <span class="hljs-number">128</span>; <span class="hljs-comment">// The box in shared memory has half the width of the full buffer</span>
+p.box_dim[<span class="hljs-number">1</span>]        = <span class="hljs-number">4</span>;   <span class="hljs-comment">// The box in shared memory has half the height of the full buffer</span>
+p.global_dim[<span class="hljs-number">0</span>]     = <span class="hljs-number">256</span>; <span class="hljs-comment">//</span>
+p.global_dim[<span class="hljs-number">1</span>]     = <span class="hljs-number">8</span>;   <span class="hljs-comment">//</span>
+p.global_stride[<span class="hljs-number">0</span>]  = <span class="hljs-number">256</span>; <span class="hljs-comment">//</span>
+p.element_stride[<span class="hljs-number">0</span>] = <span class="hljs-number">1</span>;   <span class="hljs-comment">//</span>
+p.element_stride[<span class="hljs-number">1</span>] = <span class="hljs-number">1</span>;   <span class="hljs-comment">//</span>
+
+<span class="hljs-comment">// Encode global_tensor_map on device:</span>
+encode_tensor_map&lt;&lt;&lt;<span class="hljs-number">1</span>, <span class="hljs-number">32</span>&gt;&gt;&gt;(template_tensor_map, p, global_tensor_map);
+
+<span class="hljs-comment">// Use it from another kernel:</span>
+consume_tensor_map&lt;&lt;&lt;<span class="hljs-number">1</span>, <span class="hljs-number">1</span>&gt;&gt;&gt;(global_tensor_map);
+
+<span class="hljs-comment">// Check for errors:</span>
+<span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaDeviceSynchronize</span>());
+</code></pre>
+<p>后续小节将详细分解上述步骤。贯穿整个示例，下面定义的 <code>tensormap_params</code> 结构体用于携带待更新字段的新值：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">struct</span> <span class="hljs-title class_">tensormap_params</span> {
+  <span class="hljs-type">void</span>* global_address;
+  <span class="hljs-type">int</span> rank;
+  <span class="hljs-type">uint32_t</span> box_dim[<span class="hljs-number">5</span>];
+  <span class="hljs-type">uint64_t</span> global_dim[<span class="hljs-number">5</span>];
+  <span class="hljs-type">size_t</span> global_stride[<span class="hljs-number">4</span>];
+  <span class="hljs-type">uint32_t</span> element_stride[<span class="hljs-number">5</span>];
+};
+</code></pre>
+<h4>4.13.2.2.2. 设备端编码与修改张量映射</h4>
+<p>在全局内存中编码张量映射的推荐流程如下：</p>
+<ol>
+<li>将已有的模板张量映射 <code>template_tensor_map</code> 传入核函数。与在 <code>cp.async.bulk.tensor</code> 指令中直接消费张量映射不同，传递该模板可以采用任意方式（全局内存指针、核函数参数、<code>__constant__</code> 变量等）；</li>
+<li>在共享内存中分配 128 字节对齐的 <code>CUtensorMap</code> 对象，并用 <code>template_tensor_map</code> 对其进行拷贝初始化；</li>
+<li>使用 <code>cuda::ptx::tensormap_replace_*</code> 系列函数在共享内存中修改张量映射的字段。这些函数封装了 PTX 的 <code>tensormap.replace</code> 指令，可修改瓦片型张量映射的任意字段（包括基址、尺寸、跨距等）；</li>
+<li>调用 <code>cuda::ptx::tensormap_cp_fenceproxy</code> 函数，由整个 Warp 协同将修改后的张量映射从共享内存拷贝至全局内存，并自动执行所需的代理释放栅栏。</li>
+</ol>
+<p>下面的核函数完整演示了上述步骤（为展示完整性更新了全部字段；实际工程中通常只需修改少量动态变化的字段）。此处 <code>template_tensor_map</code> 通过核函数参数传入（这是主机传模板的首选方式）；若核函数需要就地更新已驻留在设备显存中的张量映射，也可直接接收指向该张量映射的指针。</p>
+<div class="callout"><p><strong>架构与使用限制提示（Note &amp; Tip）</strong></p>
+<ul>
+<li><strong>仅限 <code>sm_90a</code> 架构特定指令</strong>：张量映射的底层二进制编码格式可能随架构演进改变，因此 <code>cuda::ptx::tensormap_replace_*</code> 函数及对应的 <code>tensormap.replace.tile</code> PTX 指令被标记为 <code>sm_90a</code> 架构专用，编译时必须使用 <code>nvcc -arch sm_90a ...</code>。</li>
+<li><strong>零初始化技巧（Tip）</strong>：在 <code>sm_90a</code> 上，也可以直接使用共享内存中全零初始化的缓冲区作为初始张量映射值，从而无需在主机端调用驱动 API 创建模板，完全在设备端从零编码张量映射。</li>
+<li><strong>类型限制（Note）</strong>：设备端修改<strong>仅支持瓦片型（tiled-type）张量映射</strong>；其他类型的张量映射（如 Im2col）不支持在设备端修改。更多关于张量映射类型的说明，参见 CUDA 驱动 API 参考手册。</li>
+</ul>
+</div>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/ptx&gt;</span></span>
+
+<span class="hljs-keyword">namespace</span> ptx = cuda::ptx;
+
+<span class="hljs-comment">// launch with 1 warp.</span>
+__launch_bounds__(<span class="hljs-number">32</span>)
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">encode_tensor_map</span><span class="hljs-params">(<span class="hljs-type">const</span> __grid_constant__ CUtensorMap template_tensor_map, tensormap_params p, CUtensorMap* out)</span> </span>{
+   <span class="hljs-function">__shared__ <span class="hljs-title">alignas</span><span class="hljs-params">(<span class="hljs-number">128</span>)</span> CUtensorMap smem_tmap</span>;
+   <span class="hljs-keyword">if</span> (threadIdx.x == <span class="hljs-number">0</span>) {
+      <span class="hljs-comment">// Copy template to shared memory:</span>
+      smem_tmap = template_tensor_map;
+
+      <span class="hljs-type">const</span> <span class="hljs-keyword">auto</span> space_shared = ptx::space_shared;
+      ptx::<span class="hljs-built_in">tensormap_replace_global_address</span>(space_shared, &amp;smem_tmap, p.global_address);
+      <span class="hljs-comment">// For field .rank, the operand new_val must be ones less than the desired</span>
+      <span class="hljs-comment">// tensor rank as this field uses zero-based numbering.</span>
+      ptx::<span class="hljs-built_in">tensormap_replace_rank</span>(space_shared, &amp;smem_tmap, p.rank - <span class="hljs-number">1</span>);
+
+      <span class="hljs-comment">// Set box dimensions:</span>
+      <span class="hljs-keyword">if</span> (<span class="hljs-number">0</span> &lt; p.rank) { ptx::<span class="hljs-built_in">tensormap_replace_box_dim</span>(space_shared, &amp;smem_tmap, ptx::<span class="hljs-type">n32_t</span>&lt;<span class="hljs-number">0</span>&gt;{}, p.box_dim[<span class="hljs-number">0</span>]); }
+      <span class="hljs-keyword">if</span> (<span class="hljs-number">1</span> &lt; p.rank) { ptx::<span class="hljs-built_in">tensormap_replace_box_dim</span>(space_shared, &amp;smem_tmap, ptx::<span class="hljs-type">n32_t</span>&lt;<span class="hljs-number">1</span>&gt;{}, p.box_dim[<span class="hljs-number">1</span>]); }
+      <span class="hljs-keyword">if</span> (<span class="hljs-number">2</span> &lt; p.rank) { ptx::<span class="hljs-built_in">tensormap_replace_box_dim</span>(space_shared, &amp;smem_tmap, ptx::<span class="hljs-type">n32_t</span>&lt;<span class="hljs-number">2</span>&gt;{}, p.box_dim[<span class="hljs-number">2</span>]); }
+      <span class="hljs-keyword">if</span> (<span class="hljs-number">3</span> &lt; p.rank) { ptx::<span class="hljs-built_in">tensormap_replace_box_dim</span>(space_shared, &amp;smem_tmap, ptx::<span class="hljs-type">n32_t</span>&lt;<span class="hljs-number">3</span>&gt;{}, p.box_dim[<span class="hljs-number">3</span>]); }
+      <span class="hljs-keyword">if</span> (<span class="hljs-number">4</span> &lt; p.rank) { ptx::<span class="hljs-built_in">tensormap_replace_box_dim</span>(space_shared, &amp;smem_tmap, ptx::<span class="hljs-type">n32_t</span>&lt;<span class="hljs-number">4</span>&gt;{}, p.box_dim[<span class="hljs-number">4</span>]); }
+      <span class="hljs-comment">// Set global dimensions:</span>
+      <span class="hljs-keyword">if</span> (<span class="hljs-number">0</span> &lt; p.rank) { ptx::<span class="hljs-built_in">tensormap_replace_global_dim</span>(space_shared, &amp;smem_tmap, ptx::<span class="hljs-type">n32_t</span>&lt;<span class="hljs-number">0</span>&gt;{}, (<span class="hljs-type">uint32_t</span>) p.global_dim[<span class="hljs-number">0</span>]); }
+      <span class="hljs-keyword">if</span> (<span class="hljs-number">1</span> &lt; p.rank) { ptx::<span class="hljs-built_in">tensormap_replace_global_dim</span>(space_shared, &amp;smem_tmap, ptx::<span class="hljs-type">n32_t</span>&lt;<span class="hljs-number">1</span>&gt;{}, (<span class="hljs-type">uint32_t</span>) p.global_dim[<span class="hljs-number">1</span>]); }
+      <span class="hljs-keyword">if</span> (<span class="hljs-number">2</span> &lt; p.rank) { ptx::<span class="hljs-built_in">tensormap_replace_global_dim</span>(space_shared, &amp;smem_tmap, ptx::<span class="hljs-type">n32_t</span>&lt;<span class="hljs-number">2</span>&gt;{}, (<span class="hljs-type">uint32_t</span>) p.global_dim[<span class="hljs-number">2</span>]); }
+      <span class="hljs-keyword">if</span> (<span class="hljs-number">3</span> &lt; p.rank) { ptx::<span class="hljs-built_in">tensormap_replace_global_dim</span>(space_shared, &amp;smem_tmap, ptx::<span class="hljs-type">n32_t</span>&lt;<span class="hljs-number">3</span>&gt;{}, (<span class="hljs-type">uint32_t</span>) p.global_dim[<span class="hljs-number">3</span>]); }
+      <span class="hljs-keyword">if</span> (<span class="hljs-number">4</span> &lt; p.rank) { ptx::<span class="hljs-built_in">tensormap_replace_global_dim</span>(space_shared, &amp;smem_tmap, ptx::<span class="hljs-type">n32_t</span>&lt;<span class="hljs-number">4</span>&gt;{}, (<span class="hljs-type">uint32_t</span>) p.global_dim[<span class="hljs-number">4</span>]); }
+      <span class="hljs-comment">// Set global stride:</span>
+      <span class="hljs-keyword">if</span> (<span class="hljs-number">1</span> &lt; p.rank) { ptx::<span class="hljs-built_in">tensormap_replace_global_stride</span>(space_shared, &amp;smem_tmap, ptx::<span class="hljs-type">n32_t</span>&lt;<span class="hljs-number">0</span>&gt;{}, p.global_stride[<span class="hljs-number">0</span>]); }
+      <span class="hljs-keyword">if</span> (<span class="hljs-number">2</span> &lt; p.rank) { ptx::<span class="hljs-built_in">tensormap_replace_global_stride</span>(space_shared, &amp;smem_tmap, ptx::<span class="hljs-type">n32_t</span>&lt;<span class="hljs-number">1</span>&gt;{}, p.global_stride[<span class="hljs-number">1</span>]); }
+      <span class="hljs-keyword">if</span> (<span class="hljs-number">3</span> &lt; p.rank) { ptx::<span class="hljs-built_in">tensormap_replace_global_stride</span>(space_shared, &amp;smem_tmap, ptx::<span class="hljs-type">n32_t</span>&lt;<span class="hljs-number">2</span>&gt;{}, p.global_stride[<span class="hljs-number">2</span>]); }
+      <span class="hljs-keyword">if</span> (<span class="hljs-number">4</span> &lt; p.rank) { ptx::<span class="hljs-built_in">tensormap_replace_global_stride</span>(space_shared, &amp;smem_tmap, ptx::<span class="hljs-type">n32_t</span>&lt;<span class="hljs-number">3</span>&gt;{}, p.global_stride[<span class="hljs-number">3</span>]); }
+      <span class="hljs-comment">// Set element stride:</span>
+      <span class="hljs-keyword">if</span> (<span class="hljs-number">0</span> &lt; p.rank) { ptx::<span class="hljs-built_in">tensormap_replace_element_size</span>(space_shared, &amp;smem_tmap, ptx::<span class="hljs-type">n32_t</span>&lt;<span class="hljs-number">0</span>&gt;{}, p.element_stride[<span class="hljs-number">0</span>]); }
+      <span class="hljs-keyword">if</span> (<span class="hljs-number">1</span> &lt; p.rank) { ptx::<span class="hljs-built_in">tensormap_replace_element_size</span>(space_shared, &amp;smem_tmap, ptx::<span class="hljs-type">n32_t</span>&lt;<span class="hljs-number">1</span>&gt;{}, p.element_stride[<span class="hljs-number">1</span>]); }
+      <span class="hljs-keyword">if</span> (<span class="hljs-number">2</span> &lt; p.rank) { ptx::<span class="hljs-built_in">tensormap_replace_element_size</span>(space_shared, &amp;smem_tmap, ptx::<span class="hljs-type">n32_t</span>&lt;<span class="hljs-number">2</span>&gt;{}, p.element_stride[<span class="hljs-number">2</span>]); }
+      <span class="hljs-keyword">if</span> (<span class="hljs-number">3</span> &lt; p.rank) { ptx::<span class="hljs-built_in">tensormap_replace_element_size</span>(space_shared, &amp;smem_tmap, ptx::<span class="hljs-type">n32_t</span>&lt;<span class="hljs-number">3</span>&gt;{}, p.element_stride[<span class="hljs-number">3</span>]); }
+      <span class="hljs-keyword">if</span> (<span class="hljs-number">4</span> &lt; p.rank) { ptx::<span class="hljs-built_in">tensormap_replace_element_size</span>(space_shared, &amp;smem_tmap, ptx::<span class="hljs-type">n32_t</span>&lt;<span class="hljs-number">4</span>&gt;{}, p.element_stride[<span class="hljs-number">4</span>]); }
+
+      <span class="hljs-comment">// These constants are documented in this table:</span>
+      <span class="hljs-comment">// https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#tensormap-new-val-validity</span>
+      <span class="hljs-keyword">auto</span> u8_elem_type = ptx::<span class="hljs-type">n32_t</span>&lt;<span class="hljs-number">0</span>&gt;{};
+      ptx::<span class="hljs-built_in">tensormap_replace_elemtype</span>(space_shared, &amp;smem_tmap, u8_elem_type);
+      <span class="hljs-keyword">auto</span> no_interleave = ptx::<span class="hljs-type">n32_t</span>&lt;<span class="hljs-number">0</span>&gt;{};
+      ptx::<span class="hljs-built_in">tensormap_replace_interleave_layout</span>(space_shared, &amp;smem_tmap, no_interleave);
+      <span class="hljs-keyword">auto</span> no_swizzle = ptx::<span class="hljs-type">n32_t</span>&lt;<span class="hljs-number">0</span>&gt;{};
+      ptx::<span class="hljs-built_in">tensormap_replace_swizzle_mode</span>(space_shared, &amp;smem_tmap, no_swizzle);
+      <span class="hljs-keyword">auto</span> zero_fill = ptx::<span class="hljs-type">n32_t</span>&lt;<span class="hljs-number">0</span>&gt;{};
+      ptx::<span class="hljs-built_in">tensormap_replace_fill_mode</span>(space_shared, &amp;smem_tmap, zero_fill);
+   }
+   <span class="hljs-comment">// Synchronize the modifications with other threads in warp</span>
+   __syncwarp();
+   <span class="hljs-comment">// Copy the tensor map to global memory collectively with threads in the warp.</span>
+   <span class="hljs-comment">// In addition: make the updated tensor map visible to other threads on device that</span>
+   <span class="hljs-comment">// for use with cp.async.bulk.</span>
+   ptx::<span class="hljs-type">n32_t</span>&lt;<span class="hljs-number">128</span>&gt; bytes_128;
+   ptx::<span class="hljs-built_in">tensormap_cp_fenceproxy</span>(ptx::sem_release, ptx::scope_gpu, out, &amp;smem_tmap, bytes_128);
+}
+</code></pre>
+<h4>4.13.2.2.3. 修改后张量映射的使用</h4>
+<p>与使用通过 <code>const __grid_constant__</code> 核函数参数传入的张量映射不同，使用驻留在全局内存中的张量映射时，必须在修改者线程与使用者线程之间显式建立<strong>张量映射代理（Tensor Map Proxy）上的释放-获取（Release-Acquire）定序关系</strong>：</p>
+<ul>
+<li><strong>释放端（Release）</strong>：如上一节所示，由 <code>cuda::ptx::tensormap_cp_fenceproxy</code> 完成。</li>
+<li><strong>获取端（Acquire）</strong>：由 <code>cuda::ptx::fence_proxy_tensormap_generic</code> 完成，该函数封装了 <code>fence.proxy.tensormap::generic.acquire</code> 指令。若参与释放-获取配对的线程位于同一块 GPU 上，使用 <code>.gpu</code> 作用域即可；若位于不同设备（或主机与设备之间），则必须使用 <code>.sys</code> 作用域。</li>
+</ul>
+<p>一旦线程块内的某一个线程获取（Acquire）了该张量映射，经过充分的块内同步（例如 <code>__syncthreads()</code>）后，同一线程块内的其他线程均可安全使用它。<strong>注意：执行 fence 的线程与使用张量映射的线程必须位于同一个线程块（CTA）内</strong>。也就是说，如果修改线程与消费线程位于同一簇（Cluster）的不同线程块、同一网格（Grid）的不同线程块，或前后相继的两个不同核函数中，诸如 <code>cooperative_groups::cluster::sync()</code>、<code>grid_group::sync()</code> 乃至 CUDA 流顺序同步（Stream-Order Synchronization）都<strong>不足以</strong>建立张量映射代理的可见性定序——其他线程块中的线程在使用更新后的张量映射前，依然必须在正确的作用域上显式执行 acquire 栅栏。若期间没有再次修改张量映射，则无需在每次 <code>cp.async.bulk.tensor</code> 指令前重复执行该栅栏。</p>
+<p>下面的代码展示了执行 acquire 栅栏并消费全局内存中张量映射的完整流程：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Consumer of tensor map in global memory:</span>
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">consume_tensor_map</span><span class="hljs-params">(CUtensorMap* tensor_map)</span> </span>{
+  <span class="hljs-comment">// Fence acquire tensor map:</span>
+  ptx::<span class="hljs-type">n32_t</span>&lt;<span class="hljs-number">128</span>&gt; size_bytes;
+  ptx::<span class="hljs-built_in">fence_proxy_tensormap_generic</span>(ptx::sem_acquire, ptx::scope_sys, tensor_map, size_bytes);
+  <span class="hljs-comment">// Safe to use tensor_map after fence.</span>
+
+  __shared__ <span class="hljs-type">uint64_t</span> bar;
+  <span class="hljs-function">__shared__ <span class="hljs-title">alignas</span><span class="hljs-params">(<span class="hljs-number">128</span>)</span> <span class="hljs-type">char</span> smem_buf[4][128]</span>;
+
+  <span class="hljs-keyword">if</span> (threadIdx.x == <span class="hljs-number">0</span>) {
+    <span class="hljs-comment">// Initialize barrier</span>
+    ptx::<span class="hljs-built_in">mbarrier_init</span>(&amp;bar, <span class="hljs-number">1</span>);
+    <span class="hljs-comment">// Issue TMA request</span>
+    ptx::<span class="hljs-built_in">cp_async_bulk_tensor</span>(ptx::space_cluster, ptx::space_global, smem_buf, tensor_map, {<span class="hljs-number">0</span>, <span class="hljs-number">0</span>}, &amp;bar);
+    <span class="hljs-comment">// Arrive on barrier. Expect 4 * 128 bytes.</span>
+    ptx::<span class="hljs-built_in">mbarrier_arrive_expect_tx</span>(ptx::sem_release, ptx::scope_cta, ptx::space_shared, &amp;bar, <span class="hljs-keyword">sizeof</span>(smem_buf));
+  }
+  <span class="hljs-type">const</span> <span class="hljs-type">int</span> parity = <span class="hljs-number">0</span>;
+  <span class="hljs-comment">// Wait for load to have completed</span>
+  <span class="hljs-keyword">while</span> (!ptx::<span class="hljs-built_in">mbarrier_try_wait_parity</span>(&amp;bar, parity)) {}
+
+  <span class="hljs-comment">// print items:</span>
+  <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Got:\n\n&quot;</span>);
+  <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> j = <span class="hljs-number">0</span>; j &lt; <span class="hljs-number">4</span>; ++j) {
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; <span class="hljs-number">128</span>; ++i) {
+      <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;%3d &quot;</span>, smem_buf[j][i]);
+      <span class="hljs-keyword">if</span> (i % <span class="hljs-number">32</span> == <span class="hljs-number">31</span>) { <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;\n&quot;</span>); };
+    }
+    <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;\n&quot;</span>);
+  }
+}
+</code></pre>
+<h4>4.13.2.2.4. 使用驱动 API 创建模板张量映射</h4>
+<p>以下代码在主机端创建一个最小化的瓦片型（tiled-type）张量映射模板，供后续在设备端按需修改：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">CUtensorMap <span class="hljs-title">make_tensormap_template</span><span class="hljs-params">()</span> </span>{
+  CUtensorMap template_tensor_map{};
+  <span class="hljs-keyword">auto</span> cuTensorMapEncodeTiled = <span class="hljs-built_in">get_cuTensorMapEncodeTiled</span>();
+
+  <span class="hljs-type">uint32_t</span> dims_32         = <span class="hljs-number">16</span>;
+  <span class="hljs-type">uint64_t</span> dims_strides_64 = <span class="hljs-number">16</span>;
+  <span class="hljs-type">uint32_t</span> elem_strides    = <span class="hljs-number">1</span>;
+
+  <span class="hljs-comment">// Create the tensor descriptor.</span>
+  CUresult res = <span class="hljs-built_in">cuTensorMapEncodeTiled</span>(
+    &amp;template_tensor_map, <span class="hljs-comment">// CUtensorMap *tensorMap,</span>
+    CUtensorMapDataType::CU_TENSOR_MAP_DATA_TYPE_UINT8,
+    <span class="hljs-number">1</span>,                <span class="hljs-comment">// cuuint32_t tensorRank,</span>
+    <span class="hljs-literal">nullptr</span>,          <span class="hljs-comment">// void *globalAddress,</span>
+    &amp;dims_strides_64, <span class="hljs-comment">// const cuuint64_t *globalDim,</span>
+    &amp;dims_strides_64, <span class="hljs-comment">// const cuuint64_t *globalStrides,</span>
+    &amp;dims_32,         <span class="hljs-comment">// const cuuint32_t *boxDim,</span>
+    &amp;elem_strides,    <span class="hljs-comment">// const cuuint32_t *elementStrides,</span>
+    CUtensorMapInterleave::CU_TENSOR_MAP_INTERLEAVE_NONE,
+    CUtensorMapSwizzle::CU_TENSOR_MAP_SWIZZLE_NONE,
+    CUtensorMapL2promotion::CU_TENSOR_MAP_L2_PROMOTION_NONE,
+    CUtensorMapFloatOOBfill::CU_TENSOR_MAP_FLOAT_OOB_FILL_NONE);
+
+  <span class="hljs-built_in">CU_CHECK</span>(res);
+  <span class="hljs-keyword">return</span> template_tensor_map;
+}
+</code></pre>
+<h4>4.13.2.2.5. 共享内存 Bank 交错（Swizzling）</h4>
+<p>默认情况下，TMA 引擎会按照全局内存中的原始顺序将数据原样写入共享内存。然而对于某些共享内存访存模式，原始排布并非最优，可能引发严重的<strong>共享内存 Bank 冲突（Bank Conflicts）</strong>。为了消除 Bank 冲突、提升片上吞吐，我们可以应用<strong>交错模式（Swizzle Pattern）</strong>来改变共享内存中的物理数据布局。</p>
+<p>共享内存由 <strong>32 个 Bank</strong> 组成，连续的 32 位字（4 字节）依次映射到连续的 Bank 中，每个 Bank 的带宽为每时钟周期 32 位（4 字节）。在读写共享内存时，如果同一次访存事务中多个线程访问了同一个 Bank 的不同地址，就会触发 Bank 冲突，导致事务串行化、有效带宽成倍下降（参见“共享内存访问模式”一节）。</p>
+<p>为了使共享内存中的数据排布天然规避 Bank 冲突，可以指示 TMA 引擎在将数据存入共享内存之前执行硬件<strong>交错（Swizzle）</strong>，并在将数据从共享内存写回全局内存时自动执行<strong>反交错（Unswizzle）</strong>。具体采用的交错模式编码在张量映射的 <code>swizzle</code> 字段中。</p>
+<p><strong>示例：矩阵转置（Matrix Transpose）</strong></p>
+<p>矩阵转置是一个典型案例：数据在全局内存中以行主序存储，但在共享内存中既需要按行访问又需要按列访问，直接排布会导致按列访问时触发严重的 Bank 冲突。通过启用 128 字节 Swizzle 模式并配合相应的异或索引映射，即可彻底消除 Bank 冲突。</p>
+<p>在本例中，我们将一个行主序存储在全局内存中的 $8 \times 8$ <code>int4</code> 矩阵（每元素 16 字节，每行 128 字节）加载到共享内存。随后，8 个线程共同读取共享内存缓冲区中的一行，并将其写入另一个转置共享内存缓冲区的一列中。若不采用 Swizzle，按列写入将引发 <strong>8 路 Bank 冲突</strong>。最后，将转置缓冲区通过 TMA 写回全局内存。</p>
+<p>为消除冲突，我们采用 <code>CU_TENSOR_MAP_SWIZZLE_128B</code> 布局：该模式与 128 字节行宽精准匹配，对共享内存布局重新置换后，无论是按行读取还是按列写入，同一次事务中的所有元素均落在互不相同的 Bank 组中。</p>
+<p>下方的图 51 与图 52 分别展示了 $8 \times 8$ <code>int4</code> 矩阵及其转置矩阵在无 Swizzle 与启用 <code>CU_TENSOR_MAP_SWIZZLE_128B</code> 时的共享内存布局。不同颜色标示矩阵元素被映射到 8 个“四 Bank 子组（共 32 Banks）”中的哪一组；表格外侧的行头与列头标注全局内存的行/列逻辑索引，格内数字表示 16 字节矩阵元素在共享内存中的实际索引位置。</p>
+<figure class="book-figure"><img src="../assets/images/swizzle-example1.png" alt="图 51：无 Swizzle 时的共享内存数据布局。共享内存索引与全局内存索引完全一致；每次事务读取一行并写入转置缓冲区的一列时，转置矩阵中同一列的所有元素均落入完全相同的 4-Bank 组，导致写操作必须串行化为 8 次独立事务，产生每列 8 路 Bank 冲突。" loading="lazy" /><figcaption>图 51：无 Swizzle 时的共享内存数据布局。共享内存索引与全局内存索引完全一致；每次事务读取一行并写入转置缓冲区的一列时，转置矩阵中同一列的所有元素均落入完全相同的 4-Bank 组，导致写操作必须串行化为 8 次独立事务，产生每列 8 路 Bank 冲突。</figcaption></figure>
+<figure class="book-figure"><img src="../assets/images/swizzle-example2.png" alt="图 52：启用 `CU_TENSOR_MAP_SWIZZLE_128B` 后的共享内存数据布局。将原矩阵的一行写入转置缓冲区的一列时，无论是按行读取还是按列写入，每个 16 字节元素都分别映射到互不重叠的 4-Bank 组中，彻底实现零 Bank 冲突。" loading="lazy" /><figcaption>图 52：启用 <code>CU_TENSOR_MAP_SWIZZLE_128B</code> 后的共享内存数据布局。将原矩阵的一行写入转置缓冲区的一列时，无论是按行读取还是按列写入，每个 16 字节元素都分别映射到互不重叠的 4-Bank 组中，彻底实现零 Bank 冲突。</figcaption></figure>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">kernel_tma</span><span class="hljs-params">(<span class="hljs-type">const</span> __grid_constant__ CUtensorMap tensor_map)</span> </span>{
+   <span class="hljs-comment">// The destination shared memory buffer of a bulk tensor operation</span>
+   <span class="hljs-comment">// with the 128-byte swizzle mode, it should be 1024 bytes aligned.</span>
+   <span class="hljs-function">__shared__ <span class="hljs-title">alignas</span><span class="hljs-params">(<span class="hljs-number">1024</span>)</span> int4 smem_buffer[8][8]</span>;
+   <span class="hljs-function">__shared__ <span class="hljs-title">alignas</span><span class="hljs-params">(<span class="hljs-number">1024</span>)</span> int4 smem_buffer_tr[8][8]</span>;
+
+   <span class="hljs-comment">// Initialize shared memory barrier</span>
+   <span class="hljs-meta">#<span class="hljs-keyword">pragma</span> nv_diag_suppress static_var_with_dynamic_init</span>
+   __shared__ barrier bar;
+
+   <span class="hljs-keyword">if</span> (threadIdx.x == <span class="hljs-number">0</span>) {
+     <span class="hljs-built_in">init</span>(&amp;bar, blockDim.x);
+   }
+   __syncthreads();
+
+   barrier::arrival_token token;
+   <span class="hljs-keyword">if</span> (<span class="hljs-built_in">is_elected</span>()) {
+     <span class="hljs-comment">// Initiate bulk tensor copy from global to shared memory,</span>
+     <span class="hljs-comment">// in the same way as without swizzle.</span>
+     <span class="hljs-type">int32_t</span> tensor_coords[<span class="hljs-number">2</span>] = { <span class="hljs-number">0</span>, <span class="hljs-number">0</span> };
+     ptx::<span class="hljs-built_in">cp_async_bulk_tensor</span>(
+       ptx::space_shared, ptx::space_global,
+       &amp;smem_buffer, &amp;tensor_map, tensor_coords,
+       cuda::device::<span class="hljs-built_in">barrier_native_handle</span>(bar));
+     token = cuda::device::<span class="hljs-built_in">barrier_arrive_tx</span>(bar, <span class="hljs-number">1</span>, <span class="hljs-keyword">sizeof</span>(smem_buffer));
+   } <span class="hljs-keyword">else</span> {
+     token = bar.<span class="hljs-built_in">arrive</span>();
+   }
+
+   bar.<span class="hljs-built_in">wait</span>(std::<span class="hljs-built_in">move</span>(token));
+
+   <span class="hljs-comment">/* Matrix transpose
+    *  When using the normal shared memory layout, there are eight
+    *  8-way shared memory bank conflict when storing to the transpose.
+    *  When enabling the 128-byte swizzle pattern and using the according access pattern,
+    *  they are eliminated both for load and store. */</span>
+   <span class="hljs-keyword">for</span>(<span class="hljs-type">int</span> sidx_j =threadIdx.x; sidx_j &lt; <span class="hljs-number">8</span>; sidx_j+= blockDim.x){
+      <span class="hljs-keyword">for</span>(<span class="hljs-type">int</span> sidx_i = <span class="hljs-number">0</span>; sidx_i &lt; <span class="hljs-number">8</span>; ++sidx_i){
+         <span class="hljs-type">const</span> <span class="hljs-type">int</span> swiz_j_idx = (sidx_i % <span class="hljs-number">8</span>) ^ sidx_j;
+         <span class="hljs-type">const</span> <span class="hljs-type">int</span> swiz_i_idx_tr = (sidx_j % <span class="hljs-number">8</span>) ^ sidx_i;
+         smem_buffer_tr[sidx_j][swiz_i_idx_tr] = smem_buffer[sidx_i][swiz_j_idx];
+      }
+   }
+
+   <span class="hljs-comment">// Wait for shared memory writes to be visible to TMA engine.</span>
+   ptx::<span class="hljs-built_in">fence_proxy_async</span>(ptx::space_shared);
+   __syncthreads();
+
+   <span class="hljs-comment">/* Initiate TMA transfer to copy the transposed shared memory buffer back to global memory,
+    * it will &#x27;unswizzle&#x27; the data. */</span>
+   <span class="hljs-keyword">if</span> (<span class="hljs-built_in">is_elected</span>()) {
+       <span class="hljs-type">int32_t</span> tensor_coords[<span class="hljs-number">2</span>] = { x, y };
+       ptx::<span class="hljs-built_in">cp_async_bulk_tensor</span>(
+         ptx::space_global, ptx::space_shared,
+         &amp;tensor_map, tensor_coords, &amp;smem_buffer_tr);
+      ptx::<span class="hljs-built_in">cp_async_bulk_commit_group</span>();
+      ptx::<span class="hljs-built_in">cp_async_bulk_wait_group_read</span>(ptx::<span class="hljs-built_in">n32_t</span>&lt;<span class="hljs-number">0</span>&gt;());
+   }
+
+   <span class="hljs-comment">// Destroy barrier</span>
+   <span class="hljs-keyword">if</span> (threadIdx.x == <span class="hljs-number">0</span>) {
+     (&amp;bar)-&gt;~<span class="hljs-built_in">barrier</span>();
+   }
+}
+
+<span class="hljs-comment">// --------------------------------- main ----------------------------------------</span>
+
+<span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">main</span><span class="hljs-params">()</span></span>{
+
+...
+   <span class="hljs-type">void</span>* tensor_ptr = d_data;
+
+   CUtensorMap tensor_map{};
+   <span class="hljs-comment">// rank is the number of dimensions of the array.</span>
+   <span class="hljs-keyword">constexpr</span> <span class="hljs-type">uint32_t</span> rank = <span class="hljs-number">2</span>;
+   <span class="hljs-comment">// global memory size</span>
+   <span class="hljs-type">uint64_t</span> size[rank] = {<span class="hljs-number">4</span>*<span class="hljs-number">8</span>, <span class="hljs-number">8</span>};
+   <span class="hljs-comment">// global memory stride, must be a multiple of 16.</span>
+   <span class="hljs-type">uint64_t</span> stride[rank - <span class="hljs-number">1</span>] = {<span class="hljs-number">8</span> * <span class="hljs-keyword">sizeof</span>(int4)};
+   <span class="hljs-comment">// The inner shared memory box dimension in bytes, equal to the swizzle span.</span>
+   <span class="hljs-type">uint32_t</span> box_size[rank] = {<span class="hljs-number">4</span>*<span class="hljs-number">8</span>, <span class="hljs-number">8</span>};
+
+   <span class="hljs-type">uint32_t</span> elem_stride[rank] = {<span class="hljs-number">1</span>, <span class="hljs-number">1</span>};
+
+   <span class="hljs-comment">// Create the tensor descriptor.</span>
+   CUresult res = <span class="hljs-built_in">cuTensorMapEncodeTiled</span>(
+       &amp;tensor_map,                <span class="hljs-comment">// CUtensorMap *tensorMap,</span>
+       CUtensorMapDataType::CU_TENSOR_MAP_DATA_TYPE_INT32,
+       rank,                       <span class="hljs-comment">// cuuint32_t tensorRank,</span>
+       tensor_ptr,                 <span class="hljs-comment">// void *globalAddress,</span>
+       size,                       <span class="hljs-comment">// const cuuint64_t *globalDim,</span>
+       stride,                     <span class="hljs-comment">// const cuuint64_t *globalStrides,</span>
+       box_size,                   <span class="hljs-comment">// const cuuint32_t *boxDim,</span>
+       elem_stride,                <span class="hljs-comment">// const cuuint32_t *elementStrides,</span>
+       CUtensorMapInterleave::CU_TENSOR_MAP_INTERLEAVE_NONE,
+       <span class="hljs-comment">// Using a swizzle pattern of 128 bytes.</span>
+       CUtensorMapSwizzle::CU_TENSOR_MAP_SWIZZLE_128B,
+       CUtensorMapL2promotion::CU_TENSOR_MAP_L2_PROMOTION_NONE,
+       CUtensorMapFloatOOBfill::CU_TENSOR_MAP_FLOAT_OOB_FILL_NONE
+   );
+
+   kernel_tma&lt;&lt;&lt;<span class="hljs-number">1</span>, <span class="hljs-number">8</span>&gt;&gt;&gt;(tensor_map);
+ ...
+}
+</code></pre>
+<p><strong>说明（Remark）</strong>。上述示例仅用于演示 Swizzle 机制的使用方法，按原样运行并未针对生产性能做优化，也不具备超越给定维度的直接扩展性。</p>
+<p><strong>原理解释（Explanation）</strong>。在数据传输期间，TMA 引擎会依据 Swizzle 模式对数据进行重排。Swizzle 模式由枚举 <code>CUtensorMapSwizzle</code> 定义，共有四种选项：无交错（None）、32 字节、64 字节和 128 字节，用于定义沿 Swizzle 宽度排列的 <strong>16 字节块（Chunk）</strong>如何映射到 8 个“四 Bank 子组”。需要注意的是，共享内存瓦片（Box）的最内层维度字节数<strong>必须小于或等于</strong>所选 Swizzle 模式的跨度（Span）。</p>
+<p><strong>四种 Swizzle 模式（The Swizzle Modes）</strong></p>
+<p>下图（图 53）完整展示了四种 Swizzle 模式的排布规则及新共享内存索引的映射关系，阐明了沿 128 字节宽度的 16 字节数据块如何映射到 8 个四 Bank 子组中。</p>
+<figure class="book-figure"><img src="../assets/images/swizzle-pattern.png" alt="图 53：TMA 四种 Swizzle 模式总览（`SWIZZLE_NONE`、`SWIZZLE_32B`、`SWIZZLE_64B`、`SWIZZLE_128B`），展示 16 字节数据块在不同模式下的重排周期、行内异或置换规则以及对应的 4-Bank 子组映射关系。" loading="lazy" /><figcaption>图 53：TMA 四种 Swizzle 模式总览（<code>SWIZZLE_NONE</code>、<code>SWIZZLE_32B</code>、<code>SWIZZLE_64B</code>、<code>SWIZZLE_128B</code>），展示 16 字节数据块在不同模式下的重排周期、行内异或置换规则以及对应的 4-Bank 子组映射关系。</figcaption></figure>
+<p><strong>关键约束与注意事项（Considerations）</strong>。应用 TMA Swizzle 模式时，必须严格遵守以下内存规范：</p>
+<ul>
+<li><strong>全局内存对齐（Global memory alignment）</strong>：启用 Swizzle 时，全局内存地址必须满足 <strong>128 字节对齐</strong>。</li>
+<li><strong>共享内存对齐（Shared memory alignment）</strong>：为简化索引计算，建议将共享内存缓冲区按 <strong>Swizzle 模式的重复周期字节数</strong>对齐（例如 128B Swizzle 对齐到 1024 字节）。如果共享内存缓冲区未按重复周期对齐（仅满足最低 128 字节对齐），则 Swizzle 模式与共享内存首地址之间会存在一个相位偏移（见下文计算方法）。</li>
+<li><strong>最内层维度（Inner dimension）</strong>：共享内存 Box 的最内层维度字节数必须满足表 28 的上限要求，否则指令非法。此外，若 Swizzle 宽度大于 Box 的最内层维度，须确保所分配的共享内存容量足以容纳完整的 Swizzle 宽度。</li>
+<li><strong>映射粒度（Granularity）</strong>：Swizzle 映射的原子粒度固定为 <strong>16 字节</strong>。这意味着数据以 16 字节块为单位重排与寻址，规划内存布局和访问模式时必须以此为基准。</li>
+</ul>
+<p><strong>Swizzle 模式指针偏移计算（Swizzle Pattern Pointer Offset Computation）</strong>。当共享内存缓冲区未按 Swizzle 重复周期对齐（仅按 TMA 最低要求 128 字节对齐）时，需计算缓冲区首地址相对于 Swizzle 周期的初始行偏移量 <code>offset</code>：</p>
+<p>表：不同 Swizzle 模式下的基址偏移公式与索引映射关系</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Swizzle 模式（Swizzle Mode）</th>
+<th>初始行偏移公式（Offset Formula）</th>
+<th>逻辑索引与物理索引映射（Index Relation）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>CU_TENSOR_MAP_SWIZZLE_128B</code></td>
+<td><code>(reinterpret_cast&lt;uintptr_t&gt;(smem_ptr) / 128) % 8</code></td>
+<td><code>smem[y][x] &lt;-&gt; smem[y][((y + offset) % 8) ^ x]</code></td>
+</tr>
+<tr>
+<td><code>CU_TENSOR_MAP_SWIZZLE_64B</code></td>
+<td><code>(reinterpret_cast&lt;uintptr_t&gt;(smem_ptr) / 128) % 4</code></td>
+<td><code>smem[y][x] &lt;-&gt; smem[y][((y + offset) % 4) ^ x]</code></td>
+</tr>
+<tr>
+<td><code>CU_TENSOR_MAP_SWIZZLE_32B</code></td>
+<td><code>(reinterpret_cast&lt;uintptr_t&gt;(smem_ptr) / 128) % 2</code></td>
+<td><code>smem[y][x] &lt;-&gt; smem[y][((y + offset) % 2) ^ x]</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>在图 53 中，该 <code>offset</code> 对应初始行偏移，因此在计算交错后的列索引时须将其叠加到行索引 <code>y</code> 上。以下代码片段展示了在 <code>CU_TENSOR_MAP_SWIZZLE_128B</code> 模式下考虑偏移量的访问写法：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-type">data_t</span>* smem_ptr = &amp;smem[<span class="hljs-number">0</span>][<span class="hljs-number">0</span>];
+<span class="hljs-type">int</span> offset = (<span class="hljs-keyword">reinterpret_cast</span>&lt;<span class="hljs-type">uintptr_t</span>&gt;(smem_ptr)/<span class="hljs-number">128</span>)%<span class="hljs-number">8</span>;
+smem[y][((y+offset)%<span class="hljs-number">8</span>)^x] = ...
+</code></pre>
+<p><strong>汇总（Summary）</strong>。表 28 总结了计算能力 9.x 下各类 Swizzle 模式的属性与对齐约束：</p>
+<p>表 28：TMA Swizzle 模式属性与对齐约束汇总（CC 9.0+）</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Swizzle 模式（Pattern）</th>
+<th>Swizzle 宽度（Swizzle width）</th>
+<th>共享内存 Box 最内层维度</th>
+<th>重复周期（Repeats after）</th>
+<th>共享内存最低对齐</th>
+<th>全局内存对齐</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>CU_TENSOR_MAP_SWIZZLE_128B</code></td>
+<td>128 字节</td>
+<td>$\le 128$ 字节</td>
+<td>1024 字节</td>
+<td>128 字节</td>
+<td>128 字节</td>
+</tr>
+<tr>
+<td><code>CU_TENSOR_MAP_SWIZZLE_64B</code></td>
+<td>64 字节</td>
+<td>$\le 64$ 字节</td>
+<td>512 字节</td>
+<td>128 字节</td>
+<td>128 字节</td>
+</tr>
+<tr>
+<td><code>CU_TENSOR_MAP_SWIZZLE_32B</code></td>
+<td>32 字节</td>
+<td>$\le 32$ 字节</td>
+<td>256 字节</td>
+<td>128 字节</td>
+<td>128 字节</td>
+</tr>
+<tr>
+<td><code>CU_TENSOR_MAP_SWIZZLE_NONE</code>（默认）</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>128 字节</td>
+<td>16 字节</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="4133-使用-stas">4.13.3. 使用 STAS</h2>
+<p>使用<strong>线程块簇（Thread Block Clusters）</strong>的 CUDA 应用往往需要在簇内不同线程块之间传递较小粒度的数据元素。<strong>STAS</strong> 指令（计算能力 CC 9.0 及以上，参见 PTX 文档）支持将数据<strong>直接从寄存器异步拷贝到分布式共享内存（Distributed Shared Memory）</strong>。目前 STAS 仅通过 libcu++ 库中的底层接口 <code>cuda::ptx::st_async</code> 对外暴露。</p>
+<p><strong>传输粒度（Dimensions）</strong>。STAS 支持单次拷贝 4、8 或 16 字节。</p>
+<p><strong>源与目的地址（Source and destination）</strong>。STAS 异步拷贝仅支持<strong>从寄存器到分布式共享内存</strong>这一单一方向。目的指针必须根据拷贝字节数满足 4、8 或 16 字节对齐。</p>
+<p><strong>异步性（Asynchronicity）</strong>。使用 STAS 执行的数据传输是异步的，在内存模型中被建模为<strong>异步线程操作（Async Thread Operation）</strong>（参见“Async Thread 与 Async Proxy”一节）。这使得发起线程能够在硬件异步搬运数据的同时继续执行计算。<em>该传输在底层是否实际异步执行取决于具体硬件实现，未来可能发生变化。</em> STAS 操作通过<strong>共享内存屏障（Shared Memory Barrier）</strong>发出完成信号。</p>
+<p>下面的示例演示如何使用 STAS 在线程块簇内实现生产者-消费者模式。该核函数构建了一个环形通信流水线，将 8 个线程块排布成一个闭环，每个线程块在每轮迭代中同时完成两项任务：</p>
+<ul>
+<li>作为生产者，向环中下一个线程块发送数据；</li>
+<li>作为消费者，消费来自环中上一个线程块的数据。</li>
+</ul>
+<p>为实现这一模式，每个线程块需要维护两个共享内存屏障：一个用于通知消费者块数据已写入其共享内存缓冲区（<code>filled</code>），另一个用于通知生产者块消费者侧的缓冲区已空闲可被再次填充（<code>ready</code>）。</p>
+<p><strong>实现方式：CUDA C++ <code>cuda::ptx</code></strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/barrier&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/ptx&gt;</span></span>
+
+__global__ __cluster_dims__(<span class="hljs-number">8</span>, <span class="hljs-number">1</span>, <span class="hljs-number">1</span>) <span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">producer_consumer_kernel</span><span class="hljs-params">()</span> 
+</span>{
+    <span class="hljs-keyword">using</span> <span class="hljs-keyword">namespace</span> cooperative_groups;
+    <span class="hljs-keyword">using</span> <span class="hljs-keyword">namespace</span> cuda::device;
+    <span class="hljs-keyword">using</span> <span class="hljs-keyword">namespace</span> cuda::ptx;
+    <span class="hljs-keyword">using</span> <span class="hljs-type">barrier_t</span> = cuda::barrier&lt;cuda::thread_scope_block&gt;;
+
+    <span class="hljs-keyword">auto</span> cluster = this_cluster();
+
+    <span class="hljs-meta">#<span class="hljs-keyword">pragma</span> nv_diag_suppress static_var_with_dynamic_init</span>
+    __shared__ <span class="hljs-type">int</span> buffer[BLOCK_SIZE];
+    __shared__ <span class="hljs-type">barrier_t</span> filled;
+    __shared__ <span class="hljs-type">barrier_t</span> ready;
+    
+    <span class="hljs-comment">// Initialize shared memory barriers.</span>
+    <span class="hljs-keyword">if</span> (threadIdx.x == <span class="hljs-number">0</span>) {
+        <span class="hljs-built_in">init</span>(&amp;filled, <span class="hljs-number">1</span>);
+        <span class="hljs-built_in">init</span>(&amp;ready, BLOCK_SIZE);
+    }
+    
+    <span class="hljs-comment">// Sync cluster to ensure remote barriers are initialized.</span>
+    cluster.<span class="hljs-built_in">sync</span>();
+    
+    <span class="hljs-comment">// Define my own and my neighbor&#x27;s ranks.</span>
+    <span class="hljs-type">int</span> rk = cluster.<span class="hljs-built_in">block_rank</span>();
+    <span class="hljs-type">int</span> rk_next = (rk + <span class="hljs-number">1</span>) % <span class="hljs-number">8</span>;
+    <span class="hljs-type">int</span> rk_prev = (rk + <span class="hljs-number">7</span>) % <span class="hljs-number">8</span>;
+      
+    <span class="hljs-comment">// Get addresses of remote buffer we are writing to and remote barriers of previous and next blocks.</span>
+    <span class="hljs-keyword">auto</span> buffer_next = cluster.<span class="hljs-built_in">map_shared_rank</span>(buffer, rk_next);
+    <span class="hljs-keyword">auto</span> bar_next = cluster.<span class="hljs-built_in">map_shared_rank</span>(<span class="hljs-built_in">barrier_native_handle</span>(filled), rk_next);
+    <span class="hljs-keyword">auto</span> bar_prev = cluster.<span class="hljs-built_in">map_shared_rank</span>(<span class="hljs-built_in">barrier_native_handle</span>(ready), rk_prev);
+    
+    <span class="hljs-type">int</span> phase = <span class="hljs-number">0</span>;
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> it = <span class="hljs-number">0</span>; it &lt; <span class="hljs-number">1000</span>; ++it) {
+        
+        <span class="hljs-comment">// As producers, send data to our right neighbor.</span>
+        <span class="hljs-built_in">st_async</span>(&amp;buffer_next[threadIdx.x], rk, bar_next);
+        
+        <span class="hljs-keyword">if</span> (threadIdx.x == <span class="hljs-number">0</span>) {
+            <span class="hljs-comment">// Thread 0 arrives on local barrier and indicates it expects to receive a certain number of bytes.</span>
+            <span class="hljs-built_in">mbarrier_arrive_expect_tx</span>(sem_release, scope_cluster, space_shared, <span class="hljs-built_in">barrier_native_handle</span>(filled), <span class="hljs-keyword">sizeof</span>(buffer));
+        }
+
+        <span class="hljs-comment">// As consumers, wait on local barrier for data from left neighbor to arrive.</span>
+        <span class="hljs-keyword">while</span> (!<span class="hljs-built_in">mbarrier_try_wait_parity</span>(<span class="hljs-built_in">barrier_native_handle</span>(filled), phase, <span class="hljs-number">1000</span>)) {}
+        
+        <span class="hljs-comment">// At this point, the data has been copied to our local buffer.</span>
+        <span class="hljs-type">int</span> r = buffer[threadIdx.x];
+        
+        <span class="hljs-comment">// Use the data to do something.</span>
+
+        <span class="hljs-comment">// As consumers, notify our left neighbor that we are done with the data.</span>
+        <span class="hljs-built_in">mbarrier_arrive</span>(sem_release, scope_cluster, space_cluster, bar_prev);
+        
+        <span class="hljs-comment">// As producers, wait on local barrier until the right neighbor is ready to receive new data.</span>
+        <span class="hljs-keyword">while</span> (!<span class="hljs-built_in">mbarrier_try_wait_parity</span>(<span class="hljs-built_in">barrier_native_handle</span>(ready), phase, <span class="hljs-number">1000</span>)) {}
+        phase ^= <span class="hljs-number">1</span>;
+    }
+}
+</code></pre>
+<p>该环形流水线的核心执行流程如下：</p>
+<ul>
+<li>每个线程块由 0 号线程负责初始化本地共享内存屏障：<code>filled</code> 的期望到达线程数设为 1，<code>ready</code> 的期望到达线程数设为线程块大小（<code>BLOCK_SIZE</code>）；</li>
+<li>执行一次簇级同步 <code>cluster.sync()</code>，确保所有远端线程块的屏障均已初始化完毕，再开始任何跨块通信；</li>
+<li>每个线程确定自身在簇中的编号（<code>rk</code>）以及前后邻居编号（<code>rk_next</code>、<code>rk_prev</code>），并利用 <code>cluster.map_shared_rank</code> 映射远端共享内存缓冲区及远端屏障地址；</li>
+<li>在每一轮迭代中：
+<ul>
+<li>作为生产者，每个线程通过 <code>st_async</code> 将寄存器数据异步写入右侧邻居的分布式共享内存，并关联右侧邻居的 <code>filled</code> 屏障（<code>bar_next</code>）；</li>
+<li>作为消费者，0 号线程到达本地 <code>filled</code> 屏障并通过 <code>mbarrier_arrive_expect_tx</code> 声明预期接收的总字节数（<code>sizeof(buffer)</code>）；</li>
+<li>作为消费者，每个线程通过 <code>mbarrier_try_wait_parity</code> 等待本地 <code>filled</code> 屏障翻转，确认来自左侧邻居的数据全部到达；</li>
+<li>作为消费者，每个线程读取并处理本地缓冲区中的数据；</li>
+<li>作为消费者，每个线程通过 <code>mbarrier_arrive</code> 到达左侧邻居的远端 <code>ready</code> 屏障（<code>bar_prev</code>），通知其本地缓冲区已可覆写；</li>
+<li>作为生产者，每个线程等待本地 <code>ready</code> 屏障翻转，确认右侧邻居已经消费完上一轮数据、准备接收下一轮数据，随后翻转相位 <code>phase ^= 1</code>。</li>
+</ul>
+</li>
+</ul>
+<p>特别注意，操作每个屏障时必须指定正确的地址空间（Space）：针对经由 <code>map_shared_rank</code> 映射得到的<strong>远端屏障</strong>，必须使用 <code>space_cluster</code>；而针对<strong>本地屏障</strong>，则必须使用 <code>space_shared</code>。</p>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../04-12-pipelines/"><span class="pager-dir">← 上一节 (4.12)</span><span class="pager-title">4.12 异步流水线 (Pipelines)</span></a>
+        <a class="pager-card next" href="../04-14-cluster-launch-control/"><span class="pager-dir">下一节 (4.14) →</span><span class="pager-title">4.14 Cluster Launch Control</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#4131-使用-ldgsts">4.13.1. 使用 LDGSTS</a></li><li class="toc-h3"><a href="#41311-条件代码中的批量加载">4.13.1.1. 条件代码中的批量加载</a></li><li class="toc-h3"><a href="#41312-数据预取">4.13.1.2. 数据预取</a></li><li class="toc-h3"><a href="#41313-通过-warp-特化实现生产者-消费者模式">4.13.1.3. 通过 Warp 特化实现生产者-消费者模式</a></li><li class="toc-h2"><a href="#4132-使用张量内存加速器tma">4.13.2. 使用张量内存加速器（TMA）</a></li><li class="toc-h3"><a href="#41321-使用-tma-传输一维数组">4.13.2.1. 使用 TMA 传输一维数组</a></li><li class="toc-h3"><a href="#41322-使用-tma-传输多维数组">4.13.2.2. 使用 TMA 传输多维数组</a></li><li class="toc-h2"><a href="#4133-使用-stas">4.13.3. 使用 STAS</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

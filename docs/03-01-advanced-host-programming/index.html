@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3.1 高级主机端 CUDA 编程（Advanced Host Programming） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="设备属性查询、上下文生命周期、多流并发控制与高级内存优化接口" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/03-01-advanced-host-programming/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link active" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">3.1 · 完整译文版</div>
+        <h1 class="chapter-title">3.1 高级主机端 CUDA 编程（Advanced Host Programming）</h1>
+        <p class="chapter-subtitle">设备属性查询、上下文生命周期、多流并发控制与高级内存优化接口</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/03-01-advanced-host-programming/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>本节介绍更高级的 CUDA API 与特性。这些主题所涵盖的技术或功能通常无需修改 CUDA 核函数（Kernel），但仍然能够从主机端（Host-Side）影响应用程序级别的行为，其影响同时涵盖 GPU 任务执行与性能以及 CPU 端性能。</p>
+<h2 id="311-cudalaunchkernelex">3.1.1 <code>cudaLaunchKernelEx</code></h2>
+<p>在早期版本的 CUDA 首次引入三尖括号（Triple Chevron，<code>&lt;&lt;&lt;...&gt;&gt;&gt;</code>）语法时，核函数的执行配置（Kernel Configuration）仅包含四个可编程参数：</p>
+<ul>
+<li>线程块维度（Thread Block Dimensions）</li>
+<li>网格维度（Grid Dimensions）</li>
+<li>动态共享内存大小（Dynamic Shared-Memory，可选，未指定时默认为 0）</li>
+<li>流（Stream，未指定时默认使用默认流）</li>
+</ul>
+<p>部分 CUDA 特性可以借助核函数启动时附带的额外属性（Attributes）与提示（Hints）获得收益。<code>cudaLaunchKernelEx</code> 允许程序通过 <code>cudaLaunchConfig_t</code> 结构体来设置上述执行配置参数。此外，<code>cudaLaunchConfig_t</code> 结构体还支持传入零个或多个 <code>cudaLaunchAttribute</code>（核函数启动属性），用以控制或建议核函数启动的其他参数。例如，后文（参见“配置 L1/共享内存比例（Configuring L1/Shared Memory Balance）”）将讨论的 <code>cudaLaunchAttributePreferredSharedMemoryCarveout</code> 便是通过 <code>cudaLaunchKernelEx</code> 指定的；后文还将讨论用于指定期望 Cluster 尺寸的 <code>cudaLaunchAttributeClusterDimension</code> 属性。</p>
+<p>受支持属性及其语义的完整列表收录于《CUDA Runtime API Reference Documentation》。</p>
+<h2 id="312-启动线程块簇launching-clusters">3.1.2 启动线程块簇（Launching Clusters）</h2>
+<p>前文已经介绍过，<em>线程块簇</em>（Thread Block Clusters）是计算能力（Compute Capability）9.0 及以上架构提供的可选线程块组织层级，它允许应用程序保证同一 Cluster 内的所有线程块同时调度并执行在单个图形处理簇（GPC，Graphics Processing Cluster）上。这使得规模超过单个 SM 容纳上限的线程群组也能够彼此交换数据并进行同步。</p>
+<p>第 2.1.10.1 节展示了如何使用三尖括号语法定义并启动使用 Cluster 的核函数。在该节中，通过 <code>__cluster_dims__</code> 注解在编译期指定启动该核函数必须使用的 Cluster 维度；使用三尖括号语法启动时，网格中的 Cluster 数量是隐式确定的。</p>
+<h3 id="3121-使用-cudalaunchkernelex-启动-cluster">3.1.2.1 使用 <code>cudaLaunchKernelEx</code> 启动 Cluster</h3>
+<p>与使用三尖括号语法启动 Cluster 核函数不同，借助 <code>cudaLaunchKernelEx</code>，开发者可以针对每一次启动单独配置线程块簇的尺寸（Per-Launch Basis）。下面的代码示例展示了如何使用 <code>cudaLaunchKernelEx</code> 启动一个 Cluster 核函数：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Kernel definition</span>
+<span class="hljs-comment">// No compile time attribute attached to the kernel</span>
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">cluster_kernel</span><span class="hljs-params">(<span class="hljs-type">float</span> *input, <span class="hljs-type">float</span>* output)</span>
+</span>{
+
+}
+
+<span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">main</span><span class="hljs-params">()</span>
+</span>{
+    <span class="hljs-type">float</span> *input, *output;
+    <span class="hljs-function">dim3 <span class="hljs-title">threadsPerBlock</span><span class="hljs-params">(<span class="hljs-number">16</span>, <span class="hljs-number">16</span>)</span></span>;
+    <span class="hljs-function">dim3 <span class="hljs-title">numBlocks</span><span class="hljs-params">(N / threadsPerBlock.x, N / threadsPerBlock.y)</span></span>;
+
+    <span class="hljs-comment">// Kernel invocation with runtime cluster size</span>
+    {
+        cudaLaunchConfig_t config = {<span class="hljs-number">0</span>};
+        <span class="hljs-comment">// The grid dimension is not affected by cluster launch, and is still enumerated</span>
+        <span class="hljs-comment">// using number of blocks.</span>
+        <span class="hljs-comment">// The grid dimension should be a multiple of cluster size.</span>
+        config.gridDim = numBlocks;
+        config.blockDim = threadsPerBlock;
+
+        cudaLaunchAttribute attribute[<span class="hljs-number">1</span>];
+        attribute[<span class="hljs-number">0</span>].id = cudaLaunchAttributeClusterDimension;
+        attribute[<span class="hljs-number">0</span>].val.clusterDim.x = <span class="hljs-number">2</span>; <span class="hljs-comment">// Cluster size in X-dimension</span>
+        attribute[<span class="hljs-number">0</span>].val.clusterDim.y = <span class="hljs-number">1</span>;
+        attribute[<span class="hljs-number">0</span>].val.clusterDim.z = <span class="hljs-number">1</span>;
+        config.attrs = attribute;
+        config.numAttrs = <span class="hljs-number">1</span>;
+
+        <span class="hljs-built_in">cudaLaunchKernelEx</span>(&amp;config, cluster_kernel, input, output);
+    }
+}
+</code></pre>
+<p>与线程块簇相关的 <code>cudaLaunchAttribute</code> 类型共有两种：<code>cudaLaunchAttributeClusterDimension</code> 与 <code>cudaLaunchAttributePreferredClusterDimension</code>。</p>
+<p>属性 ID <code>cudaLaunchAttributeClusterDimension</code> 用于指定执行该 Cluster 所需的强制维度。该属性的值 <code>clusterDim</code> 是一个三维数值。网格在各个维度（x、y 和 z）上的尺寸必须分别能被所指定 Cluster 维度的对应分量整除。设置该属性的效果类似于编译期在核函数定义处添加 <code>__cluster_dims__</code> 属性（参见“使用三尖括号语法启动 Cluster”），但优势在于可以在运行时针对同一核函数的不同次启动灵活更改 Cluster 维度。</p>
+<p>在计算能力 10.0 及以上的 GPU 上，另一项属性 ID <code>cudaLaunchAttributePreferredClusterDimension</code> 允许应用程序额外指定一个<em>首选</em>（Preferred）Cluster 维度。首选维度必须是最小 Cluster 维度（通过核函数上的 <code>__cluster_dims__</code> 属性或 <code>cudaLaunchKernelEx</code> 中的 <code>cudaLaunchAttributeClusterDimension</code> 属性指定）的整数倍。也就是说，在指定首选 Cluster 维度的同时，<strong>必须</strong>同时指定一个最小 Cluster 维度。网格在 x、y 和 z 方向上的对应维度也必须分别能被所指定的首选 Cluster 维度整除。</p>
+<p>所有线程块都将在至少达到最小 Cluster 维度的 Cluster 中执行。在硬件资源允许的情况下，运行时会尽可能采用首选维度来组织 Cluster，但并不保证网格中所有 Cluster 都以首选维度执行。所有线程块最终要么以最小 Cluster 维度执行，要么以首选 Cluster 维度执行。因此，使用首选 Cluster 维度的核函数必须编写为在最小维度与首选维度两种情况下均能正确运行。</p>
+<h3 id="3122-将块视为簇blocks-as-clusters">3.1.2.2 将块视为簇（Blocks as Clusters）</h3>
+<p>当核函数使用 <code>__cluster_dims__</code> 注解定义时，网格中的 Cluster 数量是隐式确定的，等于网格尺寸除以所指定的 Cluster 尺寸：</p>
+<pre><code class="hljs language-cpp">__cluster_dims__((<span class="hljs-number">2</span>, <span class="hljs-number">2</span>, <span class="hljs-number">2</span>)) <span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">foo</span><span class="hljs-params">()</span></span>;
+
+<span class="hljs-comment">// 8x8x8 clusters each with 2x2x2 thread blocks.</span>
+foo&lt;&lt;&lt;<span class="hljs-built_in">dim3</span>(<span class="hljs-number">16</span>, <span class="hljs-number">16</span>, <span class="hljs-number">16</span>), <span class="hljs-built_in">dim3</span>(<span class="hljs-number">1024</span>, <span class="hljs-number">1</span>, <span class="hljs-number">1</span>)&gt;&gt;&gt;();
+</code></pre>
+<p>在上面的示例中，核函数以 $16 \times 16 \times 16$ 个线程块的网格启动，这意味着实际使用的是一个 $8 \times 8 \times 8$ 的 Cluster 网格。</p>
+<p>作为替代方案，核函数也可以使用 <code>__block_size__</code> 注解，在定义核函数时同时指定所需的线程块尺寸与 Cluster 尺寸。当使用该注解时，三尖括号启动配置中的网格维度将以 <strong>Cluster 数量</strong> 而非线程块数量来解释，如下所示：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Implementation detail of how many threads per block and blocks per cluster</span>
+<span class="hljs-comment">// is handled as an attribute of the kernel.</span>
+__block_size__((<span class="hljs-number">1024</span>, <span class="hljs-number">1</span>, <span class="hljs-number">1</span>), (<span class="hljs-number">2</span>, <span class="hljs-number">2</span>, <span class="hljs-number">2</span>)) <span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">foo</span><span class="hljs-params">()</span></span>;
+
+<span class="hljs-comment">// 8x8x8 clusters.</span>
+foo&lt;&lt;&lt;<span class="hljs-built_in">dim3</span>(<span class="hljs-number">8</span>, <span class="hljs-number">8</span>, <span class="hljs-number">8</span>)&gt;&gt;&gt;();
+</code></pre>
+<p><code>__block_size__</code> 需要两个字段，每个字段均为包含 3 个元素的元组（Tuple）：第一个元组表示线程块维度（Block Dimension），第二个元组表示 Cluster 尺寸（Cluster Size）。如果省略第二个元组，则默认将其视为 <code>(1, 1, 1)</code>。在使用该语法并在核函数启动时指定动态共享内存大小和/或流参数时，<code>&lt;&lt;&lt;&gt;&gt;&gt;</code> 中的第二个参数<strong>必须</strong>填写占位值 <code>1</code>；传入任何其他值都将导致未定义行为（Undefined Behavior）。</p>
+<p>请注意，同时指定 <code>__block_size__</code> 的第二个元组与 <code>__cluster_dims__</code> 是非法的；将 <code>__block_size__</code> 与空的 <code>__cluster_dims__</code> 搭配使用同样非法。只要指定了 <code>__block_size__</code> 的第二个元组，就意味着启用了“将块视为簇（Blocks as Clusters）”模式，编译器会将 <code>&lt;&lt;&lt;&gt;&gt;&gt;</code> 中的第一个参数识别为 Cluster 的数量，而不是线程块的数量。</p>
+<h2 id="313-深入理解流与事件more-on-streams-and-events">3.1.3 深入理解流与事件（More on Streams and Events）</h2>
+<p>前文“CUDA Streams”一节已介绍了 CUDA 流的基础概念。默认情况下，提交到同一个 CUDA 流中的操作是串行执行的：在前一个操作完成之前，后一个操作无法开始执行。唯一的例外是近期新增的<em>程序化依赖启动与同步</em>（Programmatic Dependent Launch and Synchronization，PDL）特性。使用多个 CUDA 流是实现并发执行的一种途径，另一种途径则是使用 CUDA Graphs，且这两种方法还可以结合使用。</p>
+<p>在满足特定条件时——例如不存在事件依赖（Event Dependencies）、不存在隐式同步（Implicit Synchronization）且具备充足的硬件资源等——提交到不同 CUDA 流中的任务便可能并发执行。</p>
+<p>如果在不同 CUDA 流的独立操作之间，向 NULL 流（默认流）提交了任意 CUDA 操作，那么这些独立操作将无法并发执行——除非这些流是<em>非阻塞 CUDA 流</em>（Non-Blocking CUDA Streams）。非阻塞流通过运行时 API <code>cudaStreamCreateWithFlags()</code> 并传入 <code>cudaStreamNonBlocking</code> 标志创建。为了提升 GPU 任务并发执行的潜力，建议用户创建非阻塞 CUDA 流。</p>
+<p>同时，建议用户选择能够满足当前问题需求的<strong>最窄粒度（Least General）</strong>同步方式。例如，如果需求仅是让 CPU 阻塞等待某个特定 CUDA 流上的全部任务完成，那么针对该流调用 <code>cudaStreamSynchronize()</code> 优于调用 <code>cudaDeviceSynchronize()</code>，因为后者会不必要地等待该设备上所有 CUDA 流中的全部 GPU 任务完成。而如果需求是让 CPU 在不阻塞的情况下等待，则在轮询循环（Polling Loop）中调用 <code>cudaStreamQuery()</code> 并检查其返回值往往更为合适。</p>
+<p>借助 CUDA 事件（CUDA Events）同样可以实现类似的同步效果：例如在目标流上记录一个事件，然后调用 <code>cudaEventSynchronize()</code> 以阻塞方式等待该事件所捕获的先前任务完成。同样地，这种方式比 <code>cudaDeviceSynchronize()</code> 更加聚焦、开销更可控；若需要非阻塞替代方案，则可以在轮询循环中调用 <code>cudaEventQuery()</code> 并检查其返回值。</p>
+<p>当显式同步位于应用程序的关键路径（Critical Path）上时，同步方式的选择尤为关键。表 4 对主机端的各类显式同步选项进行了高层级汇总。</p>
+<p>表 4：主机端各类显式同步选项汇总</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>同步模式</th>
+<th>等待特定流（Wait for specific stream）</th>
+<th>等待特定事件（Wait for specific event）</th>
+<th>等待设备上的全部任务（Wait for everything on the device）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>非阻塞（需要配合轮询循环）</td>
+<td><code>cudaStreamQuery()</code></td>
+<td><code>cudaEventQuery()</code></td>
+<td>不适用（N/A）</td>
+</tr>
+<tr>
+<td>阻塞</td>
+<td><code>cudaStreamSynchronize()</code></td>
+<td><code>cudaEventSynchronize()</code></td>
+<td><code>cudaDeviceSynchronize()</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>对于 CUDA 流之间的同步（即表达跨流依赖关系），如“CUDA Events”一节所述，推荐使用<strong>禁用计时功能的 CUDA 事件</strong>（Non-Timing CUDA Events）。用户可以调用 <code>cudaStreamWaitEvent()</code>，强制此后提交到指定流上的操作等待某个先前已记录的事件（例如在另一条流上记录的事件）完成。请注意，对于任何等待或查询事件的 CUDA API，用户必须自行确保此前已经调用过 <code>cudaEventRecord()</code>，因为针对尚未记录（Non-Recorded）的事件进行等待或查询将始终直接返回成功。</p>
+<p>默认情况下，CUDA 事件会携带计时信息，以便用于 <code>cudaEventElapsedTime()</code> API 调用。然而，仅用于表达跨流依赖关系的 CUDA 事件并不需要计时信息。在这类场景下，建议禁用事件的计时信息以获得更佳性能——可通过 <code>cudaEventCreateWithFlags()</code> API 并传入 <code>cudaEventDisableTiming</code> 标志来创建无计时事件。</p>
+<h3 id="3131-流优先级stream-priorities">3.1.3.1 流优先级（Stream Priorities）</h3>
+<p>流的相对优先级可以在创建时通过 <code>cudaStreamCreateWithPriority()</code> 指定。当前设备允许的优先级取值范围按 <code>[greatest priority, least priority]</code>（最高优先级到最低优先级）排序，可通过 <code>cudaDeviceGetStreamPriorityRange()</code> 函数查询。在运行时，GPU 调度器会利用流优先级来决定任务的执行顺序，但这些优先级仅作为调度<strong>提示（Hints）</strong>而非强保证（Guarantees）。当选择待启动任务时，高优先级流中的待执行任务将优先于低优先级流中的任务被调度。高优先级任务<strong>不会抢占</strong>（Do Not Preempt）已经在运行的低优先级任务。GPU 在任务执行期间不会重新评估工作队列，提高流的优先级也不会中断正在进行的工作。流优先级在不强制严格排序的前提下影响任务执行，因此用户可以利用流优先级引导调度倾向，而不应依赖它提供严格的顺序保证。</p>
+<p>以下代码示例查询当前设备允许的优先级范围，并分别以最高可用优先级与最低可用优先级创建两条非阻塞 CUDA 流：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// get the range of stream priorities for this device</span>
+<span class="hljs-type">int</span> leastPriority, greatestPriority;
+<span class="hljs-built_in">cudaDeviceGetStreamPriorityRange</span>(&amp;leastPriority, &amp;greatestPriority);
+
+<span class="hljs-comment">// create streams with highest and lowest available priorities</span>
+cudaStream_t st_high, st_low;
+<span class="hljs-built_in">cudaStreamCreateWithPriority</span>(&amp;st_high, cudaStreamNonBlocking, greatestPriority));
+<span class="hljs-built_in">cudaStreamCreateWithPriority</span>(&amp;st_low, cudaStreamNonBlocking, leastPriority);
+</code></pre>
+<h3 id="3132-显式同步explicit-synchronization">3.1.3.2 显式同步（Explicit Synchronization）</h3>
+<p>如前所述，流与其他流或主机之间存在多种显式同步方式。以下按不同粒度总结常用接口：</p>
+<ul>
+<li><code>cudaDeviceSynchronize()</code>：等待所有主机线程在所有流中先前提交的全部命令执行完成。</li>
+<li><code>cudaStreamSynchronize()</code>：接收一个流作为参数，等待该指定流中先前提交的全部命令执行完成。它可用于使主机仅与特定流同步，同时允许其他流继续在设备上执行。</li>
+<li><code>cudaStreamWaitEvent()</code>：接收一个流和一个事件作为参数（事件说明参见“CUDA Events”一节），使调用 <code>cudaStreamWaitEvent()</code> <strong>之后</strong>添加到该流中的所有命令推迟执行，直到指定事件完成为止。</li>
+<li><code>cudaStreamQuery()</code>：为应用程序提供一种非阻塞查询手段，以判断指定流中先前提交的所有命令是否已全部完成。</li>
+</ul>
+<h3 id="3133-隐式同步implicit-synchronization">3.1.3.3 隐式同步（Implicit Synchronization）</h3>
+<p>如果在主机线程向不同流提交的两条命令之间，发起了以下任意一种操作，则这两条来自不同流的命令将无法并发执行：</p>
+<ul>
+<li>页锁定主机内存分配（Page-Locked Host Memory Allocation）</li>
+<li>设备内存分配（Device Memory Allocation）</li>
+<li>设备内存置值（Device Memory Set）</li>
+<li>同一设备内存上两个地址之间的内存拷贝（Memory Copy Between Two Addresses to the Same Device Memory）</li>
+<li>提交到 NULL 流的任意 CUDA 命令（Any CUDA Command to the NULL Stream）</li>
+<li>切换 L1 缓存与共享内存的配比配置（A Switch Between the L1/Shared Memory Configurations）</li>
+</ul>
+<p>需要触发依赖检查的操作包括：与被检查启动操作处于同一流中的任何其他命令，以及对该流调用的任意 <code>cudaStreamQuery()</code>。因此，应用程序应遵循以下准则以提高核函数并发执行的潜力：</p>
+<ul>
+<li>应先发射所有相互独立的操作，再发射存在依赖关系的操作；</li>
+<li>应尽可能推迟任何形式的同步操作。</li>
+</ul>
+<h2 id="314-程序化依赖核函数启动programmatic-dependent-kernel-launch">3.1.4 程序化依赖核函数启动（Programmatic Dependent Kernel Launch）</h2>
+<p>如前文所述，CUDA 流的默认语义要求核函数按顺序执行。这样一来，当存在两个连续核函数且第二个核函数依赖第一个核函数的计算结果时，程序员可以确信：在第二个核函数开始执行之时，其所依赖的数据已经准备就绪。然而在实际应用中，第一个核函数可能早已将后续核函数所需的数据写入全局内存（Global Memory），但自身仍有其他收尾计算尚未完成；类似地，存在依赖关系的第二个核函数在真正用到第一个核函数的数据之前，也可能有一段独立的前置初始化或计算任务。在这种情况下（假设硬件资源充足），完全可以将两个核函数的执行过程部分重叠（Partially Overlap），同时还可以隐藏第二个核函数的启动开销（Launch Overheads）。除硬件资源可用性之外，能够实现的重叠程度取决于两个核函数的具体结构，例如：</p>
+<ul>
+<li>第一个核函数在其执行过程的哪个时刻完成第二个核函数所依赖的数据生成？</li>
+<li>第二个核函数在其执行过程的哪个时刻开始读取并使用来自第一个核函数的数据？</li>
+</ul>
+<p>由于这两个时机高度依赖于具体核函数的算法逻辑，很难完全由硬件或编译器自动推断，因此 CUDA 提供了一种由应用开发者显式指定两个核函数之间同步点的机制，称为<em>程序化依赖核函数启动</em>（Programmatic Dependent Kernel Launch，简称 <strong>PDL</strong>）。下图直观展示了这一执行模式。</p>
+<figure class="book-figure"><img src="../assets/images/pdl.png" alt="图 1：程序化依赖核函数启动（PDL）时间线对比。左侧为未启用 PDL 的串行执行：Kernel 1 在红色三角处完成 HBM 数据写入，但 Dependent Kernel 必须等待 Kernel 1 彻底结束后才能启动并在黄色三角处读取 HBM；右侧为启用 PDL 后的重叠执行：Kernel 1 在写完关键数据后调用 cudaTriggerProgrammaticLaunchCompletion() 立即触发 Dependent Kernel 提前启动并执行前置独立工作，Dependent Kernel 在黄色三角处通过 cudaGridDependencySynchronize() 等待全局内存数据落盘后再消费 HBM 数据，从而显著缩短总执行耗时" loading="lazy" /><figcaption>图 1：程序化依赖核函数启动（PDL）时间线对比。左侧为未启用 PDL 的串行执行：Kernel 1 在红色三角处完成 HBM 数据写入，但 Dependent Kernel 必须等待 Kernel 1 彻底结束后才能启动并在黄色三角处读取 HBM；右侧为启用 PDL 后的重叠执行：Kernel 1 在写完关键数据后调用 cudaTriggerProgrammaticLaunchCompletion() 立即触发 Dependent Kernel 提前启动并执行前置独立工作，Dependent Kernel 在黄色三角处通过 cudaGridDependencySynchronize() 等待全局内存数据落盘后再消费 HBM 数据，从而显著缩短总执行耗时</figcaption></figure>
+<p>PDL 由三个核心组件构成：</p>
+<ul>
+<li>第一个核函数（称为<em>主核函数</em>，Primary Kernel）需要调用专用函数 <code>cudaTriggerProgrammaticLaunchCompletion()</code>，以宣告它已经完成后续依赖核函数（称为<em>次核函数</em>，Secondary Kernel）所需的一切前置工作。</li>
+<li>相应地，存在依赖关系的次核函数需要标明其独立于主核函数的前置工作已执行完毕、现在必须等待主核函数完成所依赖的数据产出。这一同步点通过调用函数 <code>cudaGridDependencySynchronize()</code> 来声明。</li>
+<li>次核函数在启动时必须附带专用属性 <code>cudaLaunchAttributeProgrammaticStreamSerialization</code>，并将其 <code>programmaticStreamSerializationAllowed</code> 字段设为 <code>1</code>。</li>
+</ul>
+<p>下面的代码片段展示了如何将上述三个组件结合使用。</p>
+<p><strong>代码清单 3：两个核函数使用程序化依赖启动（PDL）的示例</strong></p>
+<pre><code class="hljs language-c">__global__ <span class="hljs-type">void</span> <span class="hljs-title function_">primary_kernel</span><span class="hljs-params">()</span> {
+    <span class="hljs-comment">// Initial work that should finish before starting secondary kernel</span>
+
+    <span class="hljs-comment">// Trigger the secondary kernel</span>
+    cudaTriggerProgrammaticLaunchCompletion();
+
+    <span class="hljs-comment">// Work that can coincide with the secondary kernel</span>
+}
+
+__global__ <span class="hljs-type">void</span> <span class="hljs-title function_">secondary_kernel</span><span class="hljs-params">()</span>
+{
+    <span class="hljs-comment">// Initialization, Independent work, etc.</span>
+
+    <span class="hljs-comment">// Will block until all primary kernels the secondary kernel is dependent on have</span>
+    <span class="hljs-comment">// completed and flushed results to global memory</span>
+    cudaGridDependencySynchronize();
+
+    <span class="hljs-comment">// Dependent work</span>
+}
+
+<span class="hljs-comment">// Launch the secondary kernel with the special attribute</span>
+
+<span class="hljs-comment">// Set Up the attribute</span>
+cudaLaunchAttribute attribute[<span class="hljs-number">1</span>];
+attribute[<span class="hljs-number">0</span>].id = cudaLaunchAttributeProgrammaticStreamSerialization;
+attribute[<span class="hljs-number">0</span>].val.programmaticStreamSerializationAllowed = <span class="hljs-number">1</span>;
+
+<span class="hljs-comment">// Set the attribute in a kernel launch configuration</span>
+ cudaLaunchConfig_t config = {<span class="hljs-number">0</span>};
+
+<span class="hljs-comment">// Base launch configuration</span>
+config.gridDim = grid_dim;
+config.blockDim = block_dim;
+config.dynamicSmemBytes= <span class="hljs-number">0</span>;
+config.stream = stream;
+
+<span class="hljs-comment">// Add special attribute for PDL</span>
+config.attrs = attribute;
+config.numAttrs = <span class="hljs-number">1</span>;
+
+<span class="hljs-comment">// Launch primary kernel</span>
+primary_kernel&lt;&lt;&lt;grid_dim, block_dim, <span class="hljs-number">0</span>, stream&gt;&gt;&gt;();
+
+<span class="hljs-comment">// Launch secondary (dependent) kernel using the configuration with</span>
+<span class="hljs-comment">// the attribute</span>
+cudaLaunchKernelEx(&amp;config, secondary_kernel);
+</code></pre>
+<h2 id="315-批量内存传输batched-memory-transfers">3.1.5 批量内存传输（Batched Memory Transfers）</h2>
+<p>在 CUDA 开发中，<em>批处理</em>（Batching）是一种非常常见的优化模式。广义上讲，批处理是指将若干个（通常较小的）独立任务组合打包为单个（通常规模更大的）操作统一提交。批次中的各个子任务并不一定完全相同，尽管它们在很多场景下具有相同形态——cuBLAS 提供的批量矩阵乘法（Batched GEMM）正是这一思想的典型代表。</p>
+<p>与 CUDA Graphs 和 PDL 的核心目标一致，批处理旨在降低逐个派发单个子任务所带来的发射开销。具体到内存传输场景，每次发起一次内存拷贝都会引入一定的 CPU 与驱动程序开销。此外，现有形态的常规 <code>cudaMemcpyAsync()</code> 函数并未向驱动提供足够丰富的上下文信息（例如关于源端与目的端物理位置的提示），从而限制了驱动对传输过程的进一步优化。例如，在 Tegra 平台上，系统既可以选择使用 SM（流多处理器），也可以选择使用拷贝引擎（Copy Engines，CEs）来执行内存传输，目前由驱动内部的启发式策略决定采用哪一种引擎。这一选择至关重要：使用 SM 可能带来更快的单次传输速率，但会占用一部分宝贵的计算资源；反之，使用 CE 可能导致单次传输略慢，但由于释放了 SM 使其得以并行执行其他计算任务，反而能带来更高的整体应用性能。</p>
+<p>上述考量催生了 <code>cudaMemcpyBatchAsync()</code>（及其三维变体 <code>cudaMemcpyBatch3DAsync()</code>）的设计。这类函数使批量内存传输能够得到深度优化：除了源指针列表与目的指针列表之外，该 API 还通过<em>内存拷贝属性</em>（Memory Copy Attributes）来指定访问顺序预期、提供源与目的地的物理位置提示，并声明是否倾向于将传输与计算重叠执行（目前仅在配备 CE 的 Tegra 平台上支持该重叠提示）。</p>
+<p>首先考察最简单的情形：将一批同构（Homogeneous）数据从页锁定主机内存（Pinned Host Memory）批量传输到页锁定设备内存（Pinned Device Memory）。</p>
+<p><strong>代码清单 4：从页锁定主机内存到页锁定设备内存的同构批量传输示例</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">std::vector&lt;<span class="hljs-type">void</span> *&gt; <span class="hljs-title">srcs</span><span class="hljs-params">(batch_size)</span></span>;
+<span class="hljs-function">std::vector&lt;<span class="hljs-type">void</span> *&gt; <span class="hljs-title">dsts</span><span class="hljs-params">(batch_size)</span></span>;
+<span class="hljs-function">std::vector&lt;<span class="hljs-type">size_t</span>&gt; <span class="hljs-title">sizes</span><span class="hljs-params">(batch_size)</span></span>;
+
+<span class="hljs-comment">// Allocate the source and destination buffers</span>
+<span class="hljs-comment">// initialize with the stream number</span>
+<span class="hljs-keyword">for</span> (<span class="hljs-type">size_t</span> i = <span class="hljs-number">0</span>; i &lt; batch_size; i++) {
+    <span class="hljs-built_in">cudaMallocHost</span>(&amp;srcs[i], sizes[i]);
+    <span class="hljs-built_in">cudaMalloc</span>(&amp;dsts[i], sizes[i]);
+    <span class="hljs-built_in">cudaMemsetAsync</span>(srcs[i], sizes[i], stream);
+}
+
+<span class="hljs-comment">// Setup attributes for this batch of copies</span>
+cudaMemcpyAttributes attrs = {};
+attrs.srcAccessOrder = cudaMemcpySrcAccessOrderStream;
+
+<span class="hljs-comment">// All copies in the batch have same copy attributes.</span>
+<span class="hljs-type">size_t</span> attrsIdxs = <span class="hljs-number">0</span>;  <span class="hljs-comment">// Index of the attributes</span>
+
+<span class="hljs-comment">// Launch the batched memory transfer</span>
+<span class="hljs-built_in">cudaMemcpyBatchAsync</span>(&amp;dsts[<span class="hljs-number">0</span>], &amp;srcs[<span class="hljs-number">0</span>], &amp;sizes[<span class="hljs-number">0</span>], batch_size,
+    &amp;attrs, &amp;attrsIdxs, <span class="hljs-number">1</span> <span class="hljs-comment">/*numAttrs*/</span>, <span class="hljs-literal">nullptr</span> <span class="hljs-comment">/*failIdx*/</span>, stream);
+</code></pre>
+<p><code>cudaMemcpyBatchAsync()</code> 的前几个参数直观明了：分别是指向目的指针数组、源指针数组以及传输字节大小数组的指针，每个数组都必须包含 <code>batch_size</code> 个元素。新增的关键信息来源于属性参数：函数需要传入一个属性数组指针以及一个与之对应的属性索引数组指针。此外，原则上还可以传入一个指向 <code>size_t</code> 的指针（<code>failIdx</code>）用于记录任何失败传输的索引；不过在此处传入 <code>nullptr</code> 也是安全的，此时将不记录失败项的索引。</p>
+<p>具体来看属性配置：在本例中，批次内的所有传输都是同构的，因此只需定义一个属性并将其应用于全部传输。这一映射由 <code>attrsIdxs</code> 参数控制。一般而言，<code>attrsIdxs</code> 是一个数组，其第 $i$ 个元素表示属性数组中第 $i$ 个元素所适用的<strong>首个</strong>传输项的索引。在本例中，<code>attrsIdxs</code> 作为单元素数组传入，其值为 <code>0</code>，表示 <code>attrs[0]</code> 将应用于索引从 <code>0</code> 开始的所有传输——即整个批次中的全部传输。</p>
+<p>最后，注意到我们将 <code>srcAccessOrder</code> 属性设置为了 <code>cudaMemcpySrcAccessOrderStream</code>。这意味着源数据将按常规的流顺序（Stream Order）被访问——换言之，该批量拷贝会等待流中先前操作这些源指针或目的指针的核函数全部完成后再读取源数据。</p>
+<p>下一个示例考察更复杂的异构（Heterogeneous）批量传输场景。</p>
+<p><strong>代码清单 5：结合临时主机内存到页锁定设备内存的异构批量传输示例</strong></p>
+<pre><code class="hljs language-c"><span class="hljs-built_in">std</span>::<span class="hljs-built_in">vector</span>&lt;<span class="hljs-type">void</span> *&gt; <span class="hljs-title function_">srcs</span><span class="hljs-params">(batch_size)</span>;
+<span class="hljs-built_in">std</span>::<span class="hljs-built_in">vector</span>&lt;<span class="hljs-type">void</span> *&gt; <span class="hljs-title function_">dsts</span><span class="hljs-params">(batch_size)</span>;
+<span class="hljs-built_in">std</span>::<span class="hljs-built_in">vector</span>&lt;<span class="hljs-type">size_t</span>&gt; <span class="hljs-title function_">sizes</span><span class="hljs-params">(batch_size)</span>;
+
+<span class="hljs-comment">// Allocate the src and dst buffers</span>
+<span class="hljs-keyword">for</span> (<span class="hljs-type">size_t</span> i = <span class="hljs-number">0</span>; i &lt; batch_size - <span class="hljs-number">10</span>; i++) {
+    cudaMallocHost(&amp;srcs[i], sizes[i]);
+    cudaMalloc(&amp;dsts[i], sizes[i]);
+}
+
+<span class="hljs-type">int</span> buffer[<span class="hljs-number">10</span>];
+
+<span class="hljs-keyword">for</span> (<span class="hljs-type">size_t</span> i = batch_size - <span class="hljs-number">10</span>; i &lt; batch_size; i++) {
+    srcs[i] = &amp;buffer[<span class="hljs-number">10</span> - (batch_size - i];
+    cudaMalloc(&amp;dsts[i], sizes[i]);
+}
+
+<span class="hljs-comment">// Setup attributes for this batch of copies</span>
+cudaMemcpyAttributes attrs[<span class="hljs-number">2</span>] = {};
+attrs[<span class="hljs-number">0</span>].srcAccessOrder = cudaMemcpySrcAccessOrderStream;
+attrs[<span class="hljs-number">1</span>].srcAccessOrder = cudaMemcpySrcAccessOrderDuringApiCall;
+
+<span class="hljs-type">size_t</span> attrsIdxs[<span class="hljs-number">2</span>];
+attrsIdxs[<span class="hljs-number">0</span>] = <span class="hljs-number">0</span>;
+attrsIdxs[<span class="hljs-number">1</span>] = batch_size - <span class="hljs-number">10</span>;
+
+<span class="hljs-comment">// Launch the batched memory transfer</span>
+cudaMemcpyBatchAsync(&amp;dsts[<span class="hljs-number">0</span>], &amp;srcs[<span class="hljs-number">0</span>], &amp;sizes[<span class="hljs-number">0</span>], batch_size,
+    &amp;attrs, &amp;attrsIdxs, <span class="hljs-number">2</span> <span class="hljs-comment">/*numAttrs*/</span>, nullptr <span class="hljs-comment">/*failIdx*/</span>, stream);
+</code></pre>
+<p>该示例包含两种不同类型的传输：前 <code>batch_size - 10</code> 项是从页锁定主机内存到页锁定设备内存的传输，后 10 项则是从一个主机栈数组到页锁定设备内存的传输。更关键的是，数组 <code>buffer</code> 不仅位于主机端，而且其生命周期仅限于当前作用域——它的地址属于所谓的<em>临时指针</em>（Ephemeral Pointer）。由于 <code>cudaMemcpyBatchAsync()</code> 是异步调用，在该 API 调用返回之后，此类指针可能已经失效。为了对这类临时指针安全地执行拷贝，必须将其属性中的 <code>srcAccessOrder</code> 设置为 <code>cudaMemcpySrcAccessOrderDuringApiCall</code>（确保驱动在 API 调用返回前即完成对源数据的读取或暂存）。</p>
+<p>此时我们配置了两个属性：第一个属性适用于索引从 <code>0</code> 开始且小于 <code>batch_size - 10</code> 的所有传输；第二个属性适用于索引从 <code>batch_size - 10</code> 开始且小于 <code>batch_size</code> 的所有传输。</p>
+<p>如果 <code>buffer</code> 数组并非在栈上分配，而是通过 <code>malloc</code> 从堆上分配，那么该数据就不再是临时的，其指针在被显式释放之前始终有效。在这种情形下，最优的拷贝暂存策略取决于底层硬件能力：如果系统支持硬件托管内存（Hardware Managed Memory）或支持 GPU 通过地址转换（Address Translation）对主机内存进行一致性访问，则采用流顺序（Stream Ordering）最为理想；反之，如果系统不具备这些能力，则立即暂存（Staging）传输数据最为合理。针对此类场景，应将属性的 <code>srcAccessOrder</code> 设为 <code>cudaMemcpyAccessOrderAny</code>，交由运行时根据平台架构自动择优。</p>
+<p><code>cudaMemcpyBatchAsync</code> 还允许程序员为源端和目的端提供物理位置提示（Location Hints），具体通过设置 <code>cudaMemcpyAttributes</code> 结构体中的源位置提示与目的位置提示字段来实现。这两个字段的类型均为 <code>cudaMemLocation</code>——该结构体包含位置类型与位置 ID，与使用 <code>cudaMemPrefetchAsync()</code> 向运行时提供预取提示时所采用的结构体完全一致。下面的代码示例展示了如何为“从指定 GPU 设备传输到主机特定 NUMA 节点”的批量拷贝配置位置提示：</p>
+<p><strong>代码清单 6：设置源端与目的端位置提示的示例</strong></p>
+<pre><code class="hljs language-c"><span class="hljs-comment">// Allocate the source and destination buffers</span>
+<span class="hljs-built_in">std</span>::<span class="hljs-built_in">vector</span>&lt;<span class="hljs-type">void</span> *&gt; <span class="hljs-title function_">srcs</span><span class="hljs-params">(batch_size)</span>;
+<span class="hljs-built_in">std</span>::<span class="hljs-built_in">vector</span>&lt;<span class="hljs-type">void</span> *&gt; <span class="hljs-title function_">dsts</span><span class="hljs-params">(batch_size)</span>;
+<span class="hljs-built_in">std</span>::<span class="hljs-built_in">vector</span>&lt;<span class="hljs-type">size_t</span>&gt; <span class="hljs-title function_">sizes</span><span class="hljs-params">(batch_size)</span>;
+
+<span class="hljs-comment">// cudaMemLocation structures we will use tp provide location hints</span>
+<span class="hljs-comment">// Device device_id</span>
+cudaMemLocation srcLoc = {cudaMemLocationTypeDevice, dev_id};
+
+<span class="hljs-comment">// Host with numa Node numa_id</span>
+cudaMemLocation dstLoc = {cudaMemLocationTypeHostNuma, numa_id};
+
+<span class="hljs-comment">// Allocate the src and dst buffers</span>
+<span class="hljs-keyword">for</span> (<span class="hljs-type">size_t</span> i = <span class="hljs-number">0</span>; i &lt; batch_size; i++) {
+    cudaMallocManaged(&amp;srcs[i], sizes[i]);
+    cudaMallocManaged(&amp;dsts[i], sizes[i]);
+
+    cudaMemPrefetchAsync(srcs[i], sizes[i], srcLoc, <span class="hljs-number">0</span>, stream);
+    cudaMemPrefetchAsync(dsts[i], sizes[i], dstLoc, <span class="hljs-number">0</span>, stream);
+    cudaMemsetAsync(srcs[i], sizes[i], stream);
+}
+
+<span class="hljs-comment">// Setup attributes for this batch of copies</span>
+cudaMemcpyAttributes attrs = {};
+
+<span class="hljs-comment">// These are managed memory pointers so Stream Order is appropriate</span>
+attrs.srcAccessOrder = cudaMemcpySrcAccessOrderStream;
+
+<span class="hljs-comment">// Now we can specify the location hints here.</span>
+attrs.srcLocHint = srcLoc;
+attrs.dstlocHint = dstLoc;
+
+<span class="hljs-comment">// All copies in the batch have same copy attributes.</span>
+<span class="hljs-type">size_t</span> attrsIdxs = <span class="hljs-number">0</span>;
+
+<span class="hljs-comment">// Launch the batched memory transfer</span>
+cudaMemcpyBatchAsync(&amp;dsts[<span class="hljs-number">0</span>], &amp;srcs[<span class="hljs-number">0</span>], &amp;sizes[<span class="hljs-number">0</span>], batch_size,
+    &amp;attrs, &amp;attrsIdxs, <span class="hljs-number">1</span> <span class="hljs-comment">/*numAttrs*/</span>, nullptr <span class="hljs-comment">/*failIdx*/</span>, stream);
+</code></pre>
+<p>最后一项需要说明的是用于提示倾向使用 SM 还是拷贝引擎（CE）来执行传输的标志字段（<code>cudaMemcpyAttributes::flags</code>，原文写作 <code>cudaMemcpyAttributesflags::flags</code>），其可选取值如下：</p>
+<ul>
+<li><code>cudaMemcpyFlagDefault</code>：默认行为。</li>
+<li><code>cudaMemcpyFlagPreferOverlapWithCompute</code>：提示系统优先使用拷贝引擎（CE）执行内存传输，以实现传输与计算的并发重叠。</li>
+</ul>
+<p>综上所述，关于 <code>cudaMemcpyBatchAsync</code> 的核心要点可以总结如下：</p>
+<ul>
+<li><code>cudaMemcpyBatchAsync</code>（及其三维变体 <code>cudaMemcpyBatch3DAsync</code>）允许程序员一次性指定一批内存传输，从而分摊每次传输的建立与派发开销。</li>
+<li>除了源指针、目的指针与传输大小之外，该函数还可以接收一个或多个内存拷贝属性，向运行时传达待传输内存的类型与源指针对应的流序访问约束、源端与目的地的物理位置提示，以及是否优先将传输与计算重叠（优先使用 CE 而非 SM）的调度提示。</li>
+<li>借助上述上下文信息，运行时能够最大限度地优化整批内存传输的执行效率。</li>
+</ul>
+<h2 id="316-环境变量environment-variables">3.1.6 环境变量（Environment Variables）</h2>
+<p>CUDA 提供了多种环境变量（参见第 5.2 节），能够在不重新编译代码的情况下影响程序执行行为与性能表现。若未显式设置，CUDA 会为这些环境变量采用合理的默认值；但在特定场景下——例如排查问题或追求极致性能时——往往需要根据具体应用进行针对性调整。</p>
+<p>例如，增大 <code>CUDA_DEVICE_MAX_CONNECTIONS</code> 环境变量的取值，有时是消除不同 CUDA 流中独立任务因<em>伪依赖</em>（False Dependencies）而被迫串行化的必要手段。当不同流共享相同的底层硬件资源（工作队列/连接通道）时，便可能引入此类伪依赖。建议开发者先使用默认值运行，仅在观察到明确的性能问题（例如不同 CUDA 流中的独立任务出现意外串行化，且无法归因于可用 SM 资源不足等其他因素）时，再探索调整该环境变量的影响。值得注意的是，在启用 MPS（Multi-Process Service）的情况下，该环境变量具有不同的（更低的）默认值。</p>
+<p>类似地，对于延迟敏感型应用（Latency-Sensitive Applications），将 <code>CUDA_MODULE_LOADING</code> 环境变量设置为 <code>EAGER</code> 通常更为理想，这样可以将模块加载（Module Loading）产生的全部开销前移至应用初始化阶段，避免其落入关键路径（Critical Phase）。当前的默认模式为延迟加载（Lazy Module Loading）。在默认模式下，也可以通过在应用初始化阶段添加各核函数的“预热（Warm-Up）”调用，强制模块提前加载，从而达到与 <code>EAGER</code> 模式相近的效果。</p>
+<p>有关各类 CUDA 环境变量的更多细节，请参阅“CUDA 环境变量（CUDA Environment Variables）”一节。强烈建议在<strong>启动应用程序之前</strong>设置新的环境变量值；试图在应用程序进程内部动态修改它们可能不会生效。</p>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../02-07-nvcc/"><span class="pager-dir">← 上一节 (2.7)</span><span class="pager-title">2.7 NVCC 编译器架构</span></a>
+        <a class="pager-card next" href="../03-02-advanced-kernel-programming/"><span class="pager-dir">下一节 (3.2) →</span><span class="pager-title">3.2 高级内核编程技术</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#311-cudalaunchkernelex">3.1.1 cudaLaunchKernelEx</a></li><li class="toc-h2"><a href="#312-启动线程块簇launching-clusters">3.1.2 启动线程块簇（Launching Clusters）</a></li><li class="toc-h3"><a href="#3121-使用-cudalaunchkernelex-启动-cluster">3.1.2.1 使用 cudaLaunchKernelEx 启动 Cluster</a></li><li class="toc-h3"><a href="#3122-将块视为簇blocks-as-clusters">3.1.2.2 将块视为簇（Blocks as Clusters）</a></li><li class="toc-h2"><a href="#313-深入理解流与事件more-on-streams-and-events">3.1.3 深入理解流与事件（More on Streams and Events）</a></li><li class="toc-h3"><a href="#3131-流优先级stream-priorities">3.1.3.1 流优先级（Stream Priorities）</a></li><li class="toc-h3"><a href="#3132-显式同步explicit-synchronization">3.1.3.2 显式同步（Explicit Synchronization）</a></li><li class="toc-h3"><a href="#3133-隐式同步implicit-synchronization">3.1.3.3 隐式同步（Implicit Synchronization）</a></li><li class="toc-h2"><a href="#314-程序化依赖核函数启动programmatic-dependent-kernel-launch">3.1.4 程序化依赖核函数启动（Programmatic Dependent Kernel Launch）</a></li><li class="toc-h2"><a href="#315-批量内存传输batched-memory-transfers">3.1.5 批量内存传输（Batched Memory Transfers）</a></li><li class="toc-h2"><a href="#316-环境变量environment-variables">3.1.6 环境变量（Environment Variables）</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

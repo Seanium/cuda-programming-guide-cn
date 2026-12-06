@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4.15 L2 缓存持久化控制（L2 Cache Control） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="cudaAccessPolicyWindow、Persisting vs Streaming 策略与流式吞吐优化" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/04-15-l2-cache-control/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link active" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">4.15 · 完整译文版</div>
+        <h1 class="chapter-title">4.15 L2 缓存持久化控制（L2 Cache Control）</h1>
+        <p class="chapter-subtitle">cudaAccessPolicyWindow、Persisting vs Streaming 策略与流式吞吐优化</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/04-15-l2-cache-control/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>当 CUDA 内核反复访问全局内存中的某一段数据区域时，这类数据访问可视为<strong>持久化访问（Persisting Access）</strong>；反之，如果某段数据仅被访问一次，则这类数据访问可视为<strong>流式访问（Streaming Access）</strong>。</p>
+<p>计算能力（Compute Capability）8.0 及以上的设备具备影响数据在 L2 缓存中驻留策略的能力，从而有望为全局内存访问提供更高的带宽和更低的延迟。</p>
+<p>该功能主要通过两套 API 向开发者暴露：</p>
+<ul>
+<li><strong>CUDA Runtime API</strong>（自 CUDA 11.0 起引入）：提供对 L2 缓存持久化行为的编程级控制。</li>
+<li><strong>libcu++ 库中的 <code>cuda::annotated_ptr</code> API</strong>（自 CUDA 11.5 起引入）：在 CUDA 内核中通过为指针注解内存访问属性，实现类似的效果。</li>
+</ul>
+<p>下文将重点介绍 CUDA Runtime API。有关 <code>cuda::annotated_ptr</code> 方式的详细信息，请参阅 libcu++ 官方文档。</p>
+<h2 id="4151-为持久化访问预留-l2-缓存">4.15.1 为持久化访问预留 L2 缓存</h2>
+<p>可以将 L2 缓存中的一部分容量专门预留（Set-Aside）出来，用于全局内存的持久化数据访问。持久化访问对该部分预留的 L2 缓存享有优先使用权；而对全局内存的普通（Normal）访问或流式（Streaming）访问，仅在持久化访问未使用该预留区域时才能利用这部分 L2 缓存。</p>
+<p>在硬件允许的上限范围内，可以通过如下方式调整用于持久化访问的 L2 缓存预留大小：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-built_in">cudaGetDeviceProperties</span>(&amp;prop, device_id);
+<span class="hljs-type">size_t</span> size = <span class="hljs-built_in">min</span>(<span class="hljs-built_in">int</span>(prop.l2CacheSize * <span class="hljs-number">0.75</span>), prop.persistingL2CacheMaxSize);
+<span class="hljs-built_in">cudaDeviceSetLimit</span>(cudaLimitPersistingL2CacheSize, size); <span class="hljs-comment">/* set-aside 3/4 of L2 cache for persisting accesses or the max allowed*/</span>
+</code></pre>
+<p>当 GPU 配置为多实例 GPU（Multi-Instance GPU，MIG）模式时，L2 缓存预留功能会被禁用。</p>
+<p>当使用多进程服务（Multi-Process Service，MPS）时，无法通过 <code>cudaDeviceSetLimit</code> 修改 L2 缓存的预留大小。此时，只能在启动 MPS 服务器时通过环境变量 <code>CUDA_DEVICE_DEFAULT_PERSISTING_L2_CACHE_PERCENTAGE_LIMIT</code> 来指定预留大小。</p>
+<h2 id="4152-持久化访问的-l2-策略">4.15.2 持久化访问的 L2 策略</h2>
+<p><strong>访问策略窗口（Access Policy Window）</strong>指定了一段连续的全局内存区域，以及落在该区域内的访存在 L2 缓存中的持久化属性。</p>
+<p>下面的代码示例展示了如何通过 CUDA Stream 设置 L2 持久化访问窗口。</p>
+<p><strong>CUDA Stream 示例</strong></p>
+<pre><code class="hljs language-cpp">cudaStreamAttrValue stream_attribute;                                         <span class="hljs-comment">// Stream level attributes data structure</span>
+stream_attribute.accessPolicyWindow.base_ptr  = <span class="hljs-keyword">reinterpret_cast</span>&lt;<span class="hljs-type">void</span>*&gt;(ptr); <span class="hljs-comment">// Global Memory data pointer</span>
+stream_attribute.accessPolicyWindow.num_bytes = num_bytes;                    <span class="hljs-comment">// Number of bytes for persistence access.</span>
+                                                                              <span class="hljs-comment">// (Must be less than cudaDeviceProp::accessPolicyMaxWindowSize)</span>
+stream_attribute.accessPolicyWindow.hitRatio  = <span class="hljs-number">0.6</span>;                          <span class="hljs-comment">// Hint for cache hit ratio</span>
+stream_attribute.accessPolicyWindow.hitProp   = cudaAccessPropertyPersisting; <span class="hljs-comment">// Type of access property on cache hit</span>
+stream_attribute.accessPolicyWindow.missProp  = cudaAccessPropertyStreaming;  <span class="hljs-comment">// Type of access property on cache miss.</span>
+
+<span class="hljs-comment">//Set the attributes to a CUDA stream of type cudaStream_t</span>
+<span class="hljs-built_in">cudaStreamSetAttribute</span>(stream, cudaStreamAttributeAccessPolicyWindow, &amp;stream_attribute);
+</code></pre>
+<p>随后，当某个内核在该 CUDA <code>stream</code> 中执行时，落在全局内存范围 <code>[ptr..ptr+num_bytes)</code> 内的访存相比其他全局内存位置的访存，更有可能持久化驻留在 L2 缓存中。</p>
+<p>L2 持久化策略同样可以针对 CUDA Graph 的内核节点（Kernel Node）进行设置，如下例所示：</p>
+<p><strong>CUDA GraphKernelNode 示例</strong></p>
+<pre><code class="hljs language-cpp">cudaKernelNodeAttrValue node_attribute;                                     <span class="hljs-comment">// Kernel level attributes data structure</span>
+node_attribute.accessPolicyWindow.base_ptr  = <span class="hljs-keyword">reinterpret_cast</span>&lt;<span class="hljs-type">void</span>*&gt;(ptr); <span class="hljs-comment">// Global Memory data pointer</span>
+node_attribute.accessPolicyWindow.num_bytes = num_bytes;                    <span class="hljs-comment">// Number of bytes for persistence access.</span>
+                                                                            <span class="hljs-comment">// (Must be less than cudaDeviceProp::accessPolicyMaxWindowSize)</span>
+node_attribute.accessPolicyWindow.hitRatio  = <span class="hljs-number">0.6</span>;                          <span class="hljs-comment">// Hint for cache hit ratio</span>
+node_attribute.accessPolicyWindow.hitProp   = cudaAccessPropertyPersisting; <span class="hljs-comment">// Type of access property on cache hit</span>
+node_attribute.accessPolicyWindow.missProp  = cudaAccessPropertyStreaming;  <span class="hljs-comment">// Type of access property on cache miss.</span>
+
+<span class="hljs-comment">//Set the attributes to a CUDA Graph Kernel node of type cudaGraphNode_t</span>
+<span class="hljs-built_in">cudaGraphKernelNodeSetAttribute</span>(node, cudaKernelNodeAttributeAccessPolicyWindow, &amp;node_attribute);
+</code></pre>
+<p>参数 <code>hitRatio</code> 用于指定获得 <code>hitProp</code> 属性的访存比例。在上述两个示例中，落在全局内存区域 <code>[ptr..ptr+num_bytes)</code> 内的访存有 60% 会被赋予持久化（Persisting）属性，而其余 40% 会被赋予流式（Streaming）属性。具体哪些访存会被归类为持久化（即 <code>hitProp</code>）是随机决定的，其概率近似等于 <code>hitRatio</code>；具体的概率分布取决于硬件微架构以及内存区域范围。</p>
+<p>例如，假设 L2 预留缓存大小为 16 KB，而 <code>accessPolicyWindow</code> 中的 <code>num_bytes</code> 为 32 KB：</p>
+<ul>
+<li>当 <code>hitRatio</code> 设为 0.5 时，硬件会从 32 KB 的窗口中随机挑选出 16 KB 标记为持久化，并缓存在 L2 预留缓存区域中。</li>
+<li>当 <code>hitRatio</code> 设为 1.0 时，硬件会尝试将整个 32 KB 窗口都缓存进 L2 预留缓存区域。由于预留区域小于窗口容量，缓存行将不断被驱逐，以便在 L2 预留区域中仅保留这 32 KB 数据中最近使用（Most Recently Used）的 16 KB。</li>
+</ul>
+<p>因此，合理设置 <code>hitRatio</code> 可以避免缓存行颠簸（Thrashing），并从整体上减少数据进出 L2 缓存的搬运量。</p>
+<p>小于 1.0 的 <code>hitRatio</code> 还可以用来手动控制不同并发 CUDA Stream 中的多个 <code>accessPolicyWindow</code> 各自在 L2 中缓存的数据量。例如，假设 L2 预留缓存大小为 16 KB，两个分别位于不同 CUDA Stream 中的并发内核各自配置了一个 16 KB 的 <code>accessPolicyWindow</code>：如果两者的 <code>hitRatio</code> 均为 1.0，它们在争抢共享的 L2 预留资源时可能会互相驱逐对方的缓存行；而如果将两个 <code>accessPolicyWindow</code> 的 <code>hitRatio</code> 均设为 0.5，则它们驱逐自身或对方持久化缓存行的可能性都会显著降低。</p>
+<h2 id="4153-l2-访问属性">4.15.3 L2 访问属性</h2>
+<p>针对不同的全局内存数据访问，CUDA 定义了三种访问属性（Access Properties）：</p>
+<ul>
+<li><code>cudaAccessPropertyStreaming</code>：带有流式属性的访存不太可能长期驻留在 L2 缓存中，因为这类访存对应的缓存行会被优先驱逐。</li>
+<li><code>cudaAccessPropertyPersisting</code>：带有持久化属性的访存更有可能驻留在 L2 缓存中，因为这类访存对应的缓存行会被优先保留在 L2 缓存的预留区域内。</li>
+<li><code>cudaAccessPropertyNormal</code>：该访问属性会强制将先前施加的持久化访问属性重置为正常状态。前序 CUDA 内核产生的带有持久化属性的访存，在其预期使用结束后可能仍会在 L2 缓存中滞留很长时间。这种“使用后仍持久驻留（Persistence-After-Use）”的现象，会压缩后续不使用持久化属性的内核所能支配的 L2 缓存容量。通过 <code>cudaAccessPropertyNormal</code> 属性重置访问策略窗口，可以清除先前访问的持久化（优先保留）状态，使其恢复到如同未设置任何访问属性时的普通状态。</li>
+</ul>
+<h2 id="4154-l2-持久化示例">4.15.4 L2 持久化示例</h2>
+<p>下面的完整示例演示了如何为持久化访问预留 L2 缓存、如何通过 CUDA Stream 在多个内核中利用该 L2 预留缓存，以及如何在使用完毕后重置 L2 缓存：</p>
+<pre><code class="hljs language-cpp">cudaStream_t stream;
+<span class="hljs-built_in">cudaStreamCreate</span>(&amp;stream);                                                                  <span class="hljs-comment">// Create CUDA stream</span>
+
+cudaDeviceProp prop;                                                                        <span class="hljs-comment">// CUDA device properties variable</span>
+<span class="hljs-built_in">cudaGetDeviceProperties</span>( &amp;prop, device_id);                                                 <span class="hljs-comment">// Query GPU properties</span>
+<span class="hljs-type">size_t</span> size = <span class="hljs-built_in">min</span>( <span class="hljs-built_in">int</span>(prop.l2CacheSize * <span class="hljs-number">0.75</span>) , prop.persistingL2CacheMaxSize );
+<span class="hljs-built_in">cudaDeviceSetLimit</span>( cudaLimitPersistingL2CacheSize, size);                                  <span class="hljs-comment">// set-aside 3/4 of L2 cache for persisting accesses or the max allowed</span>
+
+<span class="hljs-type">size_t</span> window_size = <span class="hljs-built_in">min</span>(prop.accessPolicyMaxWindowSize, num_bytes);                        <span class="hljs-comment">// Select minimum of user defined num_bytes and max window size.</span>
+
+cudaStreamAttrValue stream_attribute;                                                       <span class="hljs-comment">// Stream level attributes data structure</span>
+stream_attribute.accessPolicyWindow.base_ptr  = <span class="hljs-keyword">reinterpret_cast</span>&lt;<span class="hljs-type">void</span>*&gt;(data1);               <span class="hljs-comment">// Global Memory data pointer</span>
+stream_attribute.accessPolicyWindow.num_bytes = window_size;                                <span class="hljs-comment">// Number of bytes for persistence access</span>
+stream_attribute.accessPolicyWindow.hitRatio  = <span class="hljs-number">0.6</span>;                                        <span class="hljs-comment">// Hint for cache hit ratio</span>
+stream_attribute.accessPolicyWindow.hitProp   = cudaAccessPropertyPersisting;               <span class="hljs-comment">// Persistence Property</span>
+stream_attribute.accessPolicyWindow.missProp  = cudaAccessPropertyStreaming;                <span class="hljs-comment">// Type of access property on cache miss</span>
+
+<span class="hljs-built_in">cudaStreamSetAttribute</span>(stream, cudaStreamAttributeAccessPolicyWindow, &amp;stream_attribute);   <span class="hljs-comment">// Set the attributes to a CUDA Stream</span>
+
+<span class="hljs-keyword">for</span>(<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; <span class="hljs-number">10</span>; i++) {
+    cuda_kernelA&lt;&lt;&lt;grid_size,block_size,<span class="hljs-number">0</span>,stream&gt;&gt;&gt;(data1);                                 <span class="hljs-comment">// This data1 is used by a kernel multiple times</span>
+}                                                                                           <span class="hljs-comment">// [data1 + num_bytes) benefits from L2 persistence</span>
+cuda_kernelB&lt;&lt;&lt;grid_size,block_size,<span class="hljs-number">0</span>,stream&gt;&gt;&gt;(data1);                                     <span class="hljs-comment">// A different kernel in the same stream can also benefit</span>
+                                                                                            <span class="hljs-comment">// from the persistence of data1</span>
+
+stream_attribute.accessPolicyWindow.num_bytes = <span class="hljs-number">0</span>;                                          <span class="hljs-comment">// Setting the window size to 0 disable it</span>
+<span class="hljs-built_in">cudaStreamSetAttribute</span>(stream, cudaStreamAttributeAccessPolicyWindow, &amp;stream_attribute);   <span class="hljs-comment">// Overwrite the access policy attribute to a CUDA Stream</span>
+<span class="hljs-built_in">cudaCtxResetPersistingL2Cache</span>();                                                            <span class="hljs-comment">// Remove any persistent lines in L2</span>
+
+cuda_kernelC&lt;&lt;&lt;grid_size,block_size,<span class="hljs-number">0</span>,stream&gt;&gt;&gt;(data2);                                     <span class="hljs-comment">// data2 can now benefit from full L2 in normal mode</span>
+</code></pre>
+<h2 id="4155-将-l2-访问重置为正常状态">4.15.5 将 L2 访问重置为正常状态</h2>
+<p>前序 CUDA 内核留下的持久化 L2 缓存行，在其使用结束后可能会继续长时间驻留在 L2 中。因此，及时将 L2 缓存重置回正常状态，对于让后续的流式访问或普通访存能够以正常优先级充分利用 L2 缓存至关重要。可以通过以下三种方式将持久化访问重置为正常状态：</p>
+<ul>
+<li>使用 <code>cudaAccessPropertyNormal</code> 访问属性，对先前的持久化内存区域进行重置。</li>
+<li>调用 <code>cudaCtxResetPersistingL2Cache()</code>，将 L2 中所有持久化缓存行一次性重置为正常状态。</li>
+<li>未被再次触及的持久化缓存行<strong>最终</strong>会自动重置为正常状态。但强烈不建议依赖自动重置机制，因为自动重置发生所需的时间长度是不确定的。</li>
+</ul>
+<h2 id="4156-管理-l2-预留缓存的利用率">4.15.6 管理 L2 预留缓存的利用率</h2>
+<p>在不同 CUDA Stream 中并发执行的多个 CUDA 内核，各自可能绑定了不同的访问策略窗口。然而，L2 缓存的预留区域是由所有并发执行的 CUDA 内核共享的。因此，该预留区域的净占用量等于所有并发内核各自使用量之和。一旦持久化访问的总数据量超过 L2 预留缓存的容量上限，将访存标记为持久化所带来的收益就会随之衰减。</p>
+<p>为了有效管理 L2 预留缓存的利用率，应用程序必须统筹考虑以下因素：</p>
+<ul>
+<li>L2 预留缓存的容量大小。</li>
+<li>可能并发执行的 CUDA 内核集合。</li>
+<li>所有可能并发执行的 CUDA 内核各自对应的访问策略窗口。</li>
+<li>何时以及采用何种方式执行 L2 重置，以便让普通访问或流式访问重新以同等优先级使用先前预留的 L2 缓存。</li>
+</ul>
+<h2 id="4157-查询-l2-缓存属性">4.15.7 查询 L2 缓存属性</h2>
+<p>与 L2 缓存控制相关的硬件属性包含在 <code>cudaDeviceProp</code> 结构体中，可通过 CUDA Runtime API 函数 <code>cudaGetDeviceProperties</code> 查询。</p>
+<p>相关的 CUDA 设备属性包括：</p>
+<ul>
+<li><code>l2CacheSize</code>：GPU 上可用的 L2 缓存总容量。</li>
+<li><code>persistingL2CacheMaxSize</code>：可为持久化内存访问预留的 L2 缓存最大容量。</li>
+<li><code>accessPolicyMaxWindowSize</code>：访问策略窗口允许设置的最大字节数。</li>
+</ul>
+<h2 id="4158-控制持久化内存访问的-l2-预留大小">4.15.8 控制持久化内存访问的 L2 预留大小</h2>
+<p>用于持久化内存访问的 L2 预留缓存大小，可通过 CUDA Runtime API 函数 <code>cudaDeviceGetLimit</code> 查询，并通过 <code>cudaDeviceSetLimit</code> 以 <code>cudaLimit</code> 枚举值的形式进行设置。该限额允许设置的最大值为 <code>cudaDeviceProp::persistingL2CacheMaxSize</code>。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">enum</span> <span class="hljs-title class_">cudaLimit</span> {
+    <span class="hljs-comment">/* other fields not shown */</span>
+    cudaLimitPersistingL2CacheSize
+};
+</code></pre>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../04-14-cluster-launch-control/"><span class="pager-dir">← 上一节 (4.14)</span><span class="pager-title">4.14 Cluster Launch Control</span></a>
+        <a class="pager-card next" href="../04-16-memory-sync-domains/"><span class="pager-dir">下一节 (4.16) →</span><span class="pager-title">4.16 内存同步域</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#4151-为持久化访问预留-l2-缓存">4.15.1 为持久化访问预留 L2 缓存</a></li><li class="toc-h2"><a href="#4152-持久化访问的-l2-策略">4.15.2 持久化访问的 L2 策略</a></li><li class="toc-h2"><a href="#4153-l2-访问属性">4.15.3 L2 访问属性</a></li><li class="toc-h2"><a href="#4154-l2-持久化示例">4.15.4 L2 持久化示例</a></li><li class="toc-h2"><a href="#4155-将-l2-访问重置为正常状态">4.15.5 将 L2 访问重置为正常状态</a></li><li class="toc-h2"><a href="#4156-管理-l2-预留缓存的利用率">4.15.6 管理 L2 预留缓存的利用率</a></li><li class="toc-h2"><a href="#4157-查询-l2-缓存属性">4.15.7 查询 L2 缓存属性</a></li><li class="toc-h2"><a href="#4158-控制持久化内存访问的-l2-预留大小">4.15.8 控制持久化内存访问的 L2 预留大小</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

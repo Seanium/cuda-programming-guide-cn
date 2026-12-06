@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4.6 细粒度同步（Fine-Grained Synchronization） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="CC 10.7 Sentinel 与 TMA 数据有效性报告、layout::v1 mbarrier、Scoped Atomics 与无锁并发" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/04-06-fine-grained-synchronization/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link active" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">4.6 · 完整译文版</div>
+        <h1 class="chapter-title">4.6 细粒度同步（Fine-Grained Synchronization）</h1>
+        <p class="chapter-subtitle">CC 10.7 Sentinel 与 TMA 数据有效性报告、layout::v1 mbarrier、Scoped Atomics 与无锁并发</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/04-06-fine-grained-synchronization/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p><em>细粒度同步</em>（Fine-Grained Synchronization）允许消费者通过直接检查数据本身来判断其输入的每一个分块（Tile）是否已经就绪，而无需等待标志位（Flag）或整个生产者网格（Producer Grid）执行完成。在本章中，<em>分块</em>（Tile）指消费者线程块作为一个整体单元加载并使用的输入数据子集。因此，每个消费者线程块只要其所需分块一经就绪即可立即投入计算，与此同时生产者可以继续处理其余分块。这种机制能够有效降低由多个短依赖核函数组成的执行链中的核间交接延迟（Handoff Latency）。</p>
+<p>该协议使用一种被称为<em>哨兵</em>（Sentinel）的保留位模式（Reserved Bit Pattern）来标记尚未被写入的数据。缓冲区首先会被初始化为该哨兵值；随后生产者用最终输出值将其覆盖，且这些输出值的位模式绝不会与哨兵匹配；消费者则在加载输入分块时同步检查是否存在哨兵。生产者还必须遵守第 4.6.4.3 节规定的存储规则，从而确保检查未发现哨兵的分块可以被安全地视为已完成写入。</p>
+<p>本章阐述基于 <em>TMA 数据有效性报告</em>（TMA Data Validity Reporting）的实现方式，该特性适用于计算能力（Compute Capability）10.7 的设备。批量异步拷贝（Bulk-Asynchronous Copy）在将数据从全局内存传输到共享内存的过程中，能够实时检查数据是否包含哨兵，并通过采用 <code>layout::v1</code> 格式初始化的共享内存屏障（Shared Memory Barrier）上报检查结果，从而将“拷贝完成”与“数据就绪”区分开来。如果拷贝上报发现了哨兵，消费者必须重新发起该拷贝；硬件不会自动执行重试。</p>
+<p>只要生产者在消费者等待期间能够持续取得前向进展（Make Progress），该协议既可用于协调相互独立的核函数，也可用于协调融合核函数（Fused Kernel）或持久化核函数（Persistent Kernel）内部的线程块。当生产者使用作用域覆盖两张 GPU 的内存操作（参见第 3.2.3 节）向消费者 GPU 显存中的缓冲区写入数据时，该协议同样适用于跨 GPU 场景。本章聚焦于位于同一张 GPU 上的生产者与消费者。本章示例在同一 GPU 上依次运行初始化核函数、生产者核函数与消费者核函数，并借助程序化依赖启动（Programmatic Dependent Launch，PDL）让后两者重叠执行。该方案的性能收益依赖于这种重叠执行，但其正确性并不依赖于此（参见第 4.6.5 节）。</p>
+<h2 id="461-定义definitions">4.6.1 定义（Definitions）</h2>
+<p>本章通篇使用以下术语。</p>
+<p><strong>分块（Tile）：</strong> 分块是输入数据的一个子集（例如矩阵中的一个子块），由消费者线程块作为一个整体单元加载并使用。此处的通用含义不同于 CUDA Tile 编程模型中的 Tile 概念（参见第 1.2.2.3.1 节）。</p>
+<p><strong>哨兵（Sentinel）：</strong> 哨兵是一种保留位模式，用于标记生产者尚未写入的数据。缓冲区会预先以哨兵值初始化，而生产者绝不会将哨兵作为计算结果写入缓冲区。具体的哨兵值由报告机制决定（参见第 4.6.4.1 节）。</p>
+<p><strong>报告机制（Report Mechanism）：</strong> 报告机制决定了从全局内存到共享内存的批量异步拷贝是否以及如何检查其所拷贝的数据。拷贝操作在 PTX 中通过限定符、或在 <code>cuda::ptx</code> 中通过函数参数指定报告机制。除 <code>.mbarrier::report::disabled</code> 之外的所有报告机制均属于有效性报告机制（Validity Report Mechanism），它同时规定了哨兵位模式以及拷贝检查源数据的粒度（参见表 15）。</p>
+<p><strong>v1 布局（Layout v1）：</strong> Layout v1 是 PTX <code>mbarrier</code> 对象的 <code>layout::v1</code> 格式。采用该格式的屏障会存储一份载荷报告（Payload Report），并允许其主阶段（Primary Phase）与条件阶段（Conditional Phase）相互独立地推进。启用有效性报告机制的拷贝操作必须由 <code>layout::v1</code> 屏障进行跟踪。</p>
+<p><strong>触发报告操作（Report-On Operation）：</strong> 触发报告操作用于在共享内存屏障的载荷报告中记录信息。当启用有效性报告机制的拷贝所检查的某个元素与哨兵匹配时，硬件会对跟踪该拷贝的屏障执行一次触发报告操作。</p>
+<p><strong>载荷报告（Payload Report）：</strong> 载荷报告是 <code>layout::v1</code> 屏障为每个主阶段存储的信息，由报告谓词（Report Predicate）和报告值（Report Value）组成。在每个阶段开始时，载荷报告为零；当该阶段所跟踪的某个操作执行了触发报告操作后，载荷报告变为非零。</p>
+<p><strong>主阶段与条件阶段（Primary Phase and Conditional Phase）：</strong> 无论采用何种布局，每个 PTX <code>mbarrier</code> 对象都拥有一个主阶段和一个条件阶段。当待到达计数（Pending Arrival Count）与事务字节计数（Transaction Count）均降为零时，主阶段向前推进。在 <code>layout::v1</code> 屏障中，仅当载荷报告为零时，条件阶段才会随主阶段一同推进（参见第 4.6.3.1 节）。</p>
+<p><strong>报告谓词（Report Predicate）：</strong> 报告谓词是载荷报告的组成部分，由针对主阶段的等待操作返回，且仅当等待返回 <code>true</code> 时才有意义。此时若返回值为 <code>true</code>，则表明该已完成阶段所跟踪的至少一个操作执行了触发报告操作（例如某次拷贝检测到了哨兵）。</p>
+<h2 id="462-背景background">4.6.2 背景（Background）</h2>
+<p>在典型的生产者-消费者流水线中，生产者核函数将数据（例如张量）写入全局内存，消费者核函数再将其读出。表 14 总结了用于对这两个核函数进行定序的几种机制。</p>
+<p>在普通的<strong>流定序（Stream Ordering）</strong>下，消费者直到生产者完全结束且其全部写操作对外可见后才会启动。这是最简单、同时也是粒度最粗的同步方式：消费者必须等待最后一个生产者线程块执行完毕，且消费者的启动延迟与初始化准备工作会完全暴露在关键路径上。</p>
+<p><strong>程序化依赖启动（Programmatic Dependent Launch，PDL）</strong>允许消费者提前启动，在生产者仍在运行期间先行执行其初始化准备工作。然而，数据依赖仍然是在整个网格（Grid）的粒度上解析的：消费者中的 <code>cudaGridDependencySynchronize()</code> 只有在整个生产者网格执行完毕且其所有内存操作均已对外可见后才会返回。</p>
+<p><strong>标志位协议（Flag Protocol）</strong>能够在两个核函数并发运行的同时，在单个线程块之间解析数据依赖。生产者先写入一个分块，执行一次设备作用域（Device-Scope）的释放栅栏（Release Fence）以确保分块数据在标志位之前对外可见（参见第 3.2.3 节），随后写入标志位；消费者以获取语义（Acquire Semantics）轮询该标志位，待标志位就绪后再加载分块数据。因此，其关键路径包含一次内存栅栏以及两次串行依赖的内存往返（Memory Round Trips）。</p>
+<p><strong>细粒度同步（Fine-Grained Synchronization）</strong>保留了标志位协议的分块级（Per-Tile）粒度，同时彻底消除了内存栅栏与标志位本身。消费者那次未检测到哨兵的数据加载操作本身就是交付有效数据的加载操作，因此核间交接仅需一次内存往返而非两次。作为交换，缓冲区在每次复用前都必须预先填充哨兵值，且生产者必须遵守一组简洁的写入规则（参见第 4.6.4.3 节）。</p>
+<p><strong>表 14：生产者-消费者核函数定序机制对比</strong></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>机制（Mechanism）</th>
+<th>消费者等待的条件（Consumer Waits For）</th>
+<th>同步粒度（Granularity）</th>
+<th>前置要求（Requirements）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>流定序（Stream ordering）</td>
+<td>生产者网格执行完成并刷出内存，随后再启动消费者网格</td>
+<td>网格（Grid）</td>
+<td>无</td>
+</tr>
+<tr>
+<td>程序化依赖启动（Programmatic dependent launch）</td>
+<td>整个生产者网格完成且其写入对外可见，在消费者中通过 <code>cudaGridDependencySynchronize()</code> 观测</td>
+<td>网格（Grid）</td>
+<td>消费者以程序化流串行化（Programmatic Stream Serialization）属性启动</td>
+</tr>
+<tr>
+<td>标志位协议（Flag protocol）</td>
+<td>生产者在释放栅栏之后写入的标志位</td>
+<td>分块（Tile）</td>
+<td>生产者在消费者等待时能够取得前向进展；每个分块配有一个标志位</td>
+</tr>
+<tr>
+<td>细粒度同步（Fine-grained synchronization）</td>
+<td>数据本身不再持有哨兵位模式</td>
+<td>分块（Tile）</td>
+<td>生产者在消费者等待时能够取得前向进展；缓冲区已用哨兵初始化；生产者遵守第 4.6.4.3 节规则</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="463-tma-数据有效性报告tma-data-validity-reporting">4.6.3 TMA 数据有效性报告（TMA Data Validity Reporting）</h2>
+<p>为了使用细粒度同步，消费者需要通过指定有效性报告机制的批量异步拷贝，将每个分块从全局内存加载到共享内存。该拷贝既可以是一维的 <code>cp.async.bulk</code>，也可以是使用张量映射（Tensor Map）的 <code>cp.async.bulk.tensor</code>（参见第 4.13.2.2 节）。如果拷贝所检查的任一元素匹配哨兵位模式，硬件就会对跟踪该拷贝的共享内存屏障执行一次触发报告操作。屏障将该事件记录在载荷报告中，使等待中的线程能够在得知拷贝完成的同时观测到有效性结果。注意，数据仍然会被写入共享内存；报告仅仅告知核函数此时不得使用这些数据。</p>
+<p><code>.report_mechanism</code> 限定符仅支持从全局内存到共享内存的拷贝方向。它要求 PTX ISA 9.4 或更高版本，以及计算能力 10.7 的家族特定编译目标 <code>sm_107f</code>、架构特定编译目标 <code>sm_107a</code>，或同一家族的后续目标（参见第 5.1.2.2 节）。libcu++ 的 <code>cuda::ptx</code> 命名空间通过接受报告机制参数的 <code>cuda::ptx::cp_async_bulk</code> 与 <code>cuda::ptx::cp_async_bulk_tensor</code> 额外重载暴露了该特性。表 15 列出了全部可用的报告机制。</p>
+<p><strong>表 15：TMA 数据有效性报告机制列表</strong></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>PTX 限定符（PTX Qualifier）</th>
+<th><code>cuda::ptx</code> 常量（<code>cuda::ptx</code> Constant）</th>
+<th>哨兵值（Sentinel）</th>
+<th>检查粒度（Inspection）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>.mbarrier::report::disabled</code>（默认）</td>
+<td><code>mbarrier_report_disabled</code>（仅限 <code>cp_async_bulk_tensor</code>）</td>
+<td>无</td>
+<td>无</td>
+</tr>
+<tr>
+<td><code>.mbarrier::report::validity::per_16bytes::80000000</code></td>
+<td><code>mbarrier_report_valid_per_16bytes_80000000</code></td>
+<td><code>0x80000000</code>（32 位 <code>-0.0</code>）</td>
+<td>每个对齐的 16 字节块采样一个元素</td>
+</tr>
+<tr>
+<td><code>.mbarrier::report::validity::per_16bytes::8000</code></td>
+<td><code>mbarrier_report_valid_per_16bytes_8000</code></td>
+<td><code>0x8000</code>（16 位 <code>-0.0</code>）</td>
+<td>每个对齐的 16 字节块采样一个元素</td>
+</tr>
+<tr>
+<td><code>.mbarrier::report::validity::per_16bytes::80</code></td>
+<td><code>mbarrier_report_valid_per_16bytes_80</code></td>
+<td><code>0x80</code>（8 位 <code>-0.0</code>）</td>
+<td>每个对齐的 16 字节块采样一个元素</td>
+</tr>
+<tr>
+<td><code>.mbarrier::report::validity::per_16bytes::8</code></td>
+<td><code>mbarrier_report_valid_per_16bytes_8</code></td>
+<td><code>0x8</code>（4 位 <code>-0.0</code>）</td>
+<td>每个对齐的 16 字节块采样一个元素</td>
+</tr>
+<tr>
+<td><code>.mbarrier::report::validity::per_element::ff</code></td>
+<td><code>mbarrier_report_valid_per_element_ff</code></td>
+<td><code>0xFF</code>（8 位 NaN）或 <code>0xF</code>（4 位全 1）</td>
+<td>检查每一个元素</td>
+</tr>
+</tbody>
+</table></div>
+<p>在每 16 字节（per-16-byte）报告机制下，拷贝会对源数据中每一个对齐的 16 字节块（Chunk）采样一个元素并与哨兵模式进行比较。因此，生产者必须将每个 16 字节块作为一个整体单元写入（参见第 4.6.4.3 节）。相比之下，<code>per_element::ff</code> 机制会逐一检查每一个元素，因此不依赖生产者以完整 16 字节块为单位执行写入。</p>
+<h3 id="4631-屏障布局与阶段barrier-layout-and-phases">4.6.3.1 屏障布局与阶段（Barrier Layout and Phases）</h3>
+<p>任何使用有效性报告机制的拷贝操作，都必须由采用 PTX <code>mbarrier</code> 对象 <code>layout::v1</code> 格式初始化的共享内存屏障来跟踪。每个屏障都具备主阶段与条件阶段。默认格式 <code>layout::v0</code> 仅跟踪第 4.11.6 节所述的待到达计数与事务字节计数，其两个阶段始终同步推进。<code>layout::v1</code> 在此基础上为每个主阶段额外存储一份载荷报告，并允许两个阶段分离推进：</p>
+<ul>
+<li>当待到达计数与事务字节计数同时归零时，<strong>主阶段</strong>向前推进。对于由该屏障跟踪的拷贝而言，主阶段完成意味着全部字节已经落地至共享内存。</li>
+<li>仅当即将完成的这一主阶段的载荷报告为零——即该阶段所跟踪的所有操作均未执行触发报告操作——<strong>条件阶段</strong>才会与主阶段一同推进。如果某次拷贝上报了哨兵，则主阶段推进而条件阶段保持不推进。每个新的主阶段启动时，其载荷报告均归零。</li>
+</ul>
+<p><code>mbarrier.test_wait</code> 与 <code>mbarrier.try_wait</code> 指令通过 <code>.phase_type::primary</code> 或 <code>.phase_type::conditional</code> 限定符选择所要观测的阶段。等待主阶段还会额外返回一个报告谓词，当载荷报告非零时该谓词为 <code>true</code>。需要注意，该谓词仅表明该阶段所跟踪的至少一次拷贝匹配了哨兵模式，而不会指明具体是哪一次拷贝触发了报告。因此，如果需要区分多次拷贝各自的结果，应当使用独立的屏障分别跟踪它们。</p>
+<p>这两个阶段天然对应消费者线程块中的两类角色：</p>
+<ul>
+<li><strong>负责重发拷贝的线程</strong>等待主阶段。若返回的报告谓词被置位，说明数据尚未就绪；该线程随即用预期字节数重新武装（Arm）屏障、重新发起拷贝，并以翻转后的奇偶相位（Parity）等待下一个主阶段。</li>
+<li><strong>负责对数据执行计算的线程</strong>等待条件阶段。由于拷贝上报哨兵时条件阶段的奇偶相位不会发生变化，无论拷贝被重发多少次，这些计算线程都始终等待同一个奇偶相位，并仅在某次拷贝带回全部有效数据时被一次性释放。</li>
+</ul>
+<p>在 libcu++ 中，这类屏障通过 <code>cuda::ptx::mbarrier_init(cuda::ptx::layout_v1, ...)</code> 创建（参见 libcu++ 的 <code>mbarrier_init</code> 文档）。封装接口 <code>cuda::ptx::mbarrier_try_wait_parity</code> 与 <code>cuda::ptx::mbarrier_test_wait_parity</code> 既可以传入 <code>cuda::ptx::mbarrier_phase_primary</code>（配合一个用于接收报告谓词的 <code>bool&amp;</code> 参数），也可以传入 <code>cuda::ptx::mbarrier_phase_conditional</code>（不带报告谓词参数）。<code>cuda::barrier</code> 对象底层采用的是 <code>layout::v0</code>，因此不能与有效性报告机制配合使用。</p>
+<blockquote>
+<p><strong>注意（Note）：</strong> <code>layout::v1</code> 屏障每个阶段最多接受 511（$2^9 - 1$）次预期到达，而 <code>layout::v0</code> 最多支持 $2^{20} - 1$ 次。该布局与载荷报告同时也是计算织物传输（Compute Fabric Transport）操作用来上报错误的底层机制。如果程序将织物传输操作与启用有效性报告机制的拷贝混用于同一屏障，程序行为是未定义的（Undefined Behavior）。</p>
+</blockquote>
+<h2 id="464-协议规范protocol">4.6.4 协议规范（Protocol）</h2>
+<p>本节阐述在计算能力 10.7 设备上基于 TMA 数据有效性报告实现的细粒度同步协议。整个协议包含五个步骤，由负责管理缓冲区、生产者与消费者的代码协同完成：</p>
+<ol>
+<li>选择一个有效数据永远不会包含的哨兵值。</li>
+<li>在消费者开始加载缓冲区之前，使用该哨兵值初始化缓冲区。</li>
+<li>生产者生成数据时绝不写入哨兵值，且每个位置仅写入一次。若采用每 16 字节报告机制，须将每个对齐的 16 字节块作为一个整体单元写入。</li>
+<li>消费者使用启用有效性报告的批量异步拷贝加载每个分块，只要上报了哨兵就持续重发该拷贝。</li>
+<li>在缓冲区承载下一轮数据之前，对其进行重新初始化。</li>
+</ol>
+<h3 id="4641-哨兵值sentinel-value">4.6.4.1 哨兵值（Sentinel Value）</h3>
+<p>具体采用的哨兵值由所选报告机制决定（参见表 15）。对于表 15 中带有符号位的浮点格式，每 16 字节报告机制均使用负零（<code>-0.0</code>）。由于在浮点语义中负零与正零相等，生产者可以将负零替换为正零；只有显式检查零值符号的操作才能察觉这一替换。<code>per_element::ff</code> 机制使用全 1 位模式，该模式对应无符号 8 位缩放因子格式 <code>ue8m0</code> 与 <code>ue5m3</code> 中的 NaN 编码——这两种格式不含符号位，因而不存在负零。</p>
+<p>硬件检查直接比对原始位模式，与具体的数据类型无关，因此 <code>0x80000000</code> 可用于任意 32 位类型，而 <code>0xFF</code> 可用于任意 8 位类型。对于整数数据，所选哨兵必须是能够证明生产者绝不会输出的位模式。在 <code>per_element::ff</code> 机制下，4 位元素的哨兵模式为 <code>0xF</code>，且每一个元素都会与之比对；因此 4 位元数据缓冲区应以完整的 <code>0xFF</code> 字节进行初始化，以确保每个字节内的两个 4 位元素均持有哨兵模式。表 16 列出了各类元素对应的哨兵值。</p>
+<p><strong>表 16：各元素类型对应的哨兵值与位模式</strong></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>元素类型（Element Type）</th>
+<th>哨兵值（Sentinel Value）</th>
+<th>位模式（Bit Pattern）</th>
+<th>元素位宽（Element Width）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>32 位浮点（<code>float</code>）</td>
+<td><code>-0.0</code></td>
+<td><code>0x80000000</code></td>
+<td>32 位</td>
+</tr>
+<tr>
+<td>16 位浮点（<code>half</code>、<code>bfloat16</code>）</td>
+<td><code>-0.0</code></td>
+<td><code>0x8000</code></td>
+<td>16 位</td>
+</tr>
+<tr>
+<td>8 位浮点（<code>e4m3</code>、<code>e5m2</code>）</td>
+<td><code>-0.0</code></td>
+<td><code>0x80</code></td>
+<td>8 位</td>
+</tr>
+<tr>
+<td>4 位浮点（<code>e2m1</code>）</td>
+<td><code>-0.0</code></td>
+<td><code>0x8</code></td>
+<td>4 位</td>
+</tr>
+<tr>
+<td>无符号位 8 位缩放因子（<code>ue8m0</code>、<code>ue5m3</code>）及永不出现 <code>0xFF</code> 的其他 8 位数据</td>
+<td>NaN / 全 1</td>
+<td><code>0xFF</code></td>
+<td>8 位</td>
+</tr>
+<tr>
+<td>永不出现 <code>0xF</code> 的 4 位元数据（例如稀疏元数据）</td>
+<td>全 1</td>
+<td><code>0xF</code>（缓冲区按 <code>0xFF</code> 字节初始化）</td>
+<td>4 位</td>
+</tr>
+<tr>
+<td>整数数据（Integer data）</td>
+<td>生产者绝不会输出的值</td>
+<td><code>0x80000000</code>、<code>0x8000</code>、<code>0x80</code> 或 <code>0xFF</code></td>
+<td>32、16 或 8 位</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="4642-缓冲区初始化buffer-initialization">4.6.4.2 缓冲区初始化（Buffer Initialization）</h3>
+<p>消费者所等待的每一个内存位置，都必须在生产者写入之前完成哨兵初始化，且该初始化结果必须在消费者加载该位置之前对消费者可见。初始化本质上是一组普通的存储操作，随后在初始化代码与消费者之间建立定序关系。首次初始化通常放置在独立核函数中或生产者核函数内部。</p>
+<p><strong>在独立核函数中初始化（In a separate kernel）：</strong> 在同一 CUDA 流中更早启动的独立核函数，或 CUDA 图中更早的前驱节点负责写入哨兵，由流定序或图依赖保证其内存可见性。这种方式使初始化逻辑与生产者、消费者解耦，且单个初始化核函数可以同时清空多个缓冲区，但会增加一次核函数启动，并需要上层框架负责调度清理操作。</p>
+<p><strong>在生产者内部初始化（In the producer）：</strong> 生产者在触发程序化依赖启动之前，自行向输出区域写入哨兵。生产者线程块内的所有线程先将哨兵写入本块负责的输出分块并同步，随后由其中一个线程执行释放栅栏并调用 <code>cudaTriggerProgrammaticLaunchCompletion()</code>：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Every thread of the block writes the sentinel to the block&#x27;s output tile.</span>
+<span class="hljs-built_in">write_sentinel_to_output_tile</span>();
+__syncthreads();   <span class="hljs-comment">// all sentinel stores of the block precede the fence and the trigger</span>
+<span class="hljs-keyword">if</span> (threadIdx.x == <span class="hljs-number">0</span>) {
+    cuda::<span class="hljs-built_in">atomic_thread_fence</span>(cuda::memory_order_release, cuda::thread_scope_device);
+    <span class="hljs-built_in">cudaTriggerProgrammaticLaunchCompletion</span>();
+}
+<span class="hljs-comment">// Compute and store the results; they replace the sentinel.</span>
+</code></pre>
+<p>在程序顺序上先于 <code>griddepcontrol.launch_dependents</code> 执行的释放栅栏，会与依赖网格（Dependent Grid）的启动形成同步关系（Synchronizes-With）。该保证要求两个核函数运行在相同的内存同步域（Memory Synchronization Domain）中且栅栏为设备作用域（Device Scope），或者栅栏具备系统作用域（System Scope）。由于该触发指令在线程块内首次执行时即对整个线程块生效，所有写入哨兵的线程必须在触发之前完成块内同步，从而保证全部哨兵存储都定序在释放栅栏之前。</p>
+<p>需要注意，哨兵存储、释放栅栏以及触发操作都会推迟消费者的启动时机；除非由原本处于空闲状态的 Warp 来承担这些工作，否则它们也会延迟生产者自身的计算任务。当某一个 Warp 负责写入哨兵而其他 Warp 同步计算用于覆盖哨兵的输出值时，这些 Warp 之间必须进行同步，确保对同一内存位置的每次输出写入都严格晚于哨兵写入。若采用独立初始化核函数，生产者则可以在启动之初立刻触发依赖启动（如第 4.6.6 节示例所示）。</p>
+<p>如果改用批量异步存储（Bulk-Asynchronous Stores）来写入哨兵，发起这些存储的线程必须在线程块同步之前，先通过 <code>cp.async.bulk.commit_group</code> 提交该组操作，再通过 <code>cp.async.bulk.wait_group</code> 等待其完全落盘。该指令的 <code>.read</code> 变体仅等待源数据读取完成，并不足以满足可见性要求。</p>
+<p>如果使用普通存储（Ordinary Stores）写入哨兵，而使用批量异步存储写入最终结果，那么这两种存储经过了不同的代理（Proxy）。此时，每个线程在完成哨兵存储之后、线程块同步之前，还必须执行一次代理栅栏（<code>cuda::ptx::fence_proxy_async</code>，参见异步代理 async proxy 相关章节）。</p>
+<p>持久化生产者（Persistent Producer）中的每个线程块可能会承担多个逻辑线程块索引的工作（例如在网格跨步循环 Grid-Stride Loop 中）。它必须先向所有这些索引对应的输出分块写入哨兵，再执行块内同步、释放栅栏并仅触发一次依赖启动，而不是每个索引触发一次。如果线程块在触发之后才获取新的逻辑索引（例如通过集群启动控制 Cluster Launch Control），那么这些新索引对应的输出分块必须在此之前就已经持有哨兵值（例如由独立初始化核函数预先填充）。</p>
+<h3 id="4643-生产者规则producer-rules">4.6.4.3 生产者规则（Producer Rules）</h3>
+<p>生产者必须遵守三条规则：绝不写入哨兵值、每个位置仅写入一次，以及在使用每 16 字节报告机制时将每个对齐的 16 字节块作为一个整体单元写入。第一条规则避免消费者陷入无限等待；后两条规则共同确保只要检查未发现哨兵，整个分块即可安全地视为已完整就绪。</p>
+<p><strong>规范化（Canonicalization）：</strong> 如果生产者将哨兵作为合法计算结果写入，消费者就会陷入永久等待，因此所有输出在存储之前都必须经过<em>规范化</em>处理。当以负零作为哨兵时，任何负零结果都必须替换为正零。如第 4.6.6 节示例所示，使用 <code>__fadd_rn()</code> 加上正零即可实现这一点，因为在向最近偶数舍入（Round-to-Nearest）模式下，<code>-0.0 + (+0.0)</code> 的结果为 <code>+0.0</code>。先与 <code>0.0f</code> 做相等比较再执行条件选择（Select）同样可以将负零替换为正零，因为该比较对正零和负零均成立。针对 <code>sm_107f</code> 与 <code>sm_107a</code> 编译目标，PTX <code>cvt</code> 指令支持 <code>.pzo</code>（Positive Zero Only）限定符，能够在窄化浮点类型转换（例如从 <code>float</code> 转换为 <code>half</code> 或 8 位浮点格式）的过程中直接完成上述正零规范化。</p>
+<p>当以 NaN 位模式作为哨兵时，生产者同样绝不能向缓冲区写入 NaN。利用 <code>fmaxf</code> 与 <code>fminf</code> 对数值进行钳位（Clamp）可以消除 NaN，因为当其中一个操作数为 NaN 时，这两个函数会返回另一个有效数值操作数。当采用整数哨兵时，生产者必须确保永不写出该值（例如通过饱和截断将其规避）。</p>
+<p><strong>单次写入（Write once）：</strong> 每个内存位置只能写入一次，且写入的必须是最终值。如果某个位置先写入部分中间结果、随后再被更新（例如借助原子加实现的 Split-K 规约），则无法使用该协议，因为消费者可能会直接采纳尚未累加完毕的部分结果。</p>
+<p><strong>整块写入（Whole chunks）：</strong> 生产者应使用单条 128 位存储指令写入每一个对齐的 16 字节块，例如示例中通过轻量级辅助函数封装的 PTX 指令 <code>st.relaxed.gpu.global.b128</code>。带有 <code>.relaxed.gpu</code> 限定符与 <code>.b128</code> 类型的批量异步存储同样能以单次 128 位操作写入每个对齐块。在使用每 16 字节报告机制时，整块写入是一项强制要求：硬件检查可能只采样每个 16 字节块中的单个元素，如果一个块是由多条更窄的存储指令拼装而成，硬件就可能在该块的部分元素仍为哨兵时误判其为有效。</p>
+<h3 id="4644-消费者检查consumer-check">4.6.4.4 消费者检查（Consumer Check）</h3>
+<p>消费者通过启用有效性报告机制的批量异步拷贝加载每个分块，并在报告谓词为 <code>true</code> 时持续重发该拷贝（参见第 4.6.3.1 节）。如第 4.6.6 节示例所示，以获取语义（Acquire Semantics）等待条件阶段的线程在条件阶段完成后即可直接使用该分块数据，无需额外的内存栅栏。但请注意，这一可见性保证<strong>仅覆盖该拷贝所加载的数据</strong>。如果消费者还依赖生产者写入的其他数据，这些额外数据仍需使用常规同步手段（例如 <code>cudaGridDependencySynchronize()</code> 或一对 Release-Acquire 同步）。</p>
+<h3 id="4645-缓冲区复用buffer-reuse">4.6.4.5 缓冲区复用（Buffer Reuse）</h3>
+<p>在缓冲区承载下一轮数据之前，必须将其重新初始化为哨兵，且重新初始化不得与仍在读取上一轮数据的消费者产生数据竞争。在两个或三个缓冲区之间轮转（双缓冲或三缓冲）可以将清理操作移出关键路径，因为当其他缓冲区正在被读写时，空闲的缓冲区可以并行完成哨兵重置。</p>
+<p>在持久化核函数或迭代型核函数中，消费者也可以在消费完一个分块后自行将该分块重新初始化为哨兵。这种方式仅在没有其他消费者线程块仍在读取同一分块时才安全（例如每个分块仅由唯一一个消费者线程块消费）。同时，该重新初始化操作必须定序在下一轮生产者的写入之前，并在下一轮消费者加载该分块之前变得可见，这可能需要插入代理栅栏（参见异步代理 async proxy 相关章节）。</p>
+<h3 id="4646-部分分块与填充区域partial-tiles-and-padding">4.6.4.6 部分分块与填充区域（Partial Tiles and Padding）</h3>
+<p>启用有效性报告机制的拷贝所读取的每一个元素最终都必须持有非哨兵值，否则消费者将陷入无限等待。对于生产者永不写入的元素——例如最后一个分块中超出有效数据范围的部分，或为满足对齐要求插入的填充（Padding）区域——可通过以下三种方式处理：</p>
+<ul>
+<li>将这些元素初始化为非哨兵值。</li>
+<li>由生产者向这些位置写入规范值（例如 <code>+0.0</code>）。</li>
+<li>将拷贝范围严格限制在有效数据之内（例如借助张量映射的边界裁剪机制）。</li>
+</ul>
+<p>当有效数据结束在某个对齐的 16 字节块内部时（例如张量的行长度不是 16 字节的整数倍），该块剩余部分的字节需要格外小心。即使张量映射边界已经将这些尾部字节排除在拷贝范围之外，它们最终也必须持有非哨兵值。最简洁安全的做法是由生产者将整个 16 字节块作为一个整体写入，并在有效数据之后填充规范值。对于每 16 字节报告机制而言，仅仅在初始化阶段将这些尾部字节设为非哨兵值是不充分的，因为这会导致该 16 字节块在其有效数据尚未写入前就被误判为有效。</p>
+<p>带有 <code>.ignore_oob</code> 限定符的一维拷贝无法使用有效性报告机制（参见 <code>cp.async.bulk</code>）。</p>
+<h2 id="465-生产者与消费者的并发执行producer-and-consumer-concurrency">4.6.5 生产者与消费者的并发执行（Producer and Consumer Concurrency）</h2>
+<p>正在等待分块的消费者线程块，在生产者完成该分块写入之前无法向前推进。因此，必须确保生产者在消费者线程块等待期间能够持续取得前向进展；同时，该技术的性能收益也只有在两个核函数重叠执行时才能显现。本章将细粒度同步与程序化依赖启动（PDL）相结合，既保证了生产者的前向进展，又允许两个核函数重叠运行：</p>
+<ul>
+<li>生产者在满足自身初始化策略的前提下尽早调用 <code>cudaTriggerProgrammaticLaunchCompletion()</code>（参见第 4.6.4.2 节），以便消费者在生产者仍在计算时即可被调度运行。</li>
+<li>消费者以 <code>cudaLaunchAttributeProgrammaticStreamSerialization</code> 启动属性发射，或在 CUDA 图中通过源自 <code>cudaGraphKernelNodePortProgrammatic</code> 端口的程序化依赖边发射（参见第 4.5.3 节）。</li>
+<li>消费者在调用 <code>cudaGridDependencySynchronize()</code> 之前就加载生产者生成的数据。该调用会等待整个生产者网格完成，而这正是细粒度同步针对已加载数据所要替代的粗粒度依赖。不过消费者仍必须调用它——例如放在消费完已加载数据之后——从而把等待开销移出核间交接的关键路径。</li>
+</ul>
+<p><strong>前向进展保证（Progress guarantee）：</strong> 只有当每一个生产者线程块都已经执行了触发操作或已退出时，消费者网格才会被发射。因此，当第一个消费者线程块开始加载数据时，所有生产者线程块要么已经常驻在 SM 上执行，要么已经执行完毕。消费者线程块绝不会阻碍任何生产者线程块的调度。</p>
+<p><strong>跨流场景（Separate streams）：</strong> 当生产者与消费者位于不同的 CUDA 流中时，程序化事件（Programmatic Event）可以提供相同的前向进展保证。生产者启动时配置 <code>cudaLaunchAttributeProgrammaticEvent</code> 属性，记录一个以 <code>cudaEventDisableTiming</code> 创建的事件，而消费者所在的流等待该事件。当这两个流被捕获为 CUDA 图时，这种依赖关系会自动转化为两个核函数节点之间的程序化边（参见第 4.5.3 节）。如果该属性的 <code>triggerAtBlockStart</code> 字段非零，那么只要所有生产者线程块一经启动，该事件即可触发；此时哨兵必须在生产者启动之前就已写入（例如由独立初始化核函数完成）。消费者在消费完数据后仍须调用 <code>cudaGridDependencySynchronize()</code>。如果缺少上述依赖约束，两次核函数发射将处于无序状态，抢先占满 GPU 的消费者可能会饿死生产者（参见第 5.9.3.1 节）。</p>
+<p><strong>重叠执行（Overlap）：</strong> 与一般意义上的程序化依赖启动相同，两个核函数是否真正发生重叠执行本质上是机会主义（Opportunistic）的。即便没有发生重叠，该协议依然保持正确，因为消费者会不断重发拷贝直到数据就绪。重叠通常发生在生产者尾波（Last Wave）留下的空闲 SM 上，或发生在仍有剩余资源同时容纳两个核函数线程块的 SM 上。本章示例额外采取了两项措施，以显著提高重叠发生的概率：</p>
+<ul>
+<li>在发射核函数序列之前，先通过 <code>cudaFuncGetAttributes()</code> 预加载全部三个核函数（遵循第 4.9.5 节的建议）。由于默认开启了延迟加载（Lazy Loading），若不预加载，核函数将在首次发射时临时加载，这可能导致核函数执行串行化。</li>
+<li>为生产者与消费者设置相同的 <code>cudaFuncAttributePreferredSharedMemoryCarveout</code>（参见第 3.2.6 节）。SM 的 L1 缓存与共享内存共用同一块统一数据缓存（Unified Data Cache），其切分比例按核函数配置；如果两个核函数的共享内存切分配置不同，它们可能会因等待缓存重配置而被迫串行化。驱动程序将该切分比例视为提示（Hint）。</li>
+</ul>
+<h2 id="466-完整示例example">4.6.6 完整示例（Example）</h2>
+<p>以下示例在同一条 CUDA 流中使用三个核函数实现了针对 <code>float</code> 数据的细粒度同步协议：初始化核函数向中间缓冲区填充哨兵；生产者核函数将输入数组元素翻倍并写入该缓冲区；消费者核函数则将结果中每个 1024 元素的分块逆序输出。每个生产者线程写入一个 16 字节块，每个消费者线程块则通过启用有效性报告机制的一维批量异步拷贝将一个分块加载到共享内存中。</p>
+<p>哨兵定义、结果规范化函数以及初始化核函数如下所示：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// The sentinel is negative zero. Its bit pattern is 0x80000000 for a 32-bit</span>
+<span class="hljs-comment">// float; valid producer output never contains this pattern (see canonicalize()).</span>
+<span class="hljs-keyword">constexpr</span> <span class="hljs-type">uint32_t</span> SENTINEL_BITS = <span class="hljs-number">0x80000000u</span>;
+
+<span class="hljs-comment">// The producer must never emit the sentinel. __fadd_rn() adds positive zero in</span>
+<span class="hljs-comment">// round-to-nearest mode, which turns a negative-zero result into positive zero.</span>
+<span class="hljs-comment">// No other value becomes the sentinel, and a NaN stays a NaN.</span>
+<span class="hljs-function">__device__ __forceinline__ <span class="hljs-type">float</span> <span class="hljs-title">canonicalize</span><span class="hljs-params">(<span class="hljs-type">float</span> v)</span>
+</span>{
+    <span class="hljs-keyword">return</span> __fadd_rn(v, <span class="hljs-number">0.0f</span>);
+}
+
+<span class="hljs-comment">// Fill a buffer with the sentinel, using 16-byte stores.</span>
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">init_sentinel_kernel</span><span class="hljs-params">(float4 *buf, <span class="hljs-type">int</span> num_chunks)</span>
+</span>{
+    <span class="hljs-type">const</span> <span class="hljs-type">float</span>  s        = __uint_as_float(SENTINEL_BITS);
+    <span class="hljs-type">const</span> float4 sentinel = <span class="hljs-built_in">make_float4</span>(s, s, s, s);
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = blockIdx.x * blockDim.x + threadIdx.x; i &lt; num_chunks; i += gridDim.x * blockDim.x)
+    {
+        buf[i] = sentinel;
+    }
+}
+</code></pre>
+<p>由于哨兵由独立的初始化核函数写入（参见第 4.6.4.2 节），生产者触发依赖启动之前无需等待任何前置操作，因此可以在核函数起始处立即触发。随后，生产者对计算结果执行规范化，并以单条设备作用域的松弛（Relaxed）128 位存储指令将每个块一次性写入：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Relaxed, device-scope 128-bit store of one aligned 16-byte chunk.</span>
+<span class="hljs-function">__device__ __forceinline__ <span class="hljs-type">void</span> <span class="hljs-title">store_chunk_relaxed_gpu</span><span class="hljs-params">(float4 *p, <span class="hljs-type">const</span> float4 &amp;v)</span>
+</span>{
+    __int128 bits;
+    <span class="hljs-built_in">memcpy</span>(&amp;bits, &amp;v, <span class="hljs-keyword">sizeof</span>(bits));
+    <span class="hljs-function"><span class="hljs-keyword">asm</span> <span class="hljs-title">volatile</span><span class="hljs-params">(<span class="hljs-string">&quot;st.relaxed.gpu.global.b128 [%0], %1;&quot;</span> : : <span class="hljs-string">&quot;l&quot;</span>(p), <span class="hljs-string">&quot;q&quot;</span>(bits) : <span class="hljs-string">&quot;memory&quot;</span>)</span></span>;
+}
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">producer_kernel</span><span class="hljs-params">(<span class="hljs-type">const</span> float4 *__restrict__ in, float4 *__restrict__ out)</span>
+</span>{
+    <span class="hljs-comment">// Allow the consumer to launch as early as possible. The sentinel was</span>
+    <span class="hljs-comment">// written by a separate kernel, so nothing has to precede the trigger here.</span>
+    <span class="hljs-built_in">cudaTriggerProgrammaticLaunchCompletion</span>();
+
+    <span class="hljs-type">const</span> <span class="hljs-type">int</span> chunk = blockIdx.x * blockDim.x + threadIdx.x;
+    float4 v = in[chunk];
+    v.x = <span class="hljs-built_in">canonicalize</span>(<span class="hljs-number">2.0f</span> * v.x);
+    v.y = <span class="hljs-built_in">canonicalize</span>(<span class="hljs-number">2.0f</span> * v.y);
+    v.z = <span class="hljs-built_in">canonicalize</span>(<span class="hljs-number">2.0f</span> * v.z);
+    v.w = <span class="hljs-built_in">canonicalize</span>(<span class="hljs-number">2.0f</span> * v.w);
+
+    <span class="hljs-comment">// Each aligned 16-byte chunk is written once, with a single 128-bit store,</span>
+    <span class="hljs-comment">// as the per-16-byte validity check requires.</span>
+    <span class="hljs-built_in">store_chunk_relaxed_gpu</span>(&amp;out[chunk], v);
+}
+</code></pre>
+<p>消费者的拷贝通过带有 <code>.relaxed.gpu</code> 限定符与 <code>.b128</code> 类型的内联 PTX 实现，屏障操作则调用 libcu++ 的 <code>cuda::ptx</code> 封装接口。与生产者的存储相呼应，该拷贝同样以设备作用域的强（Strong）、自然对齐 128 位操作访问全局内存。当两者均处于设备作用域时，经由通用代理（Generic Proxy）执行的强写操作最终会变得可被经由异步代理（Async Proxy）针对同一位置执行的强访问观测到。松弛（Relaxed）操作属于既不带释放（Release）语义也不带获取（Acquire）语义的强操作。</p>
+<p>在消费者核函数中，线程 0 负责初始化 <code>layout::v1</code> 屏障、发起带有 32 位负零报告机制的拷贝，并在报告谓词指示分块未就绪时不断重发拷贝。所有线程在读取分块前等待奇偶相位为 0 的条件阶段，并在写回自身结果后调用 <code>cudaGridDependencySynchronize()</code>：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Relaxed, device-scope bulk-asynchronous copy from global to shared memory</span>
+<span class="hljs-comment">// that compares a sampled element of each aligned 16-byte chunk with the</span>
+<span class="hljs-comment">// 32-bit negative-zero sentinel and reports whether any matched. The copy</span>
+<span class="hljs-comment">// accesses global memory with 128-bit operations and completes on the</span>
+<span class="hljs-comment">// layout v1 barrier `bar`.</span>
+<span class="hljs-function">__device__ __forceinline__ <span class="hljs-type">void</span> <span class="hljs-title">copy_tile_report_validity</span><span class="hljs-params">(<span class="hljs-type">void</span> *smem_dst, <span class="hljs-type">const</span> <span class="hljs-type">void</span> *gmem_src, <span class="hljs-type">uint32_t</span> bytes,
+                                                          <span class="hljs-type">uint64_t</span> *bar)</span>
+</span>{
+    <span class="hljs-function"><span class="hljs-keyword">asm</span> <span class="hljs-title">volatile</span><span class="hljs-params">(<span class="hljs-string">&quot;cp.async.bulk.relaxed.gpu.shared::cta.global.mbarrier::complete_tx::bytes&quot;</span>
+                 <span class="hljs-string">&quot;.mbarrier::report::validity::per_16bytes::80000000.b128 [%0], [%1], %2, [%3];&quot;</span>
+                 :
+                 : <span class="hljs-string">&quot;r&quot;</span>(<span class="hljs-keyword">static_cast</span>&lt;<span class="hljs-type">uint32_t</span>&gt;(__cvta_generic_to_shared(smem_dst))), <span class="hljs-string">&quot;l&quot;</span>(gmem_src), <span class="hljs-string">&quot;r&quot;</span>(bytes),
+                   <span class="hljs-string">&quot;r&quot;</span>(<span class="hljs-keyword">static_cast</span>&lt;<span class="hljs-type">uint32_t</span>&gt;(__cvta_generic_to_shared(bar)))
+                 : <span class="hljs-string">&quot;memory&quot;</span>)</span></span>;
+}
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">consumer_kernel</span><span class="hljs-params">(<span class="hljs-type">const</span> <span class="hljs-type">float</span> *produced, <span class="hljs-type">float</span> *__restrict__ result)</span>
+</span>{
+    <span class="hljs-comment">// Source and destination of a one-dimensional bulk copy must be 16-byte</span>
+    <span class="hljs-comment">// aligned and the size a multiple of 16 bytes.</span>
+    <span class="hljs-function">__shared__ <span class="hljs-title">alignas</span><span class="hljs-params">(<span class="hljs-number">128</span>)</span> <span class="hljs-type">float</span> tile[TILE_ELEMS]</span>;
+    <span class="hljs-comment">// A copy with a validity report mechanism must be tracked by a layout v1</span>
+    <span class="hljs-comment">// barrier, which stores the payload report.</span>
+    <span class="hljs-function">__shared__ <span class="hljs-title">alignas</span><span class="hljs-params">(<span class="hljs-number">8</span>)</span> <span class="hljs-type">uint64_t</span> bar</span>;
+
+    <span class="hljs-keyword">if</span> (threadIdx.x == <span class="hljs-number">0</span>)
+    {
+        ptx::<span class="hljs-built_in">mbarrier_init</span>(ptx::layout_v1, &amp;bar, <span class="hljs-number">1</span>);   <span class="hljs-comment">// one arrival per phase: the issuing thread</span>
+    }
+    __syncthreads();
+
+    <span class="hljs-type">const</span> <span class="hljs-type">float</span> *src = produced + blockIdx.x * TILE_ELEMS;
+
+    <span class="hljs-keyword">if</span> (threadIdx.x == <span class="hljs-number">0</span>)
+    {
+        <span class="hljs-type">uint32_t</span> primary_parity = <span class="hljs-number">0</span>;
+        <span class="hljs-keyword">for</span> (;;)
+        {
+            <span class="hljs-comment">// Arm the current primary phase with the expected byte count, then</span>
+            <span class="hljs-comment">// issue the copy with validity reporting enabled.</span>
+            ptx::<span class="hljs-built_in">mbarrier_arrive_expect_tx</span>(ptx::sem_release, ptx::scope_cta, ptx::space_shared, &amp;bar, <span class="hljs-keyword">sizeof</span>(tile));
+            <span class="hljs-built_in">copy_tile_report_validity</span>(tile, src, <span class="hljs-keyword">sizeof</span>(tile), &amp;bar);
+
+            <span class="hljs-comment">// Wait for the *primary* phase, which completes once all bytes have</span>
+            <span class="hljs-comment">// landed. The report predicate tells whether a sampled element still</span>
+            <span class="hljs-comment">// held the sentinel.</span>
+            <span class="hljs-type">bool</span> sentinel_seen = <span class="hljs-literal">false</span>;
+            <span class="hljs-keyword">while</span> (!ptx::<span class="hljs-built_in">mbarrier_try_wait_parity</span>(ptx::mbarrier_phase_primary, ptx::sem_acquire, ptx::scope_cta,
+                                                  sentinel_seen, &amp;bar, primary_parity))
+            {
+            }
+            <span class="hljs-keyword">if</span> (!sentinel_seen)
+            {
+                <span class="hljs-keyword">break</span>;   <span class="hljs-comment">// valid data: the conditional phase has advanced as well</span>
+            }
+            <span class="hljs-comment">// Not ready: some of the producer&#x27;s stores to this tile were not yet</span>
+            <span class="hljs-comment">// visible to the copy. The primary phase completed anyway, so the next</span>
+            <span class="hljs-comment">// copy is tracked by the following primary phase.</span>
+            primary_parity ^= <span class="hljs-number">1</span>;
+        }
+    }
+
+    <span class="hljs-comment">// Every thread waits for the *conditional* phase. It advances only when a</span>
+    <span class="hljs-comment">// copy completes with no sentinel reported, so the threads wait for parity 0</span>
+    <span class="hljs-comment">// however many times the copy is re-issued.</span>
+    <span class="hljs-keyword">while</span> (!ptx::<span class="hljs-built_in">mbarrier_try_wait_parity</span>(ptx::mbarrier_phase_conditional, ptx::sem_acquire, ptx::scope_cta, &amp;bar, <span class="hljs-number">0</span>))
+    {
+    }
+
+    <span class="hljs-comment">// The tile in shared memory is complete and valid. Consume it: each thread</span>
+    <span class="hljs-comment">// writes four elements of the reversed tile.</span>
+    <span class="hljs-type">float</span> *out = result + blockIdx.x * TILE_ELEMS;
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">4</span> * threadIdx.x; i &lt; <span class="hljs-number">4</span> * threadIdx.x + <span class="hljs-number">4</span>; ++i)
+    {
+        out[i] = tile[TILE_ELEMS - <span class="hljs-number">1</span> - i];
+    }
+
+    <span class="hljs-comment">// A dependent grid must still call cudaGridDependencySynchronize(). Calling</span>
+    <span class="hljs-comment">// it here, after the loaded data has been consumed, keeps the wait off the</span>
+    <span class="hljs-comment">// critical path of the handoff.</span>
+    <span class="hljs-built_in">cudaGridDependencySynchronize</span>();
+}
+</code></pre>
+<p><strong>到达计数（Arrival count）：</strong> 屏障的预期到达计数为 1——只有发起拷贝的线程会通过 <code>mbarrier_arrive_expect_tx</code> 到达该屏障，且在每一个主阶段（包括每一次重发拷贝对应的主阶段）都到达一次。</p>
+<p>在主机端，首先预加载全部三个核函数，并为生产者与消费者配置相同的共享内存切分比例（参见第 4.6.5 节），随后将三个核函数依次发射到同一条 CUDA 流中。流定序保证了哨兵值在生产者启动前对外可见，而仅对消费者启用程序化流串行化属性，使其能够在生产者仍在执行时启动：</p>
+<pre><code class="hljs language-cpp">    <span class="hljs-comment">// Load all three kernels before the sequence is launched. With lazy module</span>
+    <span class="hljs-comment">// loading (the default), a kernel is otherwise loaded at its first launch,</span>
+    <span class="hljs-comment">// which can serialize kernel execution and keep the producer and the</span>
+    <span class="hljs-comment">// consumer from overlapping.</span>
+    cudaFuncAttributes func_attr;
+    <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaFuncGetAttributes</span>(&amp;func_attr, init_sentinel_kernel));
+    <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaFuncGetAttributes</span>(&amp;func_attr, producer_kernel));
+    <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaFuncGetAttributes</span>(&amp;func_attr, consumer_kernel));
+
+    <span class="hljs-comment">// The L1 cache and the shared memory of an SM share one unified data cache,</span>
+    <span class="hljs-comment">// and the driver configures the split per kernel. Kernels with different</span>
+    <span class="hljs-comment">// shared memory configurations can serialize behind the reconfiguration.</span>
+    <span class="hljs-comment">// The producer uses no shared memory and the consumer does, so both request</span>
+    <span class="hljs-comment">// the same carveout.</span>
+    <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaFuncSetAttribute</span>(producer_kernel, cudaFuncAttributePreferredSharedMemoryCarveout,
+                                    cudaSharedmemCarveoutMaxShared));
+    <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaFuncSetAttribute</span>(consumer_kernel, cudaFuncAttributePreferredSharedMemoryCarveout,
+                                    cudaSharedmemCarveoutMaxShared));
+
+    <span class="hljs-comment">// 1. Initialize the intermediate buffer with the sentinel. Stream order</span>
+    <span class="hljs-comment">//    guarantees this completes, and is visible, before the producer starts.</span>
+    init_sentinel_kernel&lt;&lt;&lt;NUM_TILES, THREADS, <span class="hljs-number">0</span>, stream&gt;&gt;&gt;(d_mid, NUM_ELEMS / <span class="hljs-number">4</span>);
+
+    <span class="hljs-comment">// 2. Launch the producer normally.</span>
+    producer_kernel&lt;&lt;&lt;NUM_TILES, THREADS, <span class="hljs-number">0</span>, stream&gt;&gt;&gt;(d_in, d_mid);
+
+    <span class="hljs-comment">// 3. Launch the consumer with programmatic dependent launch so that it can</span>
+    <span class="hljs-comment">//    start while the producer is still running.</span>
+    cudaLaunchAttribute attribute[<span class="hljs-number">1</span>];
+    attribute[<span class="hljs-number">0</span>].id = cudaLaunchAttributeProgrammaticStreamSerialization;
+    attribute[<span class="hljs-number">0</span>].val.programmaticStreamSerializationAllowed = <span class="hljs-number">1</span>;
+
+    cudaLaunchConfig_t config = {};
+    config.gridDim  = NUM_TILES;
+    config.blockDim = THREADS;
+    config.stream   = stream;
+    config.attrs    = attribute;
+    config.numAttrs = <span class="hljs-number">1</span>;
+    <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaLaunchKernelEx</span>(&amp;config, consumer_kernel, (<span class="hljs-type">const</span> <span class="hljs-type">float</span> *)d_mid, d_out));
+</code></pre>
+<h2 id="467-warp-特化核函数warp-specialized-kernels">4.6.7 Warp 特化核函数（Warp-Specialized Kernels）</h2>
+<p>在上述示例中，单个线程同时承担了发起拷贝、等待主阶段以及在检测到哨兵时重发拷贝的全部职责。而在采用多阶段流水线的 Warp 特化核函数（Warp-Specialized Kernel，参见第 4.11.7 节）中，可以改为引入一个专门的<em>重试 Warp</em>（Retry Warp）：</p>
+<ul>
+<li><strong>加载 Warp（Load Warp）</strong>按常规方式为每个流水线阶段发起拷贝，与未启用细粒度同步时一致。</li>
+<li><strong>重试 Warp（Retry Warp）</strong>等待各个阶段的主阶段，并为每个阶段维护独立的奇偶相位。当某个阶段的报告谓词被置位时，重试 Warp 重新发起该阶段的全部拷贝。</li>
+<li><strong>计算 Warp（Compute Warps）</strong>仅等待条件阶段。只有负责发起或重发拷贝的 Warp 才到达跟踪该拷贝的屏障。</li>
+<li>当某个阶段的报告谓词未被置位时，重试 Warp 还必须到达用于宣告该阶段可重新填充的屏障（即 <code>consumer_release</code> 操作，参见第 4.12 节）。如果缺少此次到达，加载 Warp 可能会在重试 Warp 完成对前一轮拷贝结果的检查之前就重新填充该阶段，从而导致重试 Warp 漏掉某次哨兵报告。</li>
+</ul>
+<p>在使用 <code>cp.async.bulk.tensor</code> 的 <code>.cta_group::2</code> 限定符时，单个屏障可以同时跟踪发往集群（Cluster）内一对线程块（CTA Pair）的拷贝，但只有持有该屏障的那个线程块能够直接等待它。如果另一个线程块需要重发自身的拷贝或消费数据，就必须通过其他途径（例如分布式共享内存 Distributed Shared Memory）获悉拷贝是否完成以及是否上报了哨兵。</p>
+<h2 id="468-实践指南guidelines">4.6.8 实践指南（Guidelines）</h2>
+<p>以下要点概括了该技术的适用边界与常见错误来源。</p>
+<p><strong>适用场景（Applicability）：</strong> 细粒度同步可以缩短核函数之间的交接延迟，特别适用于短核函数依赖链——此时消费者线程块可以在生产者尾波线程块仍在执行时提前启动。对于耗时较长、受限于算力或带宽吞吐量（Throughput-Bound）的核函数，该技术带来的收益微乎其微，却依然需要付出缓冲区初始化的额外开销。</p>
+<p><strong>哨兵泄漏（Leaked sentinels）：</strong> 如果消费者拷贝所依赖的任意位置始终残留哨兵值——例如未被写入的填充区域（参见第 4.6.4.6 节），或者在以 NaN 作为哨兵时写出了 NaN 结果（参见第 4.6.4.3 节）——消费者将会陷入死锁挂起（Hang）。在调试阶段，可在重试循环中设置一个足够宽松的最大重发次数并在超限时触发陷阱（Trap），从而将静默挂起转化为可被主机端观测的运行时错误。</p>
+<p><strong>缺失初始化（Missing initialization）：</strong> 如果缓冲区在每次使用前未重新初始化为哨兵值，程序往往不会挂起，而是直接产生错误结果——拷贝面对残留的旧数据不会触发任何报告，消费者会将其误判为已就绪的新数据。</p>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../04-05-programmatic-dependent-launch/"><span class="pager-dir">← 上一节 (4.5)</span><span class="pager-title">4.5 程序化依赖启动 (PDL)</span></a>
+        <a class="pager-card next" href="../04-07-green-contexts/"><span class="pager-dir">下一节 (4.7) →</span><span class="pager-title">4.7 Green Contexts SM 切分</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#461-定义definitions">4.6.1 定义（Definitions）</a></li><li class="toc-h2"><a href="#462-背景background">4.6.2 背景（Background）</a></li><li class="toc-h2"><a href="#463-tma-数据有效性报告tma-data-validity-reporting">4.6.3 TMA 数据有效性报告（TMA Data Validity Reporting）</a></li><li class="toc-h3"><a href="#4631-屏障布局与阶段barrier-layout-and-phases">4.6.3.1 屏障布局与阶段（Barrier Layout and Phases）</a></li><li class="toc-h2"><a href="#464-协议规范protocol">4.6.4 协议规范（Protocol）</a></li><li class="toc-h3"><a href="#4641-哨兵值sentinel-value">4.6.4.1 哨兵值（Sentinel Value）</a></li><li class="toc-h3"><a href="#4642-缓冲区初始化buffer-initialization">4.6.4.2 缓冲区初始化（Buffer Initialization）</a></li><li class="toc-h3"><a href="#4643-生产者规则producer-rules">4.6.4.3 生产者规则（Producer Rules）</a></li><li class="toc-h3"><a href="#4644-消费者检查consumer-check">4.6.4.4 消费者检查（Consumer Check）</a></li><li class="toc-h3"><a href="#4645-缓冲区复用buffer-reuse">4.6.4.5 缓冲区复用（Buffer Reuse）</a></li><li class="toc-h3"><a href="#4646-部分分块与填充区域partial-tiles-and-padding">4.6.4.6 部分分块与填充区域（Partial Tiles and Padding）</a></li><li class="toc-h2"><a href="#465-生产者与消费者的并发执行producer-and-consumer-concurrency">4.6.5 生产者与消费者的并发执行（Producer and Consumer Concurrency）</a></li><li class="toc-h2"><a href="#466-完整示例example">4.6.6 完整示例（Example）</a></li><li class="toc-h2"><a href="#467-warp-特化核函数warp-specialized-kernels">4.6.7 Warp 特化核函数（Warp-Specialized Kernels）</a></li><li class="toc-h2"><a href="#468-实践指南guidelines">4.6.8 实践指南（Guidelines）</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

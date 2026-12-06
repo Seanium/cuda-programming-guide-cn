@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>5.2 CUDA 环境变量全手册（CUDA Environment Variables） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="CUDA_VISIBLE_DEVICES、JIT 缓存、Lazy Loading、设备连接数与调试开关" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/05-02-environment-variables/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link active" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">5.2 · 完整译文版</div>
+        <h1 class="chapter-title">5.2 CUDA 环境变量全手册（CUDA Environment Variables）</h1>
+        <p class="chapter-subtitle">CUDA_VISIBLE_DEVICES、JIT 缓存、Lazy Loading、设备连接数与调试开关</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/05-02-environment-variables/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>本节列出了所有 CUDA 环境变量及其有效取值、默认值与运行时行为说明。与多进程服务（Multi-Process Service，MPS）相关的环境变量请参见《GPU Deployment and Management Guide》（GPU 部署与管理指南）。</p>
+<h2 id="521-设备枚举与属性device-enumeration-and-properties">5.2.1 设备枚举与属性（Device Enumeration and Properties）</h2>
+<h3 id="5211-cudavisibledevices">5.2.1.1 <code>CUDA_VISIBLE_DEVICES</code></h3>
+<p>该环境变量用于控制哪些 GPU 设备对 CUDA 应用程序可见，以及它们的枚举顺序。</p>
+<ul>
+<li>如果未设置该变量，所有 GPU 设备均可见。</li>
+<li>如果将该变量设置为空字符串，则没有任何 GPU 设备可见。</li>
+</ul>
+<p><strong>可选值（Possible Values）</strong>：以逗号分隔的 GPU 标识符序列。</p>
+<p>GPU 标识符可以通过以下形式提供：</p>
+<ul>
+<li><strong>整数索引（Integer indices）</strong>：对应于系统中由 <code>nvidia-smi</code> 确定的 GPU 序号（ordinal number），从 <code>0</code> 开始编号。例如，设置 <code>CUDA_VISIBLE_DEVICES=2,1</code> 会使设备 <code>0</code> 不可见，并在枚举设备 <code>1</code> 之前先枚举设备 <code>2</code>。
+<ul>
+<li>如果列表中遇到无效索引，则仅在该无效索引之前出现的设备可见。例如，设置 <code>CUDA_VISIBLE_DEVICES=0,2,-1,1</code> 时，设备 <code>0</code> 和设备 <code>2</code> 可见，而设备 <code>1</code> 因为位于无效索引 <code>-1</code> 之后，因此不可见。</li>
+</ul>
+</li>
+<li><strong>GPU UUID 字符串（GPU UUID strings）</strong>：应遵循 <code>nvidia-smi -L</code> 输出的相同格式，例如 <code>GPU-8932f937-d72c-4106-c12f-20bd9faed9f6</code>。为方便使用，支持缩写形式：只需从 GPU UUID 开头指定足够多的字符，使其能够在目标系统中唯一标识该 GPU 即可。例如，假设系统中没有其他 GPU 共享此前缀，则 <code>CUDA_VISIBLE_DEVICES=GPU-8932f937</code> 可作为上述 GPU UUID 的有效引用方式。</li>
+<li><strong>多实例 GPU（Multi-Instance GPU，MIG）支持</strong>：格式为 <code>MIG-&lt;GPU-UUID&gt;/&lt;GPU instance ID&gt;/&lt;compute instance ID&gt;</code>，例如 <code>MIG-GPU-8932f937-d72c-4106-c12f-20bd9faed9f6/1/2</code>。目前仅支持枚举单个 MIG 实例。</li>
+</ul>
+<p><code>cudaGetDeviceCount()</code> API 返回的设备数量仅包含可见设备，因此使用整数设备标识符的 CUDA API 仅支持范围在 <code>[0, visible device count - 1]</code> 内的设备序号。GPU 设备的枚举顺序决定了对应的序号值。例如，当设置 <code>CUDA_VISIBLE_DEVICES=2,1</code> 时，调用 <code>cudaSetDevice(0)</code> 会将物理设备 <code>2</code> 设为当前设备，因为它在枚举中排在第一位并被分配了序号 <code>0</code>；随后调用 <code>cudaGetDevice(&amp;device_ordinal)</code> 同样会将 <code>device_ordinal</code> 设为 <code>0</code>（对应物理设备 <code>2</code>）。</p>
+<p><strong>示例（Examples）</strong>：</p>
+<pre><code class="hljs language-bash">nvidia-smi -L <span class="hljs-comment"># 获取 GPU UUID 列表</span>
+CUDA_VISIBLE_DEVICES=0,1
+CUDA_VISIBLE_DEVICES=GPU-8932f937-d72c-4106-c12f-20bd9faed9f6
+CUDA_VISIBLE_DEVICES=MIG-GPU-8932f937-d72c-4106-c12f-20bd9faed9f6/1/2
+</code></pre>
+<h3 id="5212-cudadeviceorder">5.2.1.2 <code>CUDA_DEVICE_ORDER</code></h3>
+<p>该环境变量用于控制 CUDA 枚举可用设备的顺序。</p>
+<p><strong>可选值（Possible Values）</strong>：</p>
+<ul>
+<li><code>FASTEST_FIRST</code>：基于简单的启发式规则，将可用设备按性能从最快到最慢的顺序枚举（默认值）。</li>
+<li><code>PCI_BUS_ID</code>：按 PCI 总线 ID（PCI bus ID）升序枚举可用设备。可通过 <code>nvidia-smi --query-gpu=name,pci.bus_id</code> 获取各设备的 PCI 总线 ID。</li>
+</ul>
+<p><strong>示例（Examples）</strong>：</p>
+<pre><code class="hljs language-bash">CUDA_DEVICE_ORDER=FASTEST_FIRST
+CUDA_DEVICE_ORDER=PCI_BUS_ID
+nvidia-smi --query-gpu=name,pci.bus_id <span class="hljs-comment"># 获取 PCI 总线 ID 列表</span>
+</code></pre>
+<h3 id="5213-cudamanagedforcedevicealloc">5.2.1.3 <code>CUDA_MANAGED_FORCE_DEVICE_ALLOC</code></h3>
+<p>该环境变量用于改变多 GPU 系统中统一内存（Unified Memory）的物理存储方式。</p>
+<p><strong>可选值（Possible Values）</strong>：数值类型，取零或非零值。</p>
+<ul>
+<li><strong>非零值（Non-zero value）</strong>：强制驱动程序使用设备显存（device memory）作为物理存储。进程中所有支持托管内存（managed memory）且被使用的设备必须具备点对点（peer-to-peer，P2P）访问兼容性；否则将返回 <code>cudaErrorInvalidDevice</code>。</li>
+<li><code>0</code>：默认行为。</li>
+</ul>
+<p><strong>示例（Examples）</strong>：</p>
+<pre><code class="hljs language-bash">CUDA_MANAGED_FORCE_DEVICE_ALLOC=0
+CUDA_MANAGED_FORCE_DEVICE_ALLOC=1 <span class="hljs-comment"># 强制使用设备显存</span>
+</code></pre>
+<h2 id="522-即时编译jit-compilation">5.2.2 即时编译（JIT Compilation）</h2>
+<h3 id="5221-cudacachedisable">5.2.2.1 <code>CUDA_CACHE_DISABLE</code></h3>
+<p>该环境变量用于控制磁盘上的即时编译（Just-In-Time，JIT）缓存行为。禁用 JIT 缓存后，除非二进制文件中已包含适用于当前运行架构的 CUBIN 代码，否则每次执行 CUDA 应用程序时都会强制执行从 PTX 到 CUBIN 的编译。该缓存同时也用于存储已完成最终化（finalized）的 CUBIN，因此设置该环境变量也会在必要时强制重新执行 CUBIN 最终化（finalization）。</p>
+<p>禁用 JIT 缓存会增加应用程序初次执行时的加载时间，但有助于减少应用程序占用的磁盘空间，并便于诊断不同驱动版本或编译标志之间的行为差异。</p>
+<p><strong>可选值（Possible Values）</strong>：</p>
+<ul>
+<li><code>1</code>：禁用 PTX JIT 编译缓存以及二进制最终化（binary finalization）缓存。</li>
+<li><code>0</code>：启用 PTX JIT 缓存（默认值）。</li>
+</ul>
+<p><strong>示例（Examples）</strong>：</p>
+<pre><code class="hljs language-bash">CUDA_CACHE_DISABLE=1 <span class="hljs-comment"># 禁用缓存</span>
+CUDA_CACHE_DISABLE=0 <span class="hljs-comment"># 启用缓存</span>
+</code></pre>
+<h3 id="5222-cudacachepath">5.2.2.2 <code>CUDA_CACHE_PATH</code></h3>
+<p>该环境变量用于指定即时编译（JIT）缓存的目录路径。该缓存同时也用于存储已完成最终化的 CUBIN。</p>
+<p><strong>可选值（Possible Values）</strong>：缓存目录的绝对路径（需具备相应的访问权限）。默认值如下：</p>
+<ul>
+<li>在 Windows 平台上为 <code>%APPDATA%\NVIDIA\ComputeCache</code></li>
+<li>在 Linux 平台上为 <code>~/.nv/ComputeCache</code></li>
+</ul>
+<p><strong>示例（Example）</strong>：</p>
+<pre><code class="hljs language-bash">CUDA_CACHE_PATH=~/tmp
+</code></pre>
+<h3 id="5223-cudacachemaxsize">5.2.2.3 <code>CUDA_CACHE_MAXSIZE</code></h3>
+<p>该环境变量用于指定即时编译（JIT）缓存的最大容量（单位：字节）。体积超过此上限的二进制文件将不会被缓存。当空间不足时，较旧的二进制文件会被从缓存中逐出，以便为新文件腾出空间。该缓存同时也用于存储已完成最终化的 CUBIN。</p>
+<p><strong>可选值（Possible Values）</strong>：字节数（Number of bytes）。默认值如下：</p>
+<ul>
+<li>在桌面端/服务器端平台上为 <code>1073741824</code>（1 GiB）</li>
+<li>在嵌入式平台上为 <code>268435456</code>（256 MiB）</li>
+</ul>
+<p>允许配置的最大容量上限为 <code>4294967296</code>（4 GiB）。</p>
+<p><strong>示例（Example）</strong>：</p>
+<pre><code class="hljs language-bash">CUDA_CACHE_MAXSIZE=268435456 <span class="hljs-comment"># 256 MiB</span>
+</code></pre>
+<h3 id="5224-cudaforceptxjit-与-cudaforcejit">5.2.2.4 <code>CUDA_FORCE_PTX_JIT</code> 与 <code>CUDA_FORCE_JIT</code></h3>
+<p>这两个环境变量用于指示 CUDA 驱动程序忽略应用程序中嵌入的所有 CUBIN，改为对嵌入的 PTX 代码执行即时编译（JIT）。</p>
+<p>强制执行 JIT 编译会增加应用程序初次执行时的加载时间，但可用于验证应用程序中确实嵌入了 PTX 代码，且其 JIT 编译流程能够正常工作，从而确保面向未来 GPU 架构的前向兼容性（forward compatibility）。</p>
+<p>当两者同时设置时，<code>CUDA_FORCE_PTX_JIT</code> 会覆盖 <code>CUDA_FORCE_JIT</code>。</p>
+<p><strong>可选值（Possible Values）</strong>：</p>
+<ul>
+<li><code>1</code>：强制执行 PTX JIT 编译。</li>
+<li><code>0</code>：默认行为。</li>
+</ul>
+<p><strong>示例（Example）</strong>：</p>
+<pre><code class="hljs language-bash">CUDA_FORCE_PTX_JIT=1
+</code></pre>
+<h3 id="5225-cudadisableptxjit-与-cudadisablejit">5.2.2.5 <code>CUDA_DISABLE_PTX_JIT</code> 与 <code>CUDA_DISABLE_JIT</code></h3>
+<p>这两个环境变量用于禁用嵌入 PTX 代码的即时编译（JIT），仅使用应用程序中嵌入的兼容 CUBIN。</p>
+<p>如果某个核函数（kernel）没有嵌入二进制代码，或者其嵌入的二进制代码是为不兼容的架构编译的，则该核函数将加载失败。这两个环境变量可用于验证应用程序是否为每一个核函数都生成了兼容的 CUBIN 代码。更多细节请参见《Binary Compatibility》（二进制兼容性）一节。</p>
+<p>当两者同时设置时，<code>CUDA_DISABLE_PTX_JIT</code> 会覆盖 <code>CUDA_DISABLE_JIT</code>。</p>
+<p><strong>可选值（Possible Values）</strong>：</p>
+<ul>
+<li><code>1</code>：禁用 PTX JIT 编译。</li>
+<li><code>0</code>：默认行为。</li>
+</ul>
+<p><strong>示例（Example）</strong>：</p>
+<pre><code class="hljs language-bash">CUDA_DISABLE_PTX_JIT=1
+</code></pre>
+<h3 id="5226-cudaforcepreloadlibraries">5.2.2.6 <code>CUDA_FORCE_PRELOAD_LIBRARIES</code></h3>
+<p>该环境变量用于控制 NVVM 与即时编译（JIT）所需动态库的预加载行为。</p>
+<p><strong>可选值（Possible Values）</strong>：</p>
+<ul>
+<li><code>1</code>：强制驱动程序在初始化阶段预加载 NVVM 与即时编译（JIT）所需的库。这会增加内存占用以及 CUDA 驱动初始化所需的时间。在涉及多线程的特定场景下，设置该环境变量是避免某些死锁（deadlock）情况所必需的。</li>
+<li><code>0</code>：默认行为。</li>
+</ul>
+<p><strong>示例（Example）</strong>：</p>
+<pre><code class="hljs language-bash">CUDA_FORCE_PRELOAD_LIBRARIES=1
+</code></pre>
+<h2 id="523-执行控制execution">5.2.3 执行控制（Execution）</h2>
+<h3 id="5231-cudalaunchblocking">5.2.3.1 <code>CUDA_LAUNCH_BLOCKING</code></h3>
+<p>该环境变量用于指定禁用还是启用核函数的异步启动（asynchronous kernel launches）。</p>
+<p>禁用异步执行会导致程序运行速度变慢，但非常适用于调试。从 CPU 视角来看，它会强制 GPU 任务以同步方式运行，从而使 CUDA API 错误能够在触发该错误的精确 API 调用处立即暴露，而不是在后续执行过程中才被延迟报告。同步执行对于调试定位极为有用。</p>
+<p><strong>可选值（Possible Values）</strong>：</p>
+<ul>
+<li><code>1</code>：禁用异步执行。</li>
+<li><code>0</code>：异步执行（默认值）。</li>
+</ul>
+<p><strong>示例（Example）</strong>：</p>
+<pre><code class="hljs language-bash">CUDA_LAUNCH_BLOCKING=1
+</code></pre>
+<h3 id="5232-cudadevicemaxconnections">5.2.3.2 <code>CUDA_DEVICE_MAX_CONNECTIONS</code></h3>
+<p>该环境变量用于控制并发计算引擎和拷贝引擎连接（即硬件工作队列，work queues）的数量，并将两者同时设置为指定值。如果来自不同 CUDA 流（CUDA streams）的相互独立的 GPU 任务（即核函数或拷贝操作）被映射到同一个硬件工作队列中，就会产生<strong>伪依赖（false dependency）</strong>，由于它们复用了相同的底层队列资源，进而可能导致原本独立的 GPU 工作被串行化执行。为降低此类伪依赖发生的概率，建议通过该环境变量将工作队列数量设置为<strong>大于或等于每个上下文（context）中活跃 CUDA 流的数量</strong>。</p>
+<p>除非通过 <code>CUDA_DEVICE_MAX_COPY_CONNECTIONS</code> 环境变量显式指定，否则设置该环境变量也会同时修改拷贝连接（copy connections）的数量。</p>
+<p><strong>可选值（Possible Values）</strong>：<code>1</code> 到 <code>32</code> 个连接，默认值为 <code>8</code>（假设未启用 MPS）。</p>
+<p><strong>示例（Example）</strong>：</p>
+<pre><code class="hljs language-bash">CUDA_DEVICE_MAX_CONNECTIONS=16
+</code></pre>
+<h3 id="5233-cudadevicemaxcopyconnections">5.2.3.3 <code>CUDA_DEVICE_MAX_COPY_CONNECTIONS</code></h3>
+<p>该环境变量用于控制参与拷贝操作的并发拷贝连接（工作队列）数量。它仅对计算能力（compute capability）<code>8.0</code> 及以上的设备生效。</p>
+<p>如果同时设置了 <code>CUDA_DEVICE_MAX_CONNECTIONS</code> 和 <code>CUDA_DEVICE_MAX_COPY_CONNECTIONS</code>，则 <code>CUDA_DEVICE_MAX_COPY_CONNECTIONS</code> 会覆盖前者所设定的拷贝连接数。</p>
+<p><strong>可选值（Possible Values）</strong>：<code>1</code> 到 <code>32</code> 个连接，默认值为 <code>8</code>（假设未启用 MPS）。</p>
+<p><strong>示例（Example）</strong>：</p>
+<pre><code class="hljs language-bash">CUDA_DEVICE_MAX_COPY_CONNECTIONS=16
+</code></pre>
+<h3 id="5234-cudascalelaunchqueues">5.2.3.4 <code>CUDA_SCALE_LAUNCH_QUEUES</code></h3>
+<p>该环境变量用于指定任务启动队列（命令缓冲区，command buffer）大小的缩放因子，即单个设备上能够排队的待执行核函数或主机/设备拷贝操作的总容量。</p>
+<p><strong>可选值（Possible Values）</strong>：<code>0.25x</code>、<code>0.5x</code>、<code>2x</code>、<code>4x</code></p>
+<ul>
+<li>除 <code>0.25x</code>、<code>0.5x</code>、<code>2x</code>、<code>4x</code> 之外的任何其他值都会被解释为 <code>1x</code>。</li>
+</ul>
+<p><strong>示例（Example）</strong>：</p>
+<pre><code class="hljs language-bash">CUDA_SCALE_LAUNCH_QUEUES=2x
+</code></pre>
+<h3 id="5235-cudagraphsusenodepriority">5.2.3.5 <code>CUDA_GRAPHS_USE_NODE_PRIORITY</code></h3>
+<p>该环境变量用于控制 CUDA 图（CUDA Graph）的执行优先级是采用图内各节点自身的优先级，还是继承其启动所在 CUDA 流的优先级。</p>
+<p><code>CUDA_GRAPHS_USE_NODE_PRIORITY</code> 会覆盖图实例化时指定的 <code>cudaGraphInstantiateFlagUseNodePriority</code> 标志位。</p>
+<p><strong>可选值（Possible Values）</strong>：</p>
+<ul>
+<li><code>0</code>：继承图被启动到的 CUDA 流的优先级（默认值）。</li>
+<li><code>1</code>：遵循每个节点的启动优先级（per-node launch priorities）。CUDA 运行时会将节点级优先级作为调度提示（scheduling hint），用于调度处于就绪状态（ready-to-run）的图节点。</li>
+</ul>
+<p><strong>示例（Example）</strong>：</p>
+<pre><code class="hljs language-bash">CUDA_GRAPHS_USE_NODE_PRIORITY=1
+</code></pre>
+<h3 id="5236-cudadevicewaitsonexception">5.2.3.6 <code>CUDA_DEVICE_WAITS_ON_EXCEPTION</code></h3>
+<p>该环境变量用于控制发生异常（错误）时 CUDA 应用程序的行为。</p>
+<p>启用该选项后，一旦发生设备端异常（device-side exception），CUDA 应用程序将暂停并等待，以便调试器（如 <code>cuda-gdb</code>）能够在进程退出或继续执行之前附加（attach）到进程，检查实时的 GPU 硬件状态。</p>
+<p><strong>可选值（Possible Values）</strong>：</p>
+<ul>
+<li><code>0</code>：默认行为。</li>
+<li><code>1</code>：当发生设备端异常时挂起等待。</li>
+</ul>
+<p><strong>示例（Example）</strong>：</p>
+<pre><code class="hljs language-bash">CUDA_DEVICE_WAITS_ON_EXCEPTION=1
+</code></pre>
+<h3 id="5237-cudadevicedefaultpersistingl2cachepercentagelimit">5.2.3.7 <code>CUDA_DEVICE_DEFAULT_PERSISTING_L2_CACHE_PERCENTAGE_LIMIT</code></h3>
+<p>该环境变量用于控制 GPU L2 缓存中默认为持久化访问（persisting accesses）预留的“留出（set-aside）”区域比例，以 L2 缓存总容量的百分比表示。</p>
+<p>该变量适用于支持持久化 L2 缓存的 GPU（具体而言是计算能力 <code>8.0</code> 及以上的设备）且配合 CUDA 多进程服务（MPS）使用的场景。必须在启动 CUDA MPS 控制守护进程之前（即运行 <code>nvidia-cuda-mps-control -d</code> 命令之前）设置此环境变量。</p>
+<p><strong>可选值（Possible Values）</strong>：<code>0</code> 到 <code>100</code> 之间的百分比值，默认值为 <code>0</code>。</p>
+<p><strong>示例（Example）</strong>：</p>
+<pre><code class="hljs language-bash">CUDA_DEVICE_DEFAULT_PERSISTING_L2_CACHE_PERCENTAGE_LIMIT=25 <span class="hljs-comment"># 25%</span>
+</code></pre>
+<h3 id="5238-cudadisableperfboost">5.2.3.8 <code>CUDA_DISABLE_PERF_BOOST</code></h3>
+<p>在 Linux 主机上，将该环境变量设为 <code>1</code> 可阻止驱动程序提升设备的性能状态（performance state），转而根据多种启发式策略隐式选择性能状态（pstate）。该选项可能有助于降低功耗，但在某些场景下，由于动态切换性能状态，可能会导致更高的执行延迟。</p>
+<p><strong>示例（Example）</strong>：</p>
+<pre><code class="hljs language-bash">CUDA_DISABLE_PERF_BOOST=1 <span class="hljs-comment"># 禁用性能提升（仅限 Linux）</span>
+CUDA_DISABLE_PERF_BOOST=0 <span class="hljs-comment"># 默认行为</span>
+</code></pre>
+<h3 id="5239-cudapreferspinlocksonhost">5.2.3.9 <code>CUDA_PREFER_SPINLOCKS_ON_HOST</code></h3>
+<p>该环境变量向 CUDA 驱动程序与运行时提供一个提示，使其在某些内部主机侧同步路径上优先采用基于自旋（spin-based）的锁模式。在此模式下，内部锁可能会主动轮询（actively poll）等待锁变为可用，而不是阻塞并让出（yield）CPU。通过避免内核态切换（kernel transitions）与线程唤醒开销，该模式能够降低短时持有锁的同步延迟，从而在低至中度锁竞争场景下（例如多个主机线程竞争同一个 CUDA 对象或执行上下文时）提升快速路径（fast-path）性能。需要注意的是，自旋锁不提供由操作系统调度器辅助的公平性保证或优先级继承（priority inheritance）；在发生主机线程抢占（preemption）、CPU 线程超订（oversubscription）或混合工作负载的情况下，启用自旋锁可能会增加优先级反转（priority inversion）、线程饥饿（starvation）或系统响应能力下降的风险。</p>
+<p><strong>可选值（Possible Values）</strong>：</p>
+<ul>
+<li><code>0</code>：默认行为。</li>
+<li><code>1</code>：在内部同步路径上优先使用自旋锁。</li>
+</ul>
+<p><strong>示例（Example）</strong>：</p>
+<pre><code class="hljs language-bash">CUDA_PREFER_SPINLOCKS_ON_HOST=1
+</code></pre>
+<h3 id="52310-cudansightperfforcedisablecudatracing">5.2.3.10 <code>CUDA_NSIGHT_PERF_FORCE_DISABLE_CUDA_TRACING</code></h3>
+<p>该环境变量通过阻止驱动程序在初始化期间打开与 <code>nvidia-nsight-perf</code> 守护进程的连接，强制禁止驱动内部的 Nsight Perf CUDA Provider 对 CUDA 程序进行追踪（tracing）。有关此特性及其对应守护进程的更多信息，请参阅《Nsight Perf Always-on AI profiling》文档。</p>
+<p><strong>可选值（Possible Values）</strong>：</p>
+<ul>
+<li><code>0</code>：默认行为——在驱动初始化期间尝试打开与 <code>nvidia-nsight-perf</code> 守护进程的连接；如果该守护进程正在运行，则继续执行追踪初始化。</li>
+<li><code>1</code>：在驱动初始化期间不尝试打开与 <code>nvidia-nsight-perf</code> 守护进程的连接。</li>
+</ul>
+<p><strong>示例（Example）</strong>：</p>
+<pre><code class="hljs language-bash">CUDA_NSIGHT_PERF_FORCE_DISABLE_CUDA_TRACING=1
+</code></pre>
+<h3 id="52311-cudaautoboost-已弃用-deprecated">5.2.3.11 <code>CUDA_AUTO_BOOST</code> [[已弃用 / deprecated]]</h3>
+<p>该环境变量用于影响 GPU 时钟的“自动升频（auto boost）”行为，即动态时钟频率提升。它会覆盖 <code>nvidia-smi</code> 工具中的自动升频选项（即 <code>nvidia-smi --auto-boost-default=0</code>）。</p>
+<blockquote>
+<p><strong>注意（Note）</strong>：该环境变量已弃用（deprecated）。强烈建议使用 <code>nvidia-smi --applications-clocks=&lt;memory,graphics&gt;</code> 或 NVML API 来替代 <code>CUDA_AUTO_BOOST</code> 环境变量。</p>
+</blockquote>
+<h2 id="524-模块加载module-loading">5.2.4 模块加载（Module Loading）</h2>
+<h3 id="5241-cudamoduleloading">5.2.4.1 <code>CUDA_MODULE_LOADING</code></h3>
+<p>该环境变量用于控制 CUDA 运行时加载模块（modules）的方式，具体而言是控制其初始化设备代码（device code）的时机。</p>
+<p><strong>可选值（Possible Values）</strong>：</p>
+<ul>
+<li><code>DEFAULT</code>：默认行为，等同于 <code>LAZY</code>。</li>
+<li><code>LAZY</code>：延迟特定核函数的加载，直到通过 <code>cuModuleGetFunction()</code> 或 <code>cuKernelGetFunction()</code> API 调用提取 CUDA 函数句柄 <code>CUfunc</code> 时才执行加载。在此模式下，CUBIN 中的数据会在该 CUBIN 中第一个核函数被加载时，或第一个变量被访问时加载。
+<ul>
+<li>驱动程序在首次调用某个核函数时加载所需代码，后续调用不会产生额外开销。这能够缩短程序启动时间并降低 GPU 显存占用。</li>
+</ul>
+</li>
+<li><code>EAGER</code>：在程序初始化阶段完整加载 CUDA 模块与核函数。当调用对应的 <code>cuModuleLoad*</code> 和 <code>cuLibraryLoad*</code> 驱动 API 时，会立即完整加载 CUBIN、FATBIN 或 PTX 文件中的所有核函数与数据。
+<ul>
+<li>启动时间更长、GPU 显存占用更高，但核函数启动延迟具有可预测性（无首次调用加载抖动）。</li>
+<li>除非将 <code>CUDA_ENABLE_FUNCTION_LAZY_FINALIZATION</code> 设为 <code>1</code>，否则即时模块加载（<code>EAGER</code>）也会同时禁用延迟函数最终化（Lazy Function Finalization，LFF）。</li>
+</ul>
+</li>
+</ul>
+<p><strong>示例（Examples）</strong>：</p>
+<pre><code class="hljs language-bash">CUDA_MODULE_LOADING=EAGER
+CUDA_MODULE_LOADING=LAZY
+</code></pre>
+<h3 id="5242-cudamoduledataloading">5.2.4.2 <code>CUDA_MODULE_DATA_LOADING</code></h3>
+<p>该环境变量用于控制 CUDA 运行时加载与模块关联的数据的方式。</p>
+<p>这是对 <code>CUDA_MODULE_LOADING</code> 中以核函数为核心的加载设置的补充。该环境变量不影响核函数的 <code>LAZY</code> 或 <code>EAGER</code> 加载行为。如果未设置该环境变量，则模块数据的加载行为默认继承自 <code>CUDA_MODULE_LOADING</code>。</p>
+<p><strong>可选值（Possible Values）</strong>：</p>
+<ul>
+<li><code>DEFAULT</code>：默认行为，等同于 <code>LAZY</code>。</li>
+<li><code>LAZY</code>：将模块数据的加载推迟到需要 CUDA 函数句柄 <code>CUfunc</code> 时。在此模式下，CUBIN 中的数据会在该 CUBIN 中第一个核函数被加载时或第一个变量被访问时加载。
+<ul>
+<li>延迟数据加载可能需要执行上下文同步（context synchronization），这可能会拖慢并发执行速度。</li>
+</ul>
+</li>
+<li><code>EAGER</code>：在调用对应的 <code>cuModuleLoad*</code> 和 <code>cuLibraryLoad*</code> API 时，立即完整加载 CUBIN、FATBIN 或 PTX 文件中的所有数据。</li>
+</ul>
+<p><strong>示例（Example）</strong>：</p>
+<pre><code class="hljs language-bash">CUDA_MODULE_DATA_LOADING=EAGER
+</code></pre>
+<h3 id="5243-cudabinaryloaderthreadcount">5.2.4.3 <code>CUDA_BINARY_LOADER_THREAD_COUNT</code></h3>
+<p>用于设置加载设备二进制文件时所使用的 CPU 线程数。设置为 <code>0</code> 时，所使用的 CPU 线程数采用默认值 <code>1</code>。</p>
+<p>并行最终化（Parallel finalization）仅在使用即时最终化（eager finalization）时可用。此设置不会影响延迟函数最终化（LFF）。</p>
+<p><strong>可选值（Possible Values）</strong>：</p>
+<ul>
+<li>表示所用 CPU 线程数的整数。默认值为 <code>0</code>，即使用 <code>1</code> 个线程。</li>
+</ul>
+<p><strong>示例（Example）</strong>：</p>
+<pre><code class="hljs language-bash">CUDA_BINARY_LOADER_THREAD_COUNT=4
+</code></pre>
+<h3 id="5244-cudaenablefunctionlazyfinalization">5.2.4.4 <code>CUDA_ENABLE_FUNCTION_LAZY_FINALIZATION</code></h3>
+<p>该环境变量用于强制开启延迟函数最终化（Lazy Function Finalization，LFF）。LFF 默认处于启用状态。</p>
+<p><strong>可选值（Possible Values）</strong>：</p>
+<ul>
+<li><code>0</code> 或未设置：使用默认的 LFF 行为。</li>
+<li><code>1</code>：强制启用 LFF，即使在 <code>CUDA_MODULE_LOADING</code> 设为 <code>EAGER</code> 时也会启用。在 LFF 处于激活状态时，不会使用并行最终化（parallel finalization）。</li>
+</ul>
+<p>将此变量设置为 <code>0</code> <strong>不会</strong>禁用 LFF。如需禁用 LFF，请将 <code>CUDA_DISABLE_FUNCTION_LAZY_FINALIZATION</code> 设置为 <code>1</code>。</p>
+<p><strong>示例（Example）</strong>：</p>
+<pre><code class="hljs language-bash">CUDA_ENABLE_FUNCTION_LAZY_FINALIZATION=1
+</code></pre>
+<h3 id="5245-cudadisablefunctionlazyfinalization">5.2.4.5 <code>CUDA_DISABLE_FUNCTION_LAZY_FINALIZATION</code></h3>
+<p>该环境变量用于禁用延迟函数最终化（Lazy Function Finalization，LFF），恢复为即时、整模块粒度的最终化（eager, whole-module finalization）。</p>
+<p><strong>可选值（Possible Values）</strong>：</p>
+<ul>
+<li><code>0</code> 或未设置：使用默认的 LFF 行为。</li>
+<li><code>1</code>：禁用 LFF。即时最终化可以使用多个 CPU 线程并行执行，并且其最终化结果有资格存入计算缓存（compute cache）。</li>
+</ul>
+<p><strong>示例（Example）</strong>：</p>
+<pre><code class="hljs language-bash">CUDA_DISABLE_FUNCTION_LAZY_FINALIZATION=1
+</code></pre>
+<h3 id="5246-cudadevicedefaultstacksizemax">5.2.4.6 <code>CUDA_DEVICE_DEFAULT_STACK_SIZE_MAX</code></h3>
+<p>当该环境变量设为 <code>1</code> 时，驱动程序会在执行对应的 <code>cuModuleLoad*</code> 调用期间，根据该模块中所有函数的最大栈需求，预先分配最坏情况下的单线程栈内存（per-thread stack memory）。默认情况下，CUDA 驱动程序按需分配单线程栈内存：当某次核函数启动所需的栈空间超过当前已分配容量时，驱动程序会在执行该核函数之前动态扩展栈内存分配。</p>
+<p><strong>可选值（Possible Values）</strong>：</p>
+<ul>
+<li><code>0</code> 或未设置：在核函数启动时按需扩展栈内存（默认值）。</li>
+<li><code>1</code>：在模块加载阶段预先分配最大单线程栈内存。</li>
+</ul>
+<p><strong>示例（Example）</strong>：</p>
+<pre><code class="hljs language-bash">CUDA_DEVICE_DEFAULT_STACK_SIZE_MAX=1
+</code></pre>
+<h2 id="525-cuda-错误日志管理cuda-error-log-management">5.2.5 CUDA 错误日志管理（CUDA Error Log Management）</h2>
+<h3 id="5251-cudalogfile">5.2.5.1 <code>CUDA_LOG_FILE</code></h3>
+<p>该环境变量用于指定一个输出位置，当受支持的 CUDA API 调用返回错误时，系统将在错误发生时即时打印描述性的错误日志信息。</p>
+<p>例如，如果尝试使用无效的网格/线程块配置启动核函数（如 <code>kernel&lt;&lt;&lt;1, dim3(1,1,128)&gt;&gt;&gt;(...)</code>），该核函数将启动失败，且 <code>cudaGetLastError()</code> 仅会返回一个宽泛的 <code>invalid configuration argument</code> 错误。若设置了 <code>CUDA_LOG_FILE</code> 环境变量，用户即可在日志中看到如下描述性错误信息：<code>[CUDA][E] Block Dimensions (1,1,128) include one or more values that exceed the device limit of (1024,1024,64)</code>，从而轻松定位出是线程块指定的 <code>z</code> 维度超出了设备限制。更多详情请参见《Error Log Management》（错误日志管理）一节。</p>
+<p><strong>可选值（Possible Values）</strong>：<code>stdout</code>、<code>stderr</code>，或有效的文件路径（需具备相应的访问权限）。</p>
+<p><strong>示例（Examples）</strong>：</p>
+<pre><code class="hljs language-bash">CUDA_LOG_FILE=stdout
+CUDA_LOG_FILE=/tmp/dbg_cuda_log
+</code></pre>
+<h2 id="526-环境变量总览速查表quick-reference">5.2.6 环境变量总览速查表（Quick Reference）</h2>
+<blockquote>
+<p><strong>译注</strong>：下表汇总了 5.2 节中全部官方 CUDA 环境变量的类别、有效值与默认行为，便于工程排查时快速检索。如需配置多进程服务（MPS）或 CUDA 异常核心转储（如 <code>CUDA_ENABLE_COREDUMP_ON_EXCEPTION</code>、<code>CUDA_COREDUMP_FILE</code> 等），请分别参阅《GPU Deployment and Management Guide》与《CUDA-GDB》官方文档。</p>
+</blockquote>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">类别</th>
+<th style="text-align:left">环境变量</th>
+<th style="text-align:left">有效取值</th>
+<th style="text-align:left">默认值</th>
+<th style="text-align:left">核心作用域 / 行为要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>设备枚举与属性</strong></td>
+<td style="text-align:left"><code>CUDA_VISIBLE_DEVICES</code></td>
+<td style="text-align:left">逗号分隔的整数索引、GPU UUID（支持唯一前缀）、单 MIG UUID 或空字符串</td>
+<td style="text-align:left">未设置（全部可见）</td>
+<td style="text-align:left">过滤可见设备并重排逻辑序号 <code>[0, N-1]</code>；遇无效索引截断后续项；MIG 仅支持单实例</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>设备枚举与属性</strong></td>
+<td style="text-align:left"><code>CUDA_DEVICE_ORDER</code></td>
+<td style="text-align:left"><code>FASTEST_FIRST</code>、<code>PCI_BUS_ID</code></td>
+<td style="text-align:left"><code>FASTEST_FIRST</code></td>
+<td style="text-align:left">控制设备枚举排序策略；多卡固定拓扑推荐使用 <code>PCI_BUS_ID</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>设备枚举与属性</strong></td>
+<td style="text-align:left"><code>CUDA_MANAGED_FORCE_DEVICE_ALLOC</code></td>
+<td style="text-align:left"><code>0</code> 或非零整数</td>
+<td style="text-align:left"><code>0</code></td>
+<td style="text-align:left">非零时强制统一内存以设备显存为物理后端；要求参与 GPU 全连通 P2P</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>JIT 编译</strong></td>
+<td style="text-align:left"><code>CUDA_CACHE_DISABLE</code></td>
+<td style="text-align:left"><code>0</code>、<code>1</code></td>
+<td style="text-align:left"><code>0</code></td>
+<td style="text-align:left">设为 <code>1</code> 时禁用 PTX JIT 与 finalized CUBIN 的磁盘缓存</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>JIT 编译</strong></td>
+<td style="text-align:left"><code>CUDA_CACHE_PATH</code></td>
+<td style="text-align:left">绝对路径</td>
+<td style="text-align:left">Linux: <code>~/.nv/ComputeCache</code><br>Windows: <code>%APPDATA%\NVIDIA\ComputeCache</code></td>
+<td style="text-align:left">指定 JIT 编译缓存与 finalized CUBIN 缓存目录</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>JIT 编译</strong></td>
+<td style="text-align:left"><code>CUDA_CACHE_MAXSIZE</code></td>
+<td style="text-align:left">字节数（上限 <code>4294967296</code> 即 4 GiB）</td>
+<td style="text-align:left">桌面/服务器: <code>1073741824</code> (1 GiB)<br>嵌入式: <code>268435456</code> (256 MiB)</td>
+<td style="text-align:left">超过上限的二进制不入缓存；满容时淘汰旧条目</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>JIT 编译</strong></td>
+<td style="text-align:left"><code>CUDA_FORCE_PTX_JIT</code> / <code>CUDA_FORCE_JIT</code></td>
+<td style="text-align:left"><code>0</code>、<code>1</code></td>
+<td style="text-align:left"><code>0</code></td>
+<td style="text-align:left">忽略内嵌 CUBIN，强制 JIT 编译 PTX 以验证前向兼容性；前者覆盖后者</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>JIT 编译</strong></td>
+<td style="text-align:left"><code>CUDA_DISABLE_PTX_JIT</code> / <code>CUDA_DISABLE_JIT</code></td>
+<td style="text-align:left"><code>0</code>、<code>1</code></td>
+<td style="text-align:left"><code>0</code></td>
+<td style="text-align:left">禁止 PTX JIT，仅允许加载兼容内嵌 CUBIN；前者覆盖后者</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>JIT 编译</strong></td>
+<td style="text-align:left"><code>CUDA_FORCE_PRELOAD_LIBRARIES</code></td>
+<td style="text-align:left"><code>0</code>、<code>1</code></td>
+<td style="text-align:left"><code>0</code></td>
+<td style="text-align:left">驱动初始化时预加载 NVVM 与 JIT 库，规避特定多线程死锁</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>执行控制</strong></td>
+<td style="text-align:left"><code>CUDA_LAUNCH_BLOCKING</code></td>
+<td style="text-align:left"><code>0</code>、<code>1</code></td>
+<td style="text-align:left"><code>0</code></td>
+<td style="text-align:left">设为 <code>1</code> 强制核函数同步启动，错误即时归因于精确 API 调用</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>执行控制</strong></td>
+<td style="text-align:left"><code>CUDA_DEVICE_MAX_CONNECTIONS</code></td>
+<td style="text-align:left"><code>1</code>–<code>32</code></td>
+<td style="text-align:left"><code>8</code>（无 MPS）</td>
+<td style="text-align:left">同时设置并发计算与拷贝硬件工作队列数（后者可被下一项覆盖）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>执行控制</strong></td>
+<td style="text-align:left"><code>CUDA_DEVICE_MAX_COPY_CONNECTIONS</code></td>
+<td style="text-align:left"><code>1</code>–<code>32</code></td>
+<td style="text-align:left"><code>8</code>（无 MPS）</td>
+<td style="text-align:left">单独控制拷贝硬件工作队列数（仅 CC 8.0+ 生效），覆盖上一项拷贝队列设置</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>执行控制</strong></td>
+<td style="text-align:left"><code>CUDA_SCALE_LAUNCH_QUEUES</code></td>
+<td style="text-align:left"><code>0.25x</code>、<code>0.5x</code>、<code>2x</code>、<code>4x</code>（其余视为 <code>1x</code>）</td>
+<td style="text-align:left"><code>1x</code></td>
+<td style="text-align:left">缩放设备级任务启动命令缓冲区容量</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>执行控制</strong></td>
+<td style="text-align:left"><code>CUDA_GRAPHS_USE_NODE_PRIORITY</code></td>
+<td style="text-align:left"><code>0</code>、<code>1</code></td>
+<td style="text-align:left"><code>0</code></td>
+<td style="text-align:left">覆盖 <code>cudaGraphInstantiateFlagUseNodePriority</code>，决定图节点是否采用自身优先级</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>执行控制</strong></td>
+<td style="text-align:left"><code>CUDA_DEVICE_WAITS_ON_EXCEPTION</code></td>
+<td style="text-align:left"><code>0</code>、<code>1</code></td>
+<td style="text-align:left"><code>0</code></td>
+<td style="text-align:left">设备端异常发生时挂起进程等待调试器（如 <code>cuda-gdb</code>）附加</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>执行控制</strong></td>
+<td style="text-align:left"><code>CUDA_DEVICE_DEFAULT_PERSISTING_L2_CACHE_PERCENTAGE_LIMIT</code></td>
+<td style="text-align:left"><code>0</code>–<code>100</code></td>
+<td style="text-align:left"><code>0</code></td>
+<td style="text-align:left">CC 8.0+ 配合 MPS 时设置默认持久化 L2 预留百分比（须在 MPS 守护进程启动前配置）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>执行控制</strong></td>
+<td style="text-align:left"><code>CUDA_DISABLE_PERF_BOOST</code></td>
+<td style="text-align:left"><code>0</code>、<code>1</code></td>
+<td style="text-align:left"><code>0</code></td>
+<td style="text-align:left">仅 Linux；设为 <code>1</code> 禁止强制性能状态提升，改由启发式动态选择 pstate</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>执行控制</strong></td>
+<td style="text-align:left"><code>CUDA_PREFER_SPINLOCKS_ON_HOST</code></td>
+<td style="text-align:left"><code>0</code>、<code>1</code></td>
+<td style="text-align:left"><code>0</code></td>
+<td style="text-align:left">提示驱动/运行时在内部主机侧短锁路径优先使用自旋锁</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>执行控制</strong></td>
+<td style="text-align:left"><code>CUDA_NSIGHT_PERF_FORCE_DISABLE_CUDA_TRACING</code></td>
+<td style="text-align:left"><code>0</code>、<code>1</code></td>
+<td style="text-align:left"><code>0</code></td>
+<td style="text-align:left">设为 <code>1</code> 禁止驱动初始化时连接 <code>nvidia-nsight-perf</code> 守护进程</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>执行控制</strong></td>
+<td style="text-align:left"><code>CUDA_AUTO_BOOST</code></td>
+<td style="text-align:left">已弃用</td>
+<td style="text-align:left">—</td>
+<td style="text-align:left">覆盖 <code>nvidia-smi --auto-boost-default=0</code>；请改用 <code>--applications-clocks</code> 或 NVML</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>模块加载</strong></td>
+<td style="text-align:left"><code>CUDA_MODULE_LOADING</code></td>
+<td style="text-align:left"><code>DEFAULT</code>、<code>LAZY</code>、<code>EAGER</code></td>
+<td style="text-align:left"><code>DEFAULT</code>（即 <code>LAZY</code>）</td>
+<td style="text-align:left">控制核函数及模块（默认连带数据）的延迟或即时加载；<code>EAGER</code> 默认关闭 LFF</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>模块加载</strong></td>
+<td style="text-align:left"><code>CUDA_MODULE_DATA_LOADING</code></td>
+<td style="text-align:left"><code>DEFAULT</code>、<code>LAZY</code>、<code>EAGER</code></td>
+<td style="text-align:left">继承 <code>CUDA_MODULE_LOADING</code></td>
+<td style="text-align:left">独立控制模块数据的加载策略，不影响核函数加载模式</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>模块加载</strong></td>
+<td style="text-align:left"><code>CUDA_BINARY_LOADER_THREAD_COUNT</code></td>
+<td style="text-align:left">整数（<code>0</code> 等价于 <code>1</code> 线程）</td>
+<td style="text-align:left"><code>0</code>（1 线程）</td>
+<td style="text-align:left">设置设备二进制并行最终化的 CPU 线程数（仅即时最终化生效，不影响 LFF）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>模块加载</strong></td>
+<td style="text-align:left"><code>CUDA_ENABLE_FUNCTION_LAZY_FINALIZATION</code></td>
+<td style="text-align:left"><code>0</code>/未设置、<code>1</code></td>
+<td style="text-align:left">默认启用 LFF</td>
+<td style="text-align:left">设为 <code>1</code> 时即便在 <code>EAGER</code> 模式下也强制启用 LFF；设 <code>0</code> 不会禁用 LFF</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>模块加载</strong></td>
+<td style="text-align:left"><code>CUDA_DISABLE_FUNCTION_LAZY_FINALIZATION</code></td>
+<td style="text-align:left"><code>0</code>/未设置、<code>1</code></td>
+<td style="text-align:left"><code>0</code></td>
+<td style="text-align:left">设为 <code>1</code> 禁用 LFF，恢复整模块即时最终化（支持多线程与 ComputeCache 缓存）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>模块加载</strong></td>
+<td style="text-align:left"><code>CUDA_DEVICE_DEFAULT_STACK_SIZE_MAX</code></td>
+<td style="text-align:left"><code>0</code>/未设置、<code>1</code></td>
+<td style="text-align:left"><code>0</code></td>
+<td style="text-align:left">设为 <code>1</code> 时在 <code>cuModuleLoad*</code> 阶段预分配模块内最坏情况单线程栈内存</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>错误日志</strong></td>
+<td style="text-align:left"><code>CUDA_LOG_FILE</code></td>
+<td style="text-align:left"><code>stdout</code>、<code>stderr</code> 或文件路径</td>
+<td style="text-align:left">未设置</td>
+<td style="text-align:left">将受支持 CUDA API 的详细错误诊断日志输出至指定位置</td>
+</tr>
+</tbody>
+</table></div>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../05-01-compute-capabilities/"><span class="pager-dir">← 上一节 (5.1)</span><span class="pager-title">5.1 计算能力规格表</span></a>
+        <a class="pager-card next" href="../05-03-cpp-language-support/"><span class="pager-dir">下一节 (5.3) →</span><span class="pager-title">5.3 C++ 语言标准支持</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#521-设备枚举与属性device-enumeration-and-properties">5.2.1 设备枚举与属性（Device Enumeration and Properties）</a></li><li class="toc-h3"><a href="#5211-cudavisibledevices">5.2.1.1 CUDA_VISIBLE_DEVICES</a></li><li class="toc-h3"><a href="#5212-cudadeviceorder">5.2.1.2 CUDA_DEVICE_ORDER</a></li><li class="toc-h3"><a href="#5213-cudamanagedforcedevicealloc">5.2.1.3 CUDA_MANAGED_FORCE_DEVICE_ALLOC</a></li><li class="toc-h2"><a href="#522-即时编译jit-compilation">5.2.2 即时编译（JIT Compilation）</a></li><li class="toc-h3"><a href="#5221-cudacachedisable">5.2.2.1 CUDA_CACHE_DISABLE</a></li><li class="toc-h3"><a href="#5222-cudacachepath">5.2.2.2 CUDA_CACHE_PATH</a></li><li class="toc-h3"><a href="#5223-cudacachemaxsize">5.2.2.3 CUDA_CACHE_MAXSIZE</a></li><li class="toc-h3"><a href="#5224-cudaforceptxjit-与-cudaforcejit">5.2.2.4 CUDA_FORCE_PTX_JIT 与 CUDA_FORCE_JIT</a></li><li class="toc-h3"><a href="#5225-cudadisableptxjit-与-cudadisablejit">5.2.2.5 CUDA_DISABLE_PTX_JIT 与 CUDA_DISABLE_JIT</a></li><li class="toc-h3"><a href="#5226-cudaforcepreloadlibraries">5.2.2.6 CUDA_FORCE_PRELOAD_LIBRARIES</a></li><li class="toc-h2"><a href="#523-执行控制execution">5.2.3 执行控制（Execution）</a></li><li class="toc-h3"><a href="#5231-cudalaunchblocking">5.2.3.1 CUDA_LAUNCH_BLOCKING</a></li><li class="toc-h3"><a href="#5232-cudadevicemaxconnections">5.2.3.2 CUDA_DEVICE_MAX_CONNECTIONS</a></li><li class="toc-h3"><a href="#5233-cudadevicemaxcopyconnections">5.2.3.3 CUDA_DEVICE_MAX_COPY_CONNECTIONS</a></li><li class="toc-h3"><a href="#5234-cudascalelaunchqueues">5.2.3.4 CUDA_SCALE_LAUNCH_QUEUES</a></li><li class="toc-h3"><a href="#5235-cudagraphsusenodepriority">5.2.3.5 CUDA_GRAPHS_USE_NODE_PRIORITY</a></li><li class="toc-h3"><a href="#5236-cudadevicewaitsonexception">5.2.3.6 CUDA_DEVICE_WAITS_ON_EXCEPTION</a></li><li class="toc-h3"><a href="#5237-cudadevicedefaultpersistingl2cachepercentagelimit">5.2.3.7 CUDA_DEVICE_DEFAULT_PERSISTING_L2_CACHE_PERCENTAGE_LIMIT</a></li><li class="toc-h3"><a href="#5238-cudadisableperfboost">5.2.3.8 CUDA_DISABLE_PERF_BOOST</a></li><li class="toc-h3"><a href="#5239-cudapreferspinlocksonhost">5.2.3.9 CUDA_PREFER_SPINLOCKS_ON_HOST</a></li><li class="toc-h3"><a href="#52310-cudansightperfforcedisablecudatracing">5.2.3.10 CUDA_NSIGHT_PERF_FORCE_DISABLE_CUDA_TRACING</a></li><li class="toc-h3"><a href="#52311-cudaautoboost-已弃用-deprecated">5.2.3.11 CUDA_AUTO_BOOST [[已弃用 / deprecated]]</a></li><li class="toc-h2"><a href="#524-模块加载module-loading">5.2.4 模块加载（Module Loading）</a></li><li class="toc-h3"><a href="#5241-cudamoduleloading">5.2.4.1 CUDA_MODULE_LOADING</a></li><li class="toc-h3"><a href="#5242-cudamoduledataloading">5.2.4.2 CUDA_MODULE_DATA_LOADING</a></li><li class="toc-h3"><a href="#5243-cudabinaryloaderthreadcount">5.2.4.3 CUDA_BINARY_LOADER_THREAD_COUNT</a></li><li class="toc-h3"><a href="#5244-cudaenablefunctionlazyfinalization">5.2.4.4 CUDA_ENABLE_FUNCTION_LAZY_FINALIZATION</a></li><li class="toc-h3"><a href="#5245-cudadisablefunctionlazyfinalization">5.2.4.5 CUDA_DISABLE_FUNCTION_LAZY_FINALIZATION</a></li><li class="toc-h3"><a href="#5246-cudadevicedefaultstacksizemax">5.2.4.6 CUDA_DEVICE_DEFAULT_STACK_SIZE_MAX</a></li><li class="toc-h2"><a href="#525-cuda-错误日志管理cuda-error-log-management">5.2.5 CUDA 错误日志管理（CUDA Error Log Management）</a></li><li class="toc-h3"><a href="#5251-cudalogfile">5.2.5.1 CUDA_LOG_FILE</a></li><li class="toc-h2"><a href="#526-环境变量总览速查表quick-reference">5.2.6 环境变量总览速查表（Quick Reference）</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4.1 Unified Memory 深度解析 · 交互精学版 · CUDA Programming Guide</title>
+  <meta name="description" content="按需页迁移、内存建议（cudaMemAdvise）、异步预取与系统级一致性架构" />
+  <link rel="stylesheet" href="../../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>交互精学版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="./" class="active">交互精学版</a>
+        <a href="../../04-01-unified-memory/" class="">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link active" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">4.1 · 交互精学版</div>
+        <h1 class="chapter-title">4.1 Unified Memory 深度解析</h1>
+        <p class="chapter-subtitle">按需页迁移、内存建议（cudaMemAdvise）、异步预取与系统级一致性架构</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../../04-01-unified-memory/">切换至完整译文版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>统一内存（Unified Memory, UM）的本质并非“消除物理内存层级”，而是将异构系统中<strong>跨处理器的物理页放置、页表同步与按需数据搬运</strong>下沉到操作系统内核（Linux HMM）、GPU 内存管理单元（GMMU）与硬件一致性互联（NVLink-C2C / ATS）中协同完成。写对 UM 代码很容易，但能否在不牺牲 HBM 带宽的前提下驾驭 UM，完全取决于工程师对<strong>缺页往返延迟、页大小与 TLB 覆盖率、访问计数器防颠簸机制，以及 <code>cudaMemAdvise</code> 底层页表状态机</strong>的精确掌控。</p>
+<h2 id="1-学习地图与硬件范式矩阵">1. 学习地图与硬件范式矩阵</h2>
+<p>在进入页表与互联机制之前，先通过下方交互式内存层级视图定位统一内存所跨越的物理层级（Host DRAM ↔ PCIe / NVLink-C2C ↔ GPU HBM / L2 / SM），明确“逻辑统一地址”与“物理带宽/延迟鸿沟”之间的矛盾：</p>
+<div data-widget="cuda-memory-hierarchy"></div>
+<p>不同硬件代际与操作系统组合决定了统一内存底层的<strong>一致性协议</strong>与<strong>可管辖内存范围</strong>。生产调优的第一步是用 <code>cudaDeviceGetAttribute</code> 确定系统落在以下四个范式中的哪一档：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>运行范式</th>
+<th>典型软硬件平台</th>
+<th style="text-align:center"><code>concurrentManagedAccess</code></th>
+<th style="text-align:center"><code>pageableMemoryAccess</code></th>
+<th style="text-align:center"><code>pageableMemoryAccessUsesHostPageTables</code></th>
+<th>页表结构与核心迁移机制</th>
+<th style="text-align:center">是否支持超额订阅 &amp; CPU/GPU 并发</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>1. 受限统一内存</strong></td>
+<td>CC &lt; 6.0、Windows WDDM、WSL、部分 Tegra</td>
+<td style="text-align:center"><code>0</code></td>
+<td style="text-align:center"><code>0</code></td>
+<td style="text-align:center"><code>0</code></td>
+<td>仅 CPU 缺页；Kernel 启动前全量迁移至 GPU</td>
+<td style="text-align:center">否（并发访问触发 Segfault，需 <code>cudaStreamAttachMemAsync</code>）</td>
+</tr>
+<tr>
+<td><strong>2. 显式托管完整支持</strong></td>
+<td>CC ≥ 6.0 Linux（未启用 HMM，如旧内核或闭源驱动）</td>
+<td style="text-align:center"><code>1</code></td>
+<td style="text-align:center"><code>0</code></td>
+<td style="text-align:center"><code>0</code></td>
+<td>独立 CPU/GPU 页表；仅 <code>cudaMallocManaged</code> / <code>__managed__</code> 支持 GPU 缺页按需迁移</td>
+<td style="text-align:center">是（仅限显式托管内存）</td>
+</tr>
+<tr>
+<td><strong>3. 全分配软件一致性（HMM）</strong></td>
+<td>CC ≥ 7.5 + Linux 6.1.24+/6.2.11+/6.3+ + Driver 535+ 开源内核模块</td>
+<td style="text-align:center"><code>1</code></td>
+<td style="text-align:center"><code>1</code></td>
+<td style="text-align:center"><code>0</code></td>
+<td>独立 CPU/GPU 页表 + Linux HMM 镜像同步；<code>malloc</code>/<code>new</code>/栈/<code>mmap</code> 均支持 GPU 缺页迁移</td>
+<td style="text-align:center">是（文件映射区不支持设备端原子操作）</td>
+</tr>
+<tr>
+<td><strong>4. 全分配硬件一致性（ATS）</strong></td>
+<td>Grace Hopper / Grace Blackwell（NVLink-C2C）</td>
+<td style="text-align:center"><code>1</code></td>
+<td style="text-align:center"><code>1</code></td>
+<td style="text-align:center"><code>1</code></td>
+<td><strong>逻辑合并单页表（ATS）</strong> + 缓存行级硬件一致性 + <strong>硬件访问计数器迁移</strong></td>
+<td style="text-align:center">是（支持 <code>directManagedMemAccessFromHost</code> 与 <code>hostNativeAtomicSupported</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<div class="callout"><p><strong>核心工程洞察</strong>：从范式 2/3 到范式 4 的本质跃迁，在于一致性维护粒度从<strong>页级软件缺页（4 KiB – 2 MiB，数十微秒中断）</strong>演进为<strong>缓存行级硬件协议（64 B / 128 B，纳秒级 NVLink-C2C 事务）</strong>。同一份 C++ 源码在这两种硬件上都能编译运行，但其性能瓶颈点（缺页风暴 vs CPU 4 KiB PTE 导致的 GPU TLB 抖动）截然不同。</p>
+</div>
+<h2 id="2-深度解剖gpu-缺页迁移-vs-硬件访问计数器防颠簸">2. 深度解剖：GPU 缺页迁移 vs 硬件访问计数器防颠簸</h2>
+<h3 id="21-软件一致性下的-gpu-缺页全链路与延迟量化">2.1 软件一致性下的 GPU 缺页全链路与延迟量化</h3>
+<p>在独立页表的软件一致性系统（范式 2 与 Linux HMM 范式 3）上，当 GPU SM 发起一次 Load/Store 指令访问当前驻留在主机 DRAM 中的虚拟地址时，硬件与内核软件必须串行执行完整的<strong>可重放缺页（Replayable Page Fault）</strong>流水线：</p>
+<ol>
+<li><strong>GPU TLB Miss 与 GMMU 查表失败</strong>：L1/L2 TLB 未命中，GPU MMU 查询设备页表发现该 PTE 无效（Invalid / Resident-on-CPU）。</li>
+<li><strong>缺页入队与中断上报</strong>：GPU 将故障虚拟地址、访问类型（读/写/原子）写入主机可见的 Fault Buffer，并通过 PCIe 发送 MSI-X 中断唤醒主机上的 NVIDIA UVM（Unified Virtual Memory）内核驱动。</li>
+<li><strong>跨处理器权限撤销（Revocation &amp; TLB Shootdown）</strong>：UVM 驱动（或通过 Linux HMM <code>mmu_notifier</code>）锁定虚拟地址区间，<strong>清空/修改 CPU 页表项</strong>，并向可能缓存该 PTE 的 CPU 核心广播 IPI 执行 <strong>TLB Shootdown</strong>，确保迁移期间主机不再修改该页。</li>
+<li><strong>物理页 DMA 迁移</strong>：驱动在 GPU HBM 中分配目标物理页（若显存已满则触发 LRU 页驱逐），调度 GPU Copy Engine 经由 PCIe 将数据从 Host DRAM 拷贝至 HBM。</li>
+<li><strong>GPU PTE 激活与指令重放</strong>：更新 GPU 页表项、刷新 GPU TLB，向 GPU MMU 下发 Fault Cancel/Resume 命令，被挂起的 Warp 得以重新执行访存指令。</li>
+</ol>
+<p>这一整套“中断 + 锁竞争 + IPI TLB Shootdown + DMA + 重放”的往返固定开销在 PCIe Gen4/Gen5 系统上通常达到：</p>
+<p>\[t_{\text{fault}} \approx 20\text{--}50\,\mu\text{s}\]</p>
+<h3 id="22-页粒度4-kib-64-kib-2-mib与有效带宽推导">2.2 页粒度（<code>4 KiB</code> / <code>64 KiB</code> / <code>2 MiB</code>）与有效带宽推导</h3>
+<p>假设一次缺页迁移的有效载荷页大小为 $P$，PCIe 实测持续 DMA 带宽为 $B_{\text{PCIe}}$（例如 PCIe Gen4 x16 约 $25\,\text{GB/s}$，PCIe Gen5 x16 约 $50\,\text{GB/s}$），则单页缺页迁移的<strong>有效吞吐带宽</strong>受 Amdahl/流水线固定开销主导：</p>
+<p>\[B_{\text{eff}}(P) = \frac{P}{t_{\text{fault}} + \dfrac{P}{B_{\text{PCIe}}}}\]</p>
+<p>取典型参数 $t_{\text{fault}} = 30\,\mu\text{s}$、$B_{\text{PCIe}} = 50\,\text{GB/s}$ 代入不同页粒度与批量预取，对比结果极其悬殊：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>迁移单元粒度 $P$</th>
+<th style="text-align:center">固定缺页开销 $t_{\text{fault}}$</th>
+<th style="text-align:center">纯 DMA 传输耗时 $P / B_{\text{PCIe}}$</th>
+<th style="text-align:center">有效带宽 $B_{\text{eff}}$</th>
+<th style="text-align:center">PCIe Gen5 带宽利用率</th>
+<th>典型触发场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>4 KiB</code></strong>（x86_64 默认页）</td>
+<td style="text-align:center">$30\,\mu\text{s}$</td>
+<td style="text-align:center">$0.08\,\mu\text{s}$</td>
+<td style="text-align:center"><strong>$0.136\,\text{GB/s}$</strong></td>
+<td style="text-align:center">$0.27\%$</td>
+<td>未聚合的细粒度冷缺页 / 强随机访存</td>
+</tr>
+<tr>
+<td><strong><code>64 KiB</code></strong>（UVM 典型小迁移块 / Arm 64K 页）</td>
+<td style="text-align:center">$30\,\mu\text{s}$</td>
+<td style="text-align:center">$1.31\,\mu\text{s}$</td>
+<td style="text-align:center"><strong>$2.09\,\text{GB/s}$</strong></td>
+<td style="text-align:center">$4.18\%$</td>
+<td>局部缺页聚合、小步长跨页访问</td>
+</tr>
+<tr>
+<td><strong><code>2 MiB</code></strong>（GPU 偏好大页 / UVM VABlock）</td>
+<td style="text-align:center">$30\,\mu\text{s}$</td>
+<td style="text-align:center">$41.94\,\mu\text{s}$</td>
+<td style="text-align:center"><strong>$29.15\,\text{GB/s}$</strong></td>
+<td style="text-align:center">$58.3\%$</td>
+<td>连续访存触发 UVM 2 MiB VABlock 预读聚合</td>
+</tr>
+<tr>
+<td><strong>批量 <code>cudaMemPrefetchAsync</code>（如 64 MiB）</strong></td>
+<td style="text-align:center">$\approx 30\,\mu\text{s}$（单次驱动提交）</td>
+<td style="text-align:center">$1342\,\mu\text{s}$</td>
+<td style="text-align:center"><strong>$48.9\,\text{GB/s}$</strong></td>
+<td style="text-align:center"><strong>$97.8\%$</strong></td>
+<td>流有序异步 DMA 批量预取（与计算重叠）</td>
+</tr>
+</tbody>
+</table></div>
+<p>除了缺页迁移带宽外，<strong>GPU TLB 覆盖率（TLB Reach）</strong>是另一条决定随机访存性能的生死线：</p>
+<p>\[\text{TLB Reach} = N_{\text{TLB}} \times P\]</p>
+<p>由于 GPU 上同时活跃数万个线程，一旦工作集超过 L2 TLB 覆盖容量，成百上千个 Warp 会同时发生 TLB Miss 并在 GMMU 页表遍历（Page Table Walk）上严重排队。若 $N_{\text{TLB}} = 2048$ 条目：</p>
+<ul>
+<li>使用 <code>4 KiB</code> 页时，TLB 仅能覆盖 $2048 \times 4\,\text{KiB} = 8\,\text{MiB}$；</li>
+<li>使用 <code>64 KiB</code> 页时，TLB 覆盖 $128\,\text{MiB}$；</li>
+<li>使用 <code>2 MiB</code> 大页时，TLB 覆盖高达 <strong>$4\,\text{GiB}$</strong>——提升整整 $512\times$！</li>
+</ul>
+<h3 id="23-页颠簸thrashing与硬件访问计数器防抖动架构图">2.3 页颠簸（Thrashing）与硬件访问计数器防抖动架构图</h3>
+<p>当 CPU 与 GPU（或两块对等 GPU）高频交替读写同一内存页时，软件一致性系统的“逢缺页必迁移”策略会陷入灾难性的<strong>乒乓颠簸（Page Thrashing）</strong>：页在两个处理器之间以 $20\text{--}50\,\mu\text{s}$ 为周期来回搬运，每次只执行寥寥几条指令就被对方夺走，总线被无效迁移彻底打满。</p>
+<p>现代系统分两层解决该问题：</p>
+<ul>
+<li><strong>软件一致性 UVM 颠簸缓解（Thrashing Mitigation）</strong>：驱动统计单位时间内同一页的跨处理器迁移次数；一旦超阈值，采取<strong>延时惩罚（Throttling）</strong>或将页面<strong>固定（Pin）</strong>在某一侧并改用<strong>远程零拷贝映射（Remote Mapping）</strong>，避免无限迁移。</li>
+<li><strong>硬件一致性访问计数器（Hardware Access Counters，Grace Hopper / CUDA 12.4+）</strong>：借助 ATS 合并页表，GPU 初次访问常驻 Host DRAM 的页时<strong>根本不触发缺页，也不迁移</strong>，直接通过 NVLink-C2C 发起远程缓存行读取；同时 GPU 硬件计数器默默统计各内存区域的远程访问频次。只有当某页被 GPU 访问的累计次数突破硬件阈值（证明“迁移收益 &gt; 搬运成本”）时，硬件才发出通知，由驱动将该页迁移至本地 HBM。</li>
+</ul>
+<pre><code class="hljs language-text">=======================================================================================
+路径 A：软件一致性系统（独立页表 + 缺页驱动迁移 + 软件防颠簸）
+=======================================================================================
+  [GPU Warp Load/Store]
+          │
+          ▼ (GPU TLB Miss -&gt; GMMU Fault)
+  [Fault Buffer] ──PCIe MSI-X (~20-50 us)──► [Host UVM / Linux HMM Driver]
+                                                    │
+                        ┌───────────────────────────┴───────────────────────────┐
+                        ▼ (常规冷缺页)                                          ▼ (检测到高频双向颠簸!)
+          1. Revoke CPU PTE + IPI Shootdown                       1. 触发 Thrashing Mitigation
+          2. Copy Engine DMA (64 KiB / 2 MiB H2D)                 2. 停止迁移：Pin 物理页 + 建立远程映射
+          3. Update GPU PTE + Replay Warp                            (降级为 PCIe 远程直访或节流退避)
+
+=======================================================================================
+路径 B：Grace Hopper 硬件一致性系统（ATS 合并页表 + NVLink-C2C + 硬件访问计数器）
+=======================================================================================
+  [GPU Warp Load/Store / cuda::atomic]
+          │
+          ▼ (ATS 查询逻辑合并页表 — 零软件缺页!)
+  ┌───────┴─────────────────────────────────────────────────────────────────────┐
+  │ 远程直访阶段：直接经 NVLink-C2C (900 GB/s 双向) 按 64B/128B 缓存行粒度一致性读写 │
+  └───────┬─────────────────────────────────────────────────────────────────────┘
+          │ (硬件静默递增该区域 Access Counter)
+          ▼
+    [Access Count &gt;= Threshold ?]
+       ├── No  ──► 保持原位（低频/并发读写零迁移、零假共享、零颠簸！）
+       └── Yes ──► 仅对“真热点页”触发批量 Access Counter Migration 至 GPU HBM
+                   (可通过 SetPreferredLocation(Host) 显式禁止迁移)
+</code></pre>
+<h2 id="3-grace-hopper-硬件一致性ats-nvlink-c2c如何消除开销与两大隐蔽陷阱">3. Grace Hopper 硬件一致性（ATS + NVLink-C2C）如何消除开销与两大隐蔽陷阱</h2>
+<p>在 Grace Hopper（以及 Grace Blackwell）架构上，CPU（Grace Arm）与 GPU（Hopper）通过高带宽、低延迟、缓存一致的 <strong>NVLink-C2C</strong> 互联，并借助 <strong>ATS（Address Translation Services）</strong> 共享逻辑统一的操作系统页表。其带来的四大核心收益在官方指南 4.1.1 节中有精确界定：</p>
+<ol>
+<li><strong>零缺页并发一致性</strong>：无需通过删除对方 PTE 和触发缺页中断来维持一致性；<code>cudaDevAttrDirectManagedMemAccessFromHost = 1</code> 使主机可直接访问常驻 GPU 的 HBM 数据而不把页拉回 CPU。</li>
+<li><strong>缓存行粒度消除页级伪共享（False Sharing）</strong>：当 CPU 写地址 <code>base + 0</code> 而 GPU 写地址 <code>base + 128</code>（位于同一 <code>64 KiB</code> 页内不同缓存行）时，软件一致性系统会因页级互斥陷入剧烈乒乓迁移，而硬件一致性系统完全无争用。</li>
+<li><strong>原生跨处理器原子操作（<code>cudaDevAttrHostNativeAtomicSupported = 1</code>）</strong>：CPU 线程与 GPU 线程可使用 <code>libcu++</code> 的 <code>cuda::atomic_ref</code>、<code>cuda::barrier</code>、<code>cuda::semaphore</code> 直接对同一地址（甚至 <code>mmap</code> 文件映射区）执行无缺页硬件原子同步。</li>
+<li><strong>NUMA 域原生掌控</strong>：GPU HBM 在 Linux 中可直接暴露为独立 NUMA 节点，支持 <code>numa_alloc_on_node</code> / <code>mbind</code> 将内存静态锁定到指定主机或设备 NUMA 节点，实现双端直访且彻底关闭迁移。</li>
+</ol>
+<div class="callout"><p><strong>Grace Hopper 两大隐蔽性能陷阱（必避！）</strong>：</p>
+<ol>
+<li><strong>宿主小页 PTE 继承陷阱</strong>：因为 GPU 通过 ATS 直接复用 CPU 创建的页表项，若你在主机端用普通 <code>malloc</code> 分配了 16 GiB 大数组且 OS 按默认 <code>64 KiB</code>（或 x86 模拟的 <code>4 KiB</code>）建表，GPU 随机访问该数组时将遭遇惨烈的 <strong>GPU TLB Thrashing</strong>。<strong>对策</strong>：对大块系统分配内存启用大页（<code>mmap(..., MAP_HUGETLB)</code> / Transparent Huge Pages 2 MiB），或直接使用默认按 2 MiB 映射 GPU 常驻页的 <code>cudaMallocManaged</code>。</li>
+<li><strong>CPU 写常驻 GPU 内存的 Write-Allocate 放大陷阱</strong>：大多数 CPU 架构要求所有 Store 指令先经过 CPU Cache 层次结构；若数据物理常驻在 GPU HBM，CPU 每次写入（一旦该缓存行从 CPU Cache 被驱逐）都会先触发 <strong>Read-For-Ownership（RFO）</strong>，经 NVLink-C2C 将整个缓存行从 GPU 拉到 CPU，写完后再被 GPU 读回。<strong>对策</strong>：凡是“CPU 频繁生产、GPU 消费”的小数据包，务必将其锚定在 Host 内存（<code>SetPreferredLocation(Host)</code> + <code>SetAccessedBy(Host)</code>），让 GPU 直接异步读 Host 内存！</li>
+</ol>
+</div>
+<h2 id="4-cudamemadvise-与预取丢弃策略的底层页表状态机对比">4. <code>cudaMemAdvise</code> 与预取/丢弃策略的底层页表状态机对比</h2>
+<p>官方指南 4.1.4 节强调：<strong>性能提示绝不改变程序正确性，但用错会比默认行为更慢</strong>（因为每次提示调用都有主机端驱动与页表维护开销）。要精准选型，必须看透每个 API 到底修改了哪些 PTE 标志位和物理副本。</p>
+<h3 id="41-setreadmostly-vs-setpreferredlocation-setaccessedby-核心对比">4.1 <code>SetReadMostly</code> vs <code>SetPreferredLocation</code> + <code>SetAccessedBy</code> 核心对比</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>维度</th>
+<th><code>cudaMemAdviseSetReadMostly</code></th>
+<th><code>cudaMemAdviseSetPreferredLocation</code> + <code>SetAccessedBy</code></th>
+<th><code>cudaMemPrefetchAsync</code></th>
+<th><code>cudaMemDiscardBatchAsync</code> / <code>DiscardAndPrefetch</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>底层核心机制</strong></td>
+<td><strong>硬件只读页复制（Read Duplication）</strong></td>
+<td><strong>物理页锚定（Pin Home）+ 预建立跨总线直接映射 PTE</strong></td>
+<td><strong>流有序异步批量 DMA 迁移</strong>（利用 Copy Engine）</td>
+<td><strong>标记页内容失效，跳过驱逐/预取时的物理数据拷贝</strong></td>
+</tr>
+<tr>
+<td><strong>物理副本数量</strong></td>
+<td>多份（访问它的每个 GPU 与 CPU 可各持一份本地只读副本）</td>
+<td><strong>单份</strong>（严格保留在 PreferredLocation，不因远程访问而迁移）</td>
+<td>单份（除非同时开启 <code>ReadMostly</code>，此时变为向目标创建只读副本）</td>
+<td>逻辑丢弃旧内容，仅在目标侧分配/映射脏页框</td>
+</tr>
+<tr>
+<td><strong>本地读取带宽</strong></td>
+<td><strong>全速本地 HBM / Host DRAM 带宽</strong>（多 GPU 并发读均满速）</td>
+<td>Home 端全速；远程端受 PCIe / NVLink-C2C 带宽限制</td>
+<td>预取完成后全速本地 HBM 带宽</td>
+<td>写入后全速本地 HBM 带宽</td>
+</tr>
+<tr>
+<td><strong>写入代价</strong></td>
+<td><strong>极高！</strong> 任一处理器写入均会触发所有其他处理器只读副本的 <strong>PTE 失效 + TLB Shootdown</strong></td>
+<td>低（Home 端本地直接写，无副本失效广播）</td>
+<td>正常本地写入代价</td>
+<td>写入自动撤销 Discard 状态，无多余回写</td>
+</tr>
+<tr>
+<td><strong>与 <code>cudaMemPrefetchAsync</code> 联动</strong></td>
+<td>预取到多块 GPU 时触发<strong>只读广播复制</strong>而非来回迁移</td>
+<td><code>PrefetchAsync</code> 可<strong>覆盖</strong> <code>PreferredLocation</code> 强制迁出</td>
+<td>本身即异步迁移执行引擎，流内严格保序</td>
+<td><code>DiscardAndPrefetch</code> 一步完成“免拷贝迁页至目标端”</td>
+</tr>
+<tr>
+<td><strong>最佳适用场景</strong></td>
+<td>多 GPU 共享只读查找表、推理权重、外层偶发更新 + 内层密集只读循环</td>
+<td>CPU-GPU 高频小数据交换、GPU 显存不足时将冷表固定在 Host、阻止 Grace Hopper Access Counter 迁移</td>
+<td>阶段性大块张量搬运、消除冷启动缺页风暴、与计算流重叠</td>
+<td>显存超额订阅下的中间激活张量（Activations）、Scratchpad 缓冲区，<strong>直接砍掉高达 50% 冗余 D2H 驱逐流量</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="42-三种-device-to-host-结果回传模式的工程选型第-411210-节">4.2 三种 Device-to-Host 结果回传模式的工程选型（第 4.1.1.2.10 节）</h3>
+<p>当 GPU 算完结果需要交回 CPU 时，并非只有 <code>cudaMemcpyAsync</code> 一条路。指南给出三种模式的精确决策树：</p>
+<ol>
+<li><strong>方案 1：显式拷贝（<code>cudaMemcpyAsync</code>）</strong> —— 数据常驻 GPU，GPU 写本地 HBM，随后由独立 Copy Engine 异步搬运到 Host 缓冲区。
+<ul>
+<li><strong>何时选用</strong>：传输数据量较大，且 GPU 上有<strong>其他独立 Kernel 可并行执行</strong>时。Copy Engine 可与 CPU/GPU 双端计算完全重叠；但注意 Copy Engine 数量有限，若搬运位于绝对关键路径且无其他计算，带宽可能略逊于设备核函数直写。</li>
+</ul>
+</li>
+<li><strong>方案 2：设备直接写入（Device Direct Write）</strong> —— 用 <code>SetPreferredLocation(Host)</code> + <code>SetAccessedBy(Host)</code> 将结果缓冲锚定在 Host 内存，GPU Kernel 算完直接跨总线写入 Host DRAM。
+<ul>
+<li><strong>何时选用</strong>：<strong>设备端在主机读完结果前处于空闲等待（Starved）状态</strong>，或者传输为小块同步信号/标量结果。因为 GPU 拥有海量并发写事务，其跨总线写带宽显著高于单线程 CPU 跨总线读 GPU 显存的带宽。</li>
+</ul>
+</li>
+<li><strong>方案 3：主机直接读取（Host Direct Read）</strong> —— 用 <code>SetPreferredLocation(Device)</code> + <code>SetAccessedBy(Device)</code> 将数据锚定在 GPU（在 <code>directManagedMemAccessFromHost = 1</code> 系统上辅以 <code>SetAccessedBy(Host)</code>），GPU 写本地 HBM 后立即投入下一个 Kernel，由主机按需直接读取部分结果。
+<ul>
+<li><strong>何时选用</strong>：主机仅需稀疏抽读一小部分结果，且不希望占用 Copy Engine 或触发整页 D2H 迁移时。</li>
+</ul>
+</li>
+</ol>
+<h2 id="5-多-gpu混合一致性与受限平台windowswsltegra避坑清单">5. 多 GPU、混合一致性与受限平台（Windows/WSL/Tegra）避坑清单</h2>
+<ol>
+<li><strong>多 GPU 与非 P2P 回退陷阱（Windows / Pre-6.0 Linux）</strong>：
+<ul>
+<li>在受限范式下（<code>concurrentManagedAccess == 0</code>），只要进程触及了不支持 P2P 的 GPU，Linux 会将全部托管分配静默回退到系统内存（全卡跌落至 PCIe 带宽）；Windows 则更激进——<strong>只要机器上插着不支持 P2P 的异构卡，哪怕程序只用单卡，默认也会回退到 Mapped Memory</strong>。</li>
+<li><strong>生产修复</strong>：单卡任务务必设置 <code>CUDA_VISIBLE_DEVICES</code>；多卡同构 P2P 任务可在 Windows 上设置 <code>CUDA_MANAGED_FORCE_DEVICE_ALLOC=1</code> 强制显存分配（若误触非 P2P 卡将立即暴露 <code>cudaErrorInvalidDevice</code> 而非静默降速）。</li>
+</ul>
+</li>
+<li><strong>混合一致性系统（如 DGX Station：Grace Hopper + 独立非一致性 GPU）</strong>：
+<ul>
+<li>硬件一致性 GPU 与独立软件一致性 GPU 虽共享同一虚拟地址空间，但跨卡共享数据时软件一致性 GPU 会频繁触发缺页迁移；且在混合系统中，软件一致性 GPU 的 <code>cudaHostRegister</code> 会降级为 CPU 页表软件镜像（内存承压时可能意外缺页）。<strong>对策</strong>：尽量避免跨两类 GPU 共享统一内存，或用 <code>SetPreferredLocation</code> 将共享区钉在 Host / 硬件一致性 GPU 上，或改用显式拷贝。</li>
+</ul>
+</li>
+<li><strong>Windows/WSL 多线程托管内存与 <code>cudaMemAttachHost</code></strong>：
+<ul>
+<li>当 <code>concurrentManagedAccess == 0</code> 时，任意一个核函数运行期间，CPU 访问<strong>任何</strong>全局可见的托管内存（哪怕是完全不相关的另一块数组）都会立即 <strong>Segmentation Fault</strong>！</li>
+<li>多线程主机程序必须按“三步曲”隔离各线程私有流：
+<ol>
+<li>分配时必须传 <code>cudaMemAttachHost</code>（防止在绑定私有流之前被其他线程正在运行的 Kernel 判定为“GPU 独占”而引发 Segfault）；</li>
+<li>调用 <code>cudaStreamAttachMemAsync(my_stream, ptr)</code> 将其绑定到本线程私有流并同步；</li>
+<li>销毁流前确保无并发风险（销毁流会使关联内存恢复全局可见性）。</li>
+</ol>
+</li>
+</ul>
+</li>
+<li><strong>局部性域（Locality Domains）限制</strong>：
+<ul>
+<li><code>cudaMemAllocationTypeManaged</code> 无法与 Locality Domains 组合；需要 NUMA/Chiplet 局部化放置的场景必须切换为局部化锁页内存池或局部化 VMM（<code>cuMemCreate</code>）。</li>
+</ul>
+</li>
+<li><strong><code>cudaMemcpy*</code> 方向提示规则</strong>：
+<ul>
+<li>只要参数含统一内存指针，已知物理位置就传准确 <code>cudaMemcpyKind</code>，不确定时<strong>宁传 <code>cudaMemcpyDefault</code> 也绝不传错误方向</strong>；若双指针都是系统分配内存，直接用 <code>std::memcpy</code> 或自定义 Kernel，避免经过 <code>cudaMemcpy*</code> 驱动路径。</li>
+</ul>
+</li>
+</ol>
+<div class="callout"><p><strong>超额订阅（Oversubscription）性能黄金组合</strong>：当单卡处理超出 HBM 容量的大规模张量/图数据时，绝对不要裸跑按需缺页！标准生产流水线应为：</p>
+<ol>
+<li>计算下一批 Tile 之前，在独立通信流调用 <code>cudaMemPrefetchAsync</code> 批量拉入 HBM；</li>
+<li>对只读共享权重/索引表设置 <code>cudaMemAdviseSetReadMostly</code>；</li>
+<li>对本阶段已消费完毕、后续会被覆写的中间缓冲，调用 <code>cudaMemDiscardBatchAsync</code> 或 <code>cudaMemDiscardAndPrefetchBatchAsync</code>，彻底消除显存满载驱逐时把无用垃圾数据写回主机 DRAM 的 PCIe 带宽浪费。</li>
+</ol>
+</div>
+<h2 id="6-深度工程推导与实战自测">6. 深度工程推导与实战自测</h2>
+<details class="problem-details"><summary>自测题 1（量化推导）：缺页风暴有效带宽与 GPU TLB 覆盖率计算</summary><div class="details-body"><p><strong>题目</strong>：某台配备 PCIe Gen4 x16（有效单向 DMA 带宽 $B_{\text{PCIe}} = 25\,\text{GB/s}$）的 Linux HMM 服务器运行一个 GPU 核函数，需顺序扫描主机端刚由 CPU <code>malloc</code> 初始化的 $1\,\text{GiB}$ 浮点数组。假设单次 GPU 缺页往返延迟 $t_{\text{fault}} = 35\,\mu\text{s}$，且该 GPU L2 TLB 容量为 $N_{\text{TLB}} = 1024$ 项。请计算并对比：</p>
+<ol>
+<li>若系统被迫逐页触发 <code>4 KiB</code> 缺页（最坏无预读场景），完成 $1\,\text{GiB}$ 迁移的理论总耗时与有效带宽是多少？</li>
+<li>若 UVM 驱动将其聚合为 <code>2 MiB</code> 块迁移，耗时与有效带宽变为多少？</li>
+<li>若改在核函数发射前调用一次 <code>cudaMemPrefetchAsync(ptr, 1GiB, gpuLoc, 0, stream)</code>，总传输耗时与有效带宽又是多少？</li>
+<li>若后续核函数对该 $1\,\text{GiB}$ 数组执行<strong>完全随机访问</strong>，在 Grace Hopper 硬件一致性系统上，主机用默认 <code>4 KiB</code> 页 vs <code>2 MiB</code> 大页映射时，GPU L2 TLB 命中率上界（忽略局部性）各为多少？</li>
+</ol>
+<hr>
+<p><strong>详解与推导</strong>：</p>
+<ol>
+<li>
+<p><strong><code>4 KiB</code> 逐页缺页（无聚合最坏情况）</strong>：</p>
+<ul>
+<li>总页数：$N_{4\text{K}} = \dfrac{1\,\text{GiB}}{4\,\text{KiB}} = 262{,}144$ 页。</li>
+<li>单页纯 DMA 时间：$t_{\text{DMA},4\text{K}} = \dfrac{4096\,\text{B}}{25 \times 10^9\,\text{B/s}} \approx 0.164\,\mu\text{s} \ll 35\,\mu\text{s}$。</li>
+<li>若串行缺页，总耗时 $T_{4\text{K}} \approx 262{,}144 \times 35.164\,\mu\text{s} \approx \mathbf{9.22\,\text{s}}$，有效带宽仅 <strong>$0.116\,\text{GB/s}$</strong>（不足 PCIe Gen4 带宽的 $0.5\%$）。即使硬件并发批处理 $K=32$ 个缺页摊薄中断开销，延迟依然高达数百毫秒。</li>
+</ul>
+</li>
+<li>
+<p><strong><code>2 MiB</code> 块级缺页聚合</strong>：</p>
+<ul>
+<li>总块数：$N_{2\text{M}} = \dfrac{1\,\text{GiB}}{2\,\text{MiB}} = 512$ 块。</li>
+<li>单块纯 DMA 时间：$t_{\text{DMA},2\text{M}} = \dfrac{2 \times 2^{20}\,\text{B}}{25 \times 10^9\,\text{B/s}} \approx 83.89\,\mu\text{s}$。</li>
+<li>单块总时间：$35 + 83.89 = 118.89\,\mu\text{s}$。</li>
+<li>总耗时：$T_{2\text{M}} = 512 \times 118.89\,\mu\text{s} \approx \mathbf{60.87\,\text{ms}}$，有效带宽提升至 <strong>$17.64\,\text{GB/s}$</strong>（利用率约 $70.6\%$）。</li>
+</ul>
+</li>
+<li>
+<p><strong>单次批量 <code>cudaMemPrefetchAsync</code>（$1\,\text{GiB}$）</strong>：</p>
+<ul>
+<li>仅需一次主机提交与 DMA 描述符链构建（固定开销约 $35\,\mu\text{s}$），纯 DMA 耗时：
+\[t_{\text{DMA},1\text{G}} = \frac{2^{30}\,\text{B}}{25 \times 10^9\,\text{B/s}} \approx 42.95\,\text{ms}\]</li>
+<li>总耗时约 <strong>$42.99\,\text{ms}$</strong>，有效带宽达 <strong>$24.98\,\text{GB/s}$</strong>（利用率 $99.9\%$），且可与另一条流中的 GPU 核函数完全并行重叠。</li>
+</ul>
+</li>
+<li>
+<p><strong>Grace Hopper 随机访存下的 GPU L2 TLB 覆盖率与命中率上界</strong>：</p>
+<ul>
+<li>使用 <code>4 KiB</code> 页：$\text{TLB Reach} = 1024 \times 4\,\text{KiB} = 4\,\text{MiB}$，均匀随机访问 $1\,\text{GiB}$ 时的理论命中率仅为：
+\[H_{4\text{K}} = \frac{4\,\text{MiB}}{1024\,\text{MiB}} = \mathbf{0.39\%}\]
+（超过 $99.6\%$ 的访存触发 TLB Miss 与页表遍历！）</li>
+<li>使用 <code>2 MiB</code> 大页：$\text{TLB Reach} = 1024 \times 2\,\text{MiB} = 2\,\text{GiB} > 1\,\text{GiB}$，全部 $512$ 个页表项可<strong>完整常驻 L2 TLB</strong>，稳态命中率达 <strong>$100\%$</strong>！</li>
+</ul>
+</li>
+</ol>
+</div></details>
+<details class="problem-details"><summary>自测题 2（策略选型与页表状态机）：三大典型负载的 <code>cudaMemAdvise</code> 精确配方</summary><div class="details-body"><p><strong>题目</strong>：请为以下三种典型异构计算负载设计最优的统一内存 API 组合，并说明底层物理副本数与 PTE 变化：</p>
+<ul>
+<li><strong>场景 A</strong>：4 卡 NVLink 服务器执行推理，外层循环每 1000 步由 CPU 更新一次 512 MiB 共享嵌入表，内层 1000 步内 4 张 GPU 同时只读该表。</li>
+<li><strong>场景 B</strong>：CPU 线程在一个紧密循环中，每次写入一个 64 字节的控制结构体 <code>ControlBlock</code>，随即启动 GPU 核函数读取该结构体并等待完成（每轮迭代间隔可能发生 CPU 缓存驱逐）。</li>
+<li><strong>场景 C</strong>：单卡 80 GiB HBM 训练超长序列，激活值缓冲总计 120 GiB（超额订阅）；每层前向计算复用一块已反向传播消费完毕的 2 GiB 临时激活缓冲 <code>act_buf</code>，此时 <code>act_buf</code> 已被驱逐回主机内存，下一层前向需要将其迁回 GPU 并完全覆写。</li>
+</ul>
+<hr>
+<p><strong>详解与工程配方</strong>：</p>
+<ul>
+<li>
+<p><strong>场景 A（读多写少 + 多卡并发读）</strong>：</p>
+<ul>
+<li><strong>配方</strong>：初始化后调用 <code>cudaMemAdvise(table, 512MiB, cudaMemAdviseSetReadMostly, loc)</code>；每轮外层 CPU 写完更新后，对 <code>dev = 0..3</code> 循环调用 <code>cudaMemPrefetchAsync(table, 512MiB, {Device, dev}, 0, stream[dev])</code>。</li>
+<li><strong>底层状态机</strong>：开启 <code>ReadMostly</code> 后，4 次 <code>cudaMemPrefetchAsync</code> 不会触发跨卡抢夺迁移，而是为 4 张 GPU 各自建立<strong>本地 HBM 只读物理副本</strong>（共 4 份设备副本 + 主机副本），内层 1000 步全部享受本地 HBM 满速读取；仅在下一轮外层 CPU 写入时触发一次各卡只读 PTE 失效（代价被 1000 步分摊，几乎为零）。</li>
+</ul>
+</li>
+<li>
+<p><strong>场景 B（CPU 高频小数据生产 + GPU 消费）</strong>：</p>
+<ul>
+<li><strong>配方</strong>：分配后立即调用：<pre><code class="hljs language-cpp">cudaMemLocation hostLoc = {.type = cudaMemLocationTypeHost};
+<span class="hljs-built_in">cudaMemAdvise</span>(ctrl, <span class="hljs-keyword">sizeof</span>(ControlBlock), cudaMemAdviseSetPreferredLocation, hostLoc);
+<span class="hljs-built_in">cudaMemAdvise</span>(ctrl, <span class="hljs-keyword">sizeof</span>(ControlBlock), cudaMemAdviseSetAccessedBy, hostLoc);
+<span class="hljs-comment">// 可选：对 GPU 设置 SetAccessedBy(gpuLoc) 预建远程直连映射</span>
+</code></pre>
+</li>
+<li><strong>底层状态机</strong>：物理页唯一且严格锚定在 Host DRAM，GPU 页表直接建立指向主机内存的远程映射 PTE。CPU 每次写 <code>*ctrl</code> 均命中本地主机内存（彻底消除 GPU 常驻时 CPU 写入引发的 Write-Allocate RFO 跨总线拉取，也消除软件一致性系统的双向缺页）；GPU 直接异步跨总线读取 64 字节，零迁移、零缺页。</li>
+</ul>
+</li>
+<li>
+<p><strong>场景 C（超额订阅 + 覆写型临时缓冲）</strong>：</p>
+<ul>
+<li><strong>配方</strong>：消费完旧激活值后，在需要重新在 GPU 上覆写 <code>act_buf</code> 前，调用 <code>cudaMemDiscardAndPrefetchBatchAsync(&amp;act_buf, &amp;sz, 1, &amp;gpuLoc, &amp;idx0, 1, 0, stream)</code>（或在消费完毕瞬间先调用 <code>cudaMemDiscardBatchAsync</code> 防止驱逐阶段发生 D2H 回写）。</li>
+<li><strong>底层状态机</strong>：普通 <code>cudaMemPrefetchAsync</code> 会把主机内存里已经作废的 2 GiB 旧激活数据经 PCIe 完整拷贝回 GPU HBM；而 <code>Discard</code> 标志告诉 UVM 驱动“页内旧字节无效”，因此驱逐时直接释放 HBM 物理页框（<strong>省去 2 GiB D2H 拷贝</strong>），再次 <code>DiscardAndPrefetch</code> 时仅在 GPU HBM 分配并映射空页框（<strong>省去 2 GiB H2D 拷贝</strong>），总 PCIe 流量直降 $100\%$！</li>
+</ul>
+</li>
+</ul>
+</div></details>
+<details class="problem-details"><summary>自测题 3（生产故障排查）：定位三大隐蔽统一内存 Bug</summary><div class="details-body"><p><strong>题目</strong>：以下三段代码在迁移到新环境后均出现了崩溃或诡异异常，请结合第 4.1 节规范精准定位根因并给出修复代码：</p>
+<ol>
+<li><strong>故障 1（Linux HMM 服务器，计算能力 8.9）</strong>：团队将 Grace Hopper 上跑通的异构同步代码（使用 <code>mmap(NULL, 4096, PROT_READ|PROT_WRITE, MAP_PRIVATE, fd, 0)</code> 映射临时文件，随后 CPU 与 GPU 并发调用 <code>cuda::atomic_ref{*ptr}</code> 握手）迁移到配备 PCIe RTX 4090 + Linux 6.5 HMM 的机器上，程序偶发死锁或数据损坏。</li>
+<li><strong>故障 2（Windows 11 多线程服务）</strong>：2 个 CPU 线程各自调用 <code>run_task()</code>：先创建自己的 <code>cudaStream_t stream</code>，再调用 <code>cudaMallocManaged(&amp;data, bytes)</code>（未传额外标志），随后调用 <code>cudaStreamAttachMemAsync(stream, data)</code> 并在循环中交替执行 Kernel 与 <code>host_process(data)</code>。单线程测试 100% 通过，双线程并发时偶尔在初始化或销毁阶段抛出 Access Violation / Segmentation Fault。</li>
+<li><strong>故障 3（Windows 11 工作站插有一张 RTX 4090 与一张旧款亮机卡）</strong>：开发者只用 <code>cudaMallocManaged</code> 在 RTX 4090 上跑单卡矩阵计算，性能实测却只有 PCIe 带宽水平，仿佛数据根本没放进 RTX 4090 的 24 GiB 显存。</li>
+</ol>
+<hr>
+<p><strong>根因剖析与修复方案</strong>：</p>
+<ol>
+<li>
+<p><strong>故障 1 根因</strong>：Linux HMM 属于<strong>软件一致性系统</strong>（<code>hostNativeAtomicSupported == 0</code>）。官方指南第 4.1.1.1.1 节与第 4.1.1.2.4 节明确规定：<strong>在不支持 <code>hostNativeAtomicSupported</code> 的软件一致性系统（包括 Linux HMM）上，设备端对文件映射内存（file-backed memory）执行原子操作属于未定义行为</strong>（因为文件页不支持在 HMM 中走设备端缺页迁移模拟原子）。</p>
+<ul>
+<li><strong>修复</strong>：将跨处理器原子握手变量从文件映射内存改为匿名系统内存（<code>malloc</code> / <code>mmap(..., MAP_ANONYMOUS)</code>）或 <code>cudaMallocManaged</code> 托管内存，或仅在检查到 <code>cudaDevAttrHostNativeAtomicSupported == 1</code> 时启用文件映射原子路径。</li>
+</ul>
+</li>
+<li>
+<p><strong>故障 2 根因</strong>：Windows 平台 <code>concurrentManagedAccess == 0</code>。存在<strong>两个竞争窗口</strong>：</p>
+<ul>
+<li><strong>分配窗口</strong>：<code>cudaMallocManaged(&amp;data, bytes)</code> 默认标志为 <code>cudaMemAttachGlobal</code>。若线程 A 刚分配完 <code>data</code>、尚未执行 <code>cudaStreamAttachMemAsync(streamA, data)</code> 时，线程 B 的 Kernel 正巧在 GPU 上运行，则 <code>data</code> 对所有流可见且被 GPU 独占，线程 A 任何 CPU 访存都将触发段错误！</li>
+<li><strong>销毁窗口</strong>：<code>cudaStreamDestroy(stream)</code> 会令原本绑定在该流上的托管内存<strong>恢复为全局可见性</strong>。若线程 A 先销毁了 <code>streamA</code> 且在 <code>cudaFree(data)</code> 前（或复用了该内存）另有线程 B 的 Kernel 在跑，同样会违背独占语义。</li>
+<li><strong>修复</strong>：分配时必须显式传入 <code>cudaMemAttachHost</code>（<code>cudaMallocManaged(&amp;data, bytes, cudaMemAttachHost)</code>），随后立即绑定私有流并 <code>cudaStreamSynchronize(stream)</code>；退出前先 <code>cudaStreamSynchronize(stream)</code>，再 <code>cudaFree(data)</code>，最后销毁流（或确保销毁流后不再从 CPU 访问该内存）。</li>
+</ul>
+</li>
+<li>
+<p><strong>故障 3 根因</strong>：Windows 受限统一内存模式下，如果系统中存在<strong>不具备 P2P 兼容性的异构 GPU</strong>（如 RTX 4090 + 另一代架构的亮机卡），<strong>无论程序实际是否用到第二张卡，CUDA 驱动都会自动将所有托管分配回退为位于系统内存的 Mapped Memory</strong>，导致 RTX 4090 只能走 PCIe 读主机内存！</p>
+<ul>
+<li><strong>修复</strong>：启动进程前设置环境变量 <code>CUDA_VISIBLE_DEVICES=0</code>（仅暴露目标 RTX 4090），或设置 <code>CUDA_MANAGED_FORCE_DEVICE_ALLOC=1</code> 强制托管内存物理分配于设备显存。</li>
+</ul>
+</li>
+</ol>
+</div></details>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../03-05-feature-survey/"><span class="pager-dir">← 上一节 (3.5)</span><span class="pager-title">3.5 CUDA 特性全景导览</span></a>
+        <a class="pager-card next" href="../04-02-cuda-graphs/"><span class="pager-dir">下一节 (4.2) →</span><span class="pager-title">4.2 CUDA Graphs</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#1-学习地图与硬件范式矩阵">1. 学习地图与硬件范式矩阵</a></li><li class="toc-h2"><a href="#2-深度解剖gpu-缺页迁移-vs-硬件访问计数器防颠簸">2. 深度解剖：GPU 缺页迁移 vs 硬件访问计数器防颠簸</a></li><li class="toc-h3"><a href="#21-软件一致性下的-gpu-缺页全链路与延迟量化">2.1 软件一致性下的 GPU 缺页全链路与延迟量化</a></li><li class="toc-h3"><a href="#22-页粒度4-kib-64-kib-2-mib与有效带宽推导">2.2 页粒度（4 KiB / 64 KiB / 2 MiB）与有效带宽推导</a></li><li class="toc-h3"><a href="#23-页颠簸thrashing与硬件访问计数器防抖动架构图">2.3 页颠簸（Thrashing）与硬件访问计数器防抖动架构图</a></li><li class="toc-h2"><a href="#3-grace-hopper-硬件一致性ats-nvlink-c2c如何消除开销与两大隐蔽陷阱">3. Grace Hopper 硬件一致性（ATS + NVLink-C2C）如何消除开销与两大隐蔽陷阱</a></li><li class="toc-h2"><a href="#4-cudamemadvise-与预取丢弃策略的底层页表状态机对比">4. cudaMemAdvise 与预取/丢弃策略的底层页表状态机对比</a></li><li class="toc-h3"><a href="#41-setreadmostly-vs-setpreferredlocation-setaccessedby-核心对比">4.1 SetReadMostly vs SetPreferredLocation + SetAccessedBy 核心对比</a></li><li class="toc-h3"><a href="#42-三种-device-to-host-结果回传模式的工程选型第-411210-节">4.2 三种 Device-to-Host 结果回传模式的工程选型（第 4.1.1.2.10 节）</a></li><li class="toc-h2"><a href="#5-多-gpu混合一致性与受限平台windowswsltegra避坑清单">5. 多 GPU、混合一致性与受限平台（Windows/WSL/Tegra）避坑清单</a></li><li class="toc-h2"><a href="#6-深度工程推导与实战自测">6. 深度工程推导与实战自测</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../../assets/app.js"></script>
+  <script src="../../assets/widgets.js"></script>
+</body>
+</html>

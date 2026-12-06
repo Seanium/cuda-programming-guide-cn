@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4.8 局部性域（Locality Domains） · 交互精学版 · CUDA Programming Guide</title>
+  <meta name="description" content="多芯片/分区 GPU 拓扑感知调度、显存亲和性与带宽最大化" />
+  <link rel="stylesheet" href="../../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>交互精学版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="./" class="active">交互精学版</a>
+        <a href="../../04-08-locality-domains/" class="">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link active" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">4.8 · 交互精学版</div>
+        <h1 class="chapter-title">4.8 局部性域（Locality Domains）</h1>
+        <p class="chapter-subtitle">多芯片/分区 GPU 拓扑感知调度、显存亲和性与带宽最大化</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../../04-08-locality-domains/">切换至完整译文版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>在单裸片（Monolithic Die）GPU 时代，程序员通常将一张 GPU 视为<strong>均匀内存访问（Uniform Memory Access，UMA）</strong>设备：任意 SM 访问全局显存中任意地址的带宽与延迟近似一致。然而，当芯片面积触及光刻机曝光极限（Reticle Limit，约 $858\text{ mm}^2$）后，以 <strong>NVIDIA Blackwell（B200 / GB200）</strong> 为代表的新一代数据中心 GPU 转向了<strong>双裸片/芯粒（Dual-Die / Chiplet）封装架构</strong>——两颗满尺寸计算裸片通过超高带宽封装内互连（如 10 TB/s 的 NV-HBI）拼接为单一逻辑 CUDA 设备。硬件层面由此在单张 GPU 内部演化出了 <strong>片上 NUMA（NUMA-on-GPU）</strong> 拓扑特征。</p>
+<p><strong>局部性域（Locality Domains）</strong>正是 CUDA 面向多裸片/分区架构引入的一等编程抽象：它通过统一的零基 <code>localityDomainId</code>，将<strong>绿色上下文（Green Contexts）的 SM 划分能力</strong>与<strong>流定序内存池（Stream-Ordered Memory Pools）/ Driver VMM 的显存物理放置能力</strong>锚定在同一个硬件域内，使计算与数据驻留在同一颗裸片的 L2 与 HBM 通道上，从而消除跨裸片互连瓶颈并收敛核函数尾延迟。</p>
+<h2 id="1-硬件根源双裸片-gpu-的片上-numa-与互连不对称性">1. 硬件根源：双裸片 GPU 的片上 NUMA 与互连不对称性</h2>
+<p>理解 Locality Domains 为何必要，必须先看清多裸片 GPU（以双 Die Blackwell GPU 为典型参考）的物理微架构拓扑。尽管对驱动和程序员暴露为单个 <code>deviceId</code> 与统一的 64 位虚拟地址空间，物理上两颗 Die 各自拥有独立的 GPC/SM 阵列、独立的 L2 缓存分区（L2 Slice / Partition）以及直连的 HBM 堆叠与内存控制器：</p>
+<pre><code class="hljs language-text">+======================================================================================+
+|                    Single Logical CUDA Device (e.g., Dual-Die GPU)                   |
+|                                                                                      |
+|  +------------------------------------+      +------------------------------------+  |
+|  |      Locality Domain 0 (Die 0)     |      |      Locality Domain 1 (Die 1)     |  |
+|  |                                    |      |                                    |  |
+|  |  +------------------------------+  |      |  +------------------------------+  |  |
+|  |  |  SM Array (GPC 0..K)         |  |      |  |  SM Array (GPC K+1..2K)      |  |  |
+|  |  |  - Stable SMs (guaranteed)   |  |      |  |  - Stable SMs (guaranteed)   |  |  |
+|  |  |  - Supplemental SMs (opt.)   |  |      |  |  - Supplemental SMs (opt.)   |  |  |
+|  |  +--------------+---------------+  |      |  +--------------+---------------+  |  |
+|  |                 | Local Crossbar   |      |                 | Local Crossbar   |  |
+|  |                 v                  |      |                 v                  |  |
+|  |  +------------------------------+  | NV-  |  +------------------------------+  |  |
+|  |  |  Local L2 Cache Partitions   |&lt;=| HBI  |=&gt;|  Local L2 Cache Partitions   |  |  |
+|  |  |  (Low Latency, Full BW)      |  |Bridge|  |  (Low Latency, Full BW)      |  |  |
+|  |  +--------------+---------------+  |      |  +--------------+---------------+  |  |
+|  |                 | Local Memory Ctl |      |                 | Local Memory Ctl |  |
+|  |                 v                  |      |                 v                  |  |
+|  |  +------------------------------+  |      |  +------------------------------+  |  |
+|  |  |  Local HBM Stacks (Die 0)    |  |      |  |  Local HBM Stacks (Die 1)    |  |  |
+|  |  |  e.g., 4x HBM3e (~4 TB/s)    |  |      |  |  e.g., 4x HBM3e (~4 TB/s)    |  |  |
+|  |  +------------------------------+  |      |  +------------------------------+  |  |
+|  +------------------------------------+      +------------------------------------+  |
++======================================================================================+
+   Local Hit Path  : SM(Die 0) -&gt; Local L2(Die 0) -&gt; Local HBM(Die 0)   [最低延迟, 无跨 Die 跳]
+   Remote Miss Path: SM(Die 0) -&gt; Local Crossbar -&gt; NV-HBI Bridge -&gt; Remote L2/HBM(Die 1)
+                     [额外跨 Die 延迟 + 消耗双向桥接带宽 + 触发跨 Die 一致性流量]
+</code></pre>
+<p>尽管 NV-HBI（NV High-Bandwidth Interface）等片间互连在封装级提供了极高的硬件带宽并维持全局缓存一致性，但在物理电路层面仍然存在不可消除的<strong>三重不对称性</strong>：</p>
+<ol>
+<li><strong>访问延迟不对称（Latency Asymmetry）</strong>：Die 0 上的 SM 访问本地 L2/HBM 仅经过片内交叉开关（Crossbar）；一旦访存地址映射在 Die 1 的 HBM 上，请求必须穿越跨 Die 桥接链路（NV-HBI）并经由远端 L2 分区及内存控制器往返，引入额外的跨 Die 往返延迟 $\Delta L_{\text{bridge}}$。</li>
+<li><strong>带宽争用与桥接瓶颈（Bandwidth &amp; Congestion Asymmetry）</strong>：设每颗 Die 的本地 HBM 聚合带宽为 $B_{\text{local}}$，跨 Die 互连单向有效带宽为 $B_{\text{x-die}}$。当大量带宽受限（Memory-Bound）核函数同时产生跨 Die 访存时，不仅跨 Die 链路可能率先饱和，还会与另一颗 Die 的本地流量争抢远端 L2 切片端口与 HBM 控制器队列。</li>
+<li><strong>尾延迟放大（Tail Latency Inflation）</strong>：即使平均延迟仅上升 $15\%\text{–}30\%$，在流式或同步密集型核函数（如 FlashAttention、GEMV、AllReduce 融合核）中，如果部分线程块（CTA）恰好被调度到远端 Die，这些 CTA 的执行时间会拖长整个 Grid 或 Barrier 的完成时间，形成显著的<strong>长尾效应（Straggler Effect）</strong>。</li>
+</ol>
+<h3 id="11-定量性能模型为什么只局部化一端通常无效">1.1 定量性能模型：为什么“只局部化一端”通常无效？</h3>
+<p>设某带宽受限工作负载需要从全局显存读取总数据量 $V$，均匀切分到双 Die GPU 的两颗裸片并行执行（每颗 Die 承担 $V/2$）。记单颗 Die 的访存请求中，命中本 Die 本地 HBM 的比例为局部命中率 $\alpha \in [0, 1]$，跨 Die 远端访问比例为 $1 - \alpha$。</p>
+<p>则单颗 Die 产生的本地访存量为 $\alpha (V/2)$，跨 Die 发出/接收的远端访存量为 $(1-\alpha)(V/2)$。在对称负载下，单颗 Die 的有效访存受限于两个硬件瓶颈：</p>
+<ol>
+<li><strong>本地 HBM 端口总吞吐</strong>：每颗 Die 的 HBM 既要服务本 Die 的本地请求 $\alpha (V/2)$，也要服务对端 Die 经由桥接发来的远端请求 $(1-\alpha)(V/2)$，总量为 $V/2$，耗时下界为 $\frac{V/2}{B_{\text{local}}}$。</li>
+<li><strong>跨 Die 互连单向带宽</strong>：单方向穿越 NV-HBI 的流量为 $(1-\alpha)(V/2)$，耗时下界为 $\frac{(1-\alpha)V/2}{B_{\text{x-die}}}$。</li>
+</ol>
+<p>同时，平均单次全局内存访问延迟为：</p>
+<p>\[\bar{L}(\alpha) = \alpha L_{\text{local}} + (1 - \alpha)\bigl(L_{\text{local}} + \Delta L_{\text{bridge}}\bigr) = L_{\text{local}} + (1 - \alpha)\Delta L_{\text{bridge}}\]</p>
+<p>根据 <strong>利特尔定律（Little's Law）</strong>，为将硬件带宽 $B_{\text{eff}}$ 跑满，SM 上必须维持的最小在途访存字节数（In-Flight Bytes）满足：</p>
+<p>\[\text{Bytes}_{\text{in-flight}} \ge B_{\text{eff}} \times \bar{L}(\alpha)\]</p>
+<p>由此可以清晰推导出<strong>三种常见部署策略的本质差异</strong>：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>放置策略</th>
+<th>本地命中率 $\alpha$</th>
+<th>跨 Die 流量占比 $1-\alpha$</th>
+<th>平均访问延迟 $\bar{L}$</th>
+<th>工程表现与根因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>默认无局部化</strong>（全卡分配 + 默认上下文）</td>
+<td>约 $0.5$（地址交错/随机分布）</td>
+<td>约 $50\%$</td>
+<td>$L_{\text{local}} + 0.5\Delta L_{\text{bridge}}$</td>
+<td>一半流量穿越 NV-HBI；需更高占用率掩盖延迟，且 CTA 间完成时间方差大</td>
+</tr>
+<tr>
+<td><strong>仅局部化计算</strong>（或仅局部化显存）</td>
+<td>$0.5$（甚至最差 $0.0$）</td>
+<td>$50\%$（甚至 $100\%$）</td>
+<td>$L_{\text{local}} + (0.5 \sim 1.0)\Delta L_{\text{bridge}}$</td>
+<td>若只绑 SM 到 Die 0 但数据用 <code>cudaMalloc</code> 交错分布，仍有 $50\%$ 远端访问；若数据恰落在 Die 1，则退化为 $100\%$ 远端访问，<strong>反而比默认更慢</strong></td>
+</tr>
+<tr>
+<td><strong>计算 + 显存协同局部化</strong>（同 ID 绑定）</td>
+<td>$\approx 1.0$</td>
+<td>$\approx 0\%$</td>
+<td>$L_{\text{local}}$</td>
+<td>全部请求止步于本 Die L2/HBM，零跨 Die 桥接拥塞，所需在途字节数最小、尾延迟最紧</td>
+</tr>
+</tbody>
+</table></div>
+<div class="callout"><p><strong>核心工程定律（Co-Location Principle）</strong>：官方第 4.8.5 节明确指出“仅局部化计算或仅局部化显存通常无法带来性能收益”。在双 Die GPU 上，只有当 <strong>Green Context 的 SM 集合</strong>与<strong>Memory Pool / VMM 的物理显存</strong>绑定到<strong>相同的 <code>localityDomainId</code></strong> 时，$\alpha \to 1$ 才成立。若核函数必须跨越多个局部性域访问共享大张量，则跨 Die 流量本质上不可消除，必须通过 Nsight Compute 实测 <code>L2 / HBM</code> 延迟与跨 Die 吞吐，评估计算局部化是否真正有收益。</p>
+</div>
+<h2 id="2-计算局部化机制深剖floorsweeping补充-sm-与切分优先级">2. 计算局部化机制深剖：Floorsweeping、补充 SM 与切分优先级</h2>
+<p>CUDA 并没有为局部性域发明一套孤立的调度机制，而是将其精准复用在 <strong>4.7 节绿色上下文（Green Contexts）</strong> 的 <code>cudaDevSmResourceSplit</code> 资源切分体系中。理解这一层 API 的关键，在于理解芯片制造工艺中的 <strong>晶圆缺陷屏蔽（Floorsweeping / Binning）</strong> 如何映射到软件抽象。</p>
+<h3 id="21-为什么存在稳定-smstable-sms与补充-smsupplemental-sms">2.1 为什么存在“稳定 SM（Stable SMs）”与“补充 SM（Supplemental SMs）”？</h3>
+<p>在超大面积双裸片芯片的量产中，由于晶圆随机缺陷，Die 0 与 Die 1 上实际完好且被启用的 SM 数量未必完全对称（例如：物理设计每 Die 80 个 SM，某颗良品芯片经 Floorsweeping 后 Die 0 剩余 74 个完好 SM，Die 1 剩余 76 个完好 SM；或者跨不同批次/同型号 GPU 存在轻微差异）。</p>
+<p>CUDA 通过两层概念优雅地解决了“确定性负载均衡”与“榨干全部硅片算力”之间的矛盾：</p>
+<ul>
+<li><strong>稳定 SM 数（<code>cudaDevAttrLocalityDomainMultiprocessorCount</code>）</strong>：整张卡上<strong>每一个</strong>局部性域都保证至少拥有的 SM 数量下界（例如上例中的 <code>74</code>）。只要请求不超过该值，跨不同 Domain 切分即可得到严格对称的算力分区，避免同构并行任务出现负载倾斜。</li>
+<li><strong>补充 SM（Supplemental SMs）</strong>：某个局部性域在稳定 SM 之外多出来的本地 SM（例如上例中 Die 1 额外的 <code>2</code> 个 SM）。它们与稳定 SM <strong>物理位于同一颗 Die，享有完全相同的本地 HBM 邻近性优势</strong>，只是数量在各 Domain 之间、甚至不同机器的同款 GPU 之间可能不同。</li>
+</ul>
+<h3 id="22-cudadevsmresourcesplit-标志位与约束矩阵">2.2 <code>cudaDevSmResourceSplit</code> 标志位与约束矩阵</h3>
+<p>在调用 <code>cudaDevSmResourceSplit</code> 切分局部化 SM 分组时，<code>cudaDevSmResourceGroupParams</code> 的字段组合决定了硬件分配器的精确行为。下表汇总了所有关键约束与边界陷阱：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>配置组合</th>
+<th><code>smCount</code></th>
+<th>行为与分配策略</th>
+<th>常见陷阱与注意事项</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>flags = LocalityDomainId</code><br><code>localityDomainId = i</code></td>
+<td><code>0</code>（发现模式）</td>
+<td>探测 Domain <code>i</code> 中<strong>稳定 SM</strong> 的可用数量并回写 <code>params.smCount</code>；若 <code>result == nullptr</code> 则仅 Dry Run 不创建资源</td>
+<td>必须对整个 <code>params</code> 结构体执行<strong>零初始化</strong>（<code>params = {}</code>），否则未初始化字段会触发无效参数错误</td>
+</tr>
+<tr>
+<td><code>flags = LocalityDomainId | SupplementalSms</code><br><code>localityDomainId = i</code></td>
+<td><code>0</code> 或正整数</td>
+<td>计入 Domain <code>i</code> 的<strong>稳定 SM + 补充 SM</strong> 并集；可一次性拿满该 Die 全部本地算力</td>
+<td>各 Domain 拿到的 SM 数量可能不相等；对需要按 SM 数量静态划分 Grid 的持久化核函数，应分别记录每个 Domain 的 <code>totalLocalizedSms</code></td>
+</tr>
+<tr>
+<td><code>flags = LocalityDomainId</code><br><code>localityDomainId = LocalityDomainIdAny</code></td>
+<td>正整数或 <code>0</code></td>
+<td>从输入资源覆盖的<strong>任意</strong>局部性域的并集中抽取 SM，但<strong>明确排除补充 SM</strong></td>
+<td>适用于不在乎落在哪颗 Die、仅希望保证对称稳定 SM 池的场景</td>
+</tr>
+<tr>
+<td><code>flags = LocalityDomainId | Backfill</code><br><code>localityDomainId = i</code></td>
+<td>正整数 $N$</td>
+<td><strong>三级瀑布回填</strong>：<br>1. 优先用 Domain <code>i</code> 稳定 SM<br>2. 不足则用 Domain <code>i</code> 补充 SM<br>3. 仍不足则从<strong>其他 Domain</strong> 借调 SM</td>
+<td><strong>隐蔽陷阱</strong>：若 Domain <code>i</code> 一个 SM 都没有，返回 <code>cudaErrorInvalidResourceConfiguration</code>；若借调了跨 Die SM，输出资源的 <code>result.sm.localityDomainId</code> <strong>仍然只报告最初请求的 <code>i</code></strong>，不会标明混入了跨 Die SM！</td>
+</tr>
+<tr>
+<td><code>coscheduledSmCount &gt; 0</code></td>
+<td>任意合法值</td>
+<td>仅挑选满足指定线程块簇（Cluster）协同调度能力的局部化 SM</td>
+<td>当 <code>coscheduledSmCount == 0</code> 时不加限制以获取最大 SM 数，后续可用 <code>cudaOccupancyMaxPotentialClusterSize</code> 查询实际簇上限</td>
+</tr>
+</tbody>
+</table></div>
+<div class="callout"><p><strong>工程排错要点（Descriptor 合并与 Backfill 审计）</strong>：<br></p>
+<ol>
+<li><strong>合并限制</strong>：使用 <code>cudaDevResourceGenerateDesc</code> 将多个 <code>cudaDevResource</code> 合并进同一个描述符时，各 SM 资源的 <code>flags</code> 与 <code>localityDomainId</code> 必须<strong>完全一致</strong>，否则描述符生成失败。<br></li>
+<li><strong>禁止静默跨 Die 泄漏</strong>：对性能极其敏感的局部化工作负载（例如双 Die 分片推理或本地缓存敏感算子），建议在构建阶段<strong>关闭 <code>Backfill</code></strong>，改用发现模式先探测 <code>availableSms</code>（或含 <code>SupplementalSms</code> 的 <code>totalLocalizedSms</code>），显式按实测数量切分，防止静默借调远端 SM 导致难以定位的尾延迟抖动。</li>
+</ol>
+</div>
+<h3 id="23-一次切分single-split保证域间-sm-严格不重叠">2.3 一次切分（Single Split）保证域间 SM 严格不重叠</h3>
+<p>在 4.8.2.6 节的官方范式中，构建所有局部性域的流时，不是在循环里反复调用 <code>cudaDevSmResourceSplit</code>，而是将 <code>params[0..D-1]</code> 数组<strong>一次性传入单次 <code>cudaDevSmResourceSplit</code> 调用</strong>：</p>
+<pre><code class="hljs language-text">Input: smResource (Full Device SM Pool)
+         │
+         ▼  Single call: cudaDevSmResourceSplit(result.data(), D, &amp;smResource, &amp;remainder, 0, params.data())
+         ├──► result[0] (Domain 0 SMs, non-overlapping) ──► Desc 0 ──► GreenCtx 0 ──► localizedStreams[0]
+         ├──► result[1] (Domain 1 SMs, non-overlapping) ──► Desc 1 ──► GreenCtx 1 ──► localizedStreams[1]
+         └──► remainder (Optional: unused / supplemental SMs for auxiliary background work)
+</code></pre>
+<p>这样做有两个工程价值：一是单次调用在驱动内部原子化完成资源分区，严格保证 <code>result[0..D-1]</code> 彼此完全互斥、零 SM 重叠；二是任何未分配的剩余 SM（例如未启用 <code>SupplementalSms</code> 时多出的补充 SM，或刻意预留的 SM）都会被干净地收集到 <code>remainder</code> 参数中，可用于创建独立的后台通信或预处理 Green Context。</p>
+<h2 id="3-显存局部化体系memory-pools-vs-driver-vmm-vs-传统分配器">3. 显存局部化体系：Memory Pools vs Driver VMM vs 传统分配器</h2>
+<p>在显存侧，CUDA 用 <code>cudaMemLocationTypeDeviceLocalityDomain</code>（Driver API 为 <code>CU_MEM_LOCATION_TYPE_DEVICE_LOCALITY_DOMAIN</code>）加上二元组 <code>(deviceId, localityDomainId)</code> 来指明物理页必须分配在目标 Die 直连的 HBM 上。</p>
+<h3 id="31-各类显存分配机制的局部化支持矩阵">3.1 各类显存分配机制的局部化支持矩阵</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>分配机制</th>
+<th>API 入口</th>
+<th>是否支持局部化</th>
+<th>访问控制粒度</th>
+<th>适用工程场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>流定序内存池</strong>（Runtime API）</td>
+<td><code>cudaMemPoolCreate</code> + <code>cudaMallocFromPoolAsync</code></td>
+<td><strong>支持</strong>（<code>cudaMemAllocationTypePinned</code> + <code>cudaMemLocationTypeDeviceLocalityDomain</code>）</td>
+<td>随内存池访问设置与流上下文</td>
+<td>绝大多数应用与深度学习框架的动态张量分配、局部化 Scratchpad 缓冲</td>
+</tr>
+<tr>
+<td><strong>虚拟内存管理 VMM</strong>（Driver API）</td>
+<td><code>cuMemCreate</code> + <code>cuMemAddressReserve</code> + <code>cuMemMap</code></td>
+<td><strong>支持</strong>（<code>CU_MEM_LOCATION_TYPE_DEVICE_LOCALITY_DOMAIN</code>）</td>
+<td><code>cuMemSetAccess</code> 为<strong>整张设备粒度</strong>（非单 Domain 隔离）</td>
+<td>框架自定义显存分配器（如 PyTorch/vLLM 显存池）、超大规模连续虚拟地址映射跨双 Die 分段物理页</td>
+</tr>
+<tr>
+<td><strong>传统 <code>cudaMalloc</code></strong></td>
+<td><code>cudaMalloc</code> / <code>cudaMallocPitch</code></td>
+<td><strong>不支持</strong></td>
+<td>全设备</td>
+<td>遗留代码若无法迁移，可通过 <strong>MPS MLOPart 模式</strong>透明局部化</td>
+</tr>
+<tr>
+<td><strong>统一内存（Managed Memory）</strong></td>
+<td><code>cudaMallocManaged</code>、<code>cudaMemPrefetchAsync</code>、<code>cudaMemAdvise</code></td>
+<td><strong>不支持</strong>（传入局部性域位置将直接返回 <code>CUDA_ERROR_NOT_SUPPORTED</code>）</td>
+<td>全设备/主机统一页迁移</td>
+<td>与显式 Locality Domains 互斥，不可混用局部性域定位提示</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="32-vmm-的整卡访问权限-分域物理放置妙用">3.2 VMM 的“整卡访问权限 + 分域物理放置”妙用</h3>
+<p>仔细阅读 4.8.3.2 节中一个极具系统设计深意的技术细节：</p>
+<blockquote>
+<p>通过 <code>cuMemSetAccess</code> 设置的访问权限以<strong>整张设备（Full Device）</strong>为粒度生效，而非单个局部性域。</p>
+</blockquote>
+<p>这意味着在硬件页表与 MMU 层面，<strong>局部性域实现的是物理页放置（Placement / Affinity），而不是地址空间隔离（Isolation）</strong>！这一特性在 HPC 与大模型系统中非常有用：</p>
+<ul>
+<li><strong>常规热路径</strong>：Domain 0 的核函数读写映射在 Domain 0 物理页上的分片数据，Domain 1 的核函数读写 Domain 1 物理页上的分片数据，双方均享有 $100\%$ 本地 HBM 带宽与最低延迟。</li>
+<li><strong>边界交换 / Halo Exchange / 跨 Die 归约</strong>：借助 VMM，框架甚至可以将 Domain 0 的物理块和 Domain 1 的物理块分别 <code>cuMemMap</code> 到一段<strong>连续的设备虚拟地址空间</strong> <code>[base, base + S)</code> 与 <code>[base + S, base + 2S)</code> 中。当需要执行跨 Die 的边界数据交换或最终 Reduce 时，Domain 0 的 SM 无需任何显式 <code>cudaMemcpy</code> 或额外权限申请，即可直接通过统一指针经由 NV-HBI 读取 Domain 1 的少量边界数据。</li>
+</ul>
+<h3 id="33-运行时放置审计placement-verification">3.3 运行时放置审计（Placement Verification）</h3>
+<p>在复杂的多库协同（如自研核函数 + cuBLAS + 自定义 Allocator）环境中，务必在调试与性能回归测试中验证指针确实落在了预期的局部性域上，避免因传入默认内存池而退化为非局部化分配：</p>
+<ul>
+<li><strong>查内存池</strong>：<code>cudaMemPoolGetAttribute(pool, cudaMemPoolAttrLocalityDomainId, &amp;domainId)</code>（未局部化返回 <code>-1</code>）。</li>
+<li><strong>查任意设备指针</strong>：<code>cudaPointerGetAttributes(&amp;attrs, ptr)</code>，检查 <code>attrs.localityDomainOrdinal</code>（未局部化返回 <code>-1</code>）。</li>
+</ul>
+<h2 id="4-并发编排范式forkjoin-与-cuda-graphs-的执行绑定语义">4. 并发编排范式：Fork/Join 与 CUDA Graphs 的执行绑定语义</h2>
+<p>将单卡双 Die 当作对称并行工作单元使用时，最经典的软件编排架构是 <strong>Fork/Join 并行区</strong>，并可进一步升级为 <strong>CUDA Graph</strong> 以消除主机端发射延迟。</p>
+<h3 id="41-forkjoin-执行拓扑与关键工程细节">4.1 Fork/Join 执行拓扑与关键工程细节</h3>
+<pre><code class="hljs language-text">parentStream (Primary / Coordinating Stream)
+  │
+  ├── [produceInputs]  (全卡数据准备 / 划分偏移计算)
+  ├── cudaEventRecord(forkEvent)  &lt;-- 使用 cudaEventDisableTiming 消除时间戳回写开销
+  │
+  ├─────────────────────────┬─────────────────────────┐
+  │ (wait forkEvent)        │ (wait forkEvent)        │
+  ▼                         ▼                         ▼
+localizedStreams[0]       localizedStreams[1]       ... (Domain i)
+[GreenCtx: Domain 0 SMs]  [GreenCtx: Domain 1 SMs]
+  │                         │
+  ├── [processPartition 0]  ├── [processPartition 1]
+  │    (读写 Pool 0 显存)    │    (读写 Pool 1 显存)
+  ├── record(joinEvents[0]) ├── record(joinEvents[1])
+  │                         │
+  ├─────────────────────────┘
+  │ (parentStream waits on joinEvents[0..D-1])
+  ▼
+parentStream
+  ├── [consumeResults] (跨 Die 汇总 / 最终规约)
+</code></pre>
+<p>在实现该模式时，有三条必须严格遵守的工程规范：</p>
+<ol>
+<li><strong>禁用事件计时</strong>：创建 <code>forkEvent</code> 与 <code>joinEvents[i]</code> 时，务必使用 <code>cudaEventCreateWithFlags(&amp;ev, cudaEventDisableTiming)</code>。默认创建的 CUDA Event 会强制 GPU 命令处理器在执行到该点时向系统内存写入高精度硬件时间戳，引入不必要的微秒级同步气泡；关闭计时后，事件退化为纯硬件依赖信号量。</li>
+<li><strong>严格遵守销毁顺序（Lifetime Ordering）</strong>：回收资源时必须按“<strong>先释放异步显存与同步 -&gt; 再销毁局部化流（<code>cudaStreamDestroy</code>） -&gt; 最后销毁绿色上下文（<code>cudaExecutionCtxDestroy</code>）与内存池（<code>cudaMemPoolDestroy</code>）</strong>”的逆序执行，防止销毁上下文时仍有隶属流存活导致悬空句柄或未定义行为。</li>
+<li><strong>CUDA Graph 的节点级上下文固化特性</strong>：
+<ul>
+<li><strong>流捕获模式（Stream Capture）</strong>：只要在 <code>parentStream</code> 上开启捕获，并让 <code>localizedStreams[i]</code> 通过 <code>cudaStreamWaitEvent(localizedStreams[i], forkEvent)</code> 建立依赖，这些局部化子流就会自动并入同一张捕获图；<strong>结束捕获前，所有参与的子流必须通过 <code>joinEvents[i]</code> 重新汇合回 <code>parentStream</code></strong>，否则 <code>cudaStreamEndCapture</code> 会返回错误（悬空分支）。</li>
+<li><strong>显式构图模式（Manual Graph Construction）</strong>：通过 <code>cudaGraphAddNode</code> 填充 <code>cudaGraphNodeParams</code>（<code>type = CU_GRAPH_NODE_TYPE_KERNEL</code>），并将 <code>params.kernel.ctx = localizedContexts[i]</code> 显式绑定到核函数节点。</li>
+<li><strong>关键执行语义</strong>：无论采用流捕获还是显式构图，<strong>绿色上下文的 SM 局部性限制是永久固化在 Graph Kernel Node 内部的</strong>。当后续调用 <code>cudaGraphLaunch(graphExec, launchStream)</code> 在任意一条普通流（例如默认流或另一条高优先级流）上回放该图时，<code>launchStream</code> <strong>只决定该图与前后任务的时序先后，绝不会覆盖或稀释图内各节点原本绑定的局部化 SM 集合</strong>！</li>
+</ul>
+</li>
+</ol>
+<h2 id="5-部署兼容性矩阵何时报告-localitydomaincount-1">5. 部署兼容性矩阵：何时报告 <code>localityDomainCount == 1</code>？</h2>
+<p>官方文档明确强调：<strong>绝不能按 GPU 型号硬编码局部性域数量</strong>。即便同一块双 Die Blackwell GPU，在不同的虚拟化、容器与调度配置下，驱动暴露的 <code>cudaDevAttrLocalityDomainCount</code> 也会动态变化：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>运行环境 / 系统配置</th>
+<th><code>cudaDevAttrLocalityDomainCount</code> 报告值</th>
+<th>底层机理与工程应对策略</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Linux 裸金属 / 容器直通（多 Die GPU）</strong></td>
+<td>等于物理裸片/分区数（如双 Die GPU 为 <code>2</code>）</td>
+<td>完整支持 Locality Domains API，建议结合 Green Contexts + Localized Memory Pools 协同局部化</td>
+</tr>
+<tr>
+<td><strong>单裸片 GPU（如 H100 / A100）</strong></td>
+<td><code>1</code></td>
+<td>Locality Domains API <strong>完全兼容可用</strong>，无需写两套分支代码；针对 Domain <code>0</code> 操作等价于整卡执行</td>
+</tr>
+<tr>
+<td><strong>vGPU / MIG / NUMA 模式设备</strong></td>
+<td><code>1</code></td>
+<td>硬件资源已在更低层级被虚拟化切分或按 NUMA 节点暴露，设备内部不再细分局部性域</td>
+</tr>
+<tr>
+<td><strong>Windows 平台（WDDM / TCC）</strong></td>
+<td><code>1</code></td>
+<td>当前 Windows CUDA 驱动不支持显式局部性域划分，统一回退为单域</td>
+</tr>
+<tr>
+<td><strong>MPS 静态分区（Static Partitioning）</strong></td>
+<td><code>1</code></td>
+<td>MPS 静态分区将整张设备作为单一局部性域暴露给客户端进程</td>
+</tr>
+<tr>
+<td><strong>MPS MLOPart 模式</strong></td>
+<td>每个暴露出的逻辑设备均报告 <code>1</code></td>
+<td><strong>重要区分</strong>：MLOPart 在驱动/服务层直接将每个局部性域切分为独立的逻辑 CUDA 设备呈现给进程！因此依赖传统 <code>cudaMalloc</code> 无法修改源码的遗留应用，可以通过开启 MPS MLOPart + 多进程（MPI/多卡模式）<strong>零代码改动</strong>获得单 Die 局部化收益</td>
+</tr>
+<tr>
+<td><strong>CUDA Checkpoint / Restore</strong></td>
+<td>恢复后可能失去原局部化保证</td>
+<td>若检查点被恢复到另一台物理拓扑或状态不同的 GPU 设备上，局部化绿色上下文的亲和性不被保证，可能导致恢复后吞吐下降；长期训练/推理框架需考虑恢复后的拓扑重探测或重建策略</td>
+</tr>
+</tbody>
+</table></div>
+<div class="callout"><p><strong>架构选型决策：显式 Locality Domains vs MPS MLOPart</strong><br></p>
+<ul>
+<li>如果你的系统是<strong>单进程细粒度协同架构</strong>（例如需要共享统一虚拟地址空间、频繁低延迟 Fork/Join 或局部归约、动态调节 SM 配额），选择<strong>显式 Locality Domains + Green Contexts + Localized Memory Pool / VMM</strong>。<br></li>
+<li>如果你的系统是<strong>传统多进程数据并行或依赖第三方闭源库（内部硬编码 <code>cudaMalloc</code>）</strong>，无法替换分配器，则直接部署 <strong>MPS MLOPart 模式</strong>，把双 Die GPU 当作两张独立的单域设备运行进程级并行，是投入产出比最高的工程路径。</li>
+</ul>
+</div>
+<hr>
+<h2 id="6-深度推导与工程实战自测">6. 深度推导与工程实战自测</h2>
+<details class="problem-details"><summary>深度推导 1：双 Die GPU 的跨 Die 带宽上限、平均延迟与 Little's Law 驻留字节数计算</summary><div class="details-body"><h3 id="题目描述">题目描述</h3>
+<p>考虑一颗理想化的双裸片（Dual-Die）GPU，包含 <code>localityDomainCount = 2</code> 个对称局部性域（Die 0 与 Die 1），硬件参数如下：</p>
+<ul>
+<li>每颗 Die 的本地 HBM3e 有效带宽：$B_{\text{local}} = 4.0\text{ TB/s}$（整卡聚合 $8.0\text{ TB/s}$）。</li>
+<li>跨 Die 互连桥接（NV-HBI）单方向持续有效数据载荷带宽：$B_{\text{x-die}} = 2.0\text{ TB/s}$（双向合计 $4.0\text{ TB/s}$）。</li>
+<li>本地 HBM 访存平均往返延迟：$L_{\text{local}} = 450\text{ ns}$。</li>
+<li>跨 Die 远端访存额外桥接往返延迟：$\Delta L_{\text{bridge}} = 180\text{ ns}$（即远端访存总延迟 $630\text{ ns}$）。</li>
+</ul>
+<p>现有一个纯带宽受限的流式核函数（例如逐元素向量变换 $y_i = f(x_i)$），整卡总访存量 $V = 16\text{ GB}$，计算任务均分到两颗 Die 上同时执行（每颗 Die 负责处理 $8\text{ GB}$ 访存量）。请定量对比以下三种部署场景的<strong>整卡有效带宽</strong>、<strong>理论最小执行时间</strong>、<strong>平均访存延迟</strong>以及<strong>单颗 Die 为跑满带宽所需的最小在途字节数（Little's Law）</strong>：</p>
+<ol>
+<li><strong>场景 A（协同局部化）</strong>：Die 0 仅访问本地 Pool 0，Die 1 仅访问本地 Pool 1（$\alpha = 1.0$）。</li>
+<li><strong>场景 B（默认无局部化）</strong>：使用 <code>cudaMalloc</code> 跨双 Die 均匀交错分配，SM 自由调度（$\alpha = 0.5$）。</li>
+<li><strong>场景 C（错误局部化——只绑一端且错位）</strong>：通过 Green Context 将计算固定在 Die 0，但误将全部工作集分配在 Die 1 的本地内存池中（$\alpha = 0.0$，且单 Die 承担本应属于该 Die 的 $8\text{ GB}$ 流量）。</li>
+</ol>
+<hr>
+<h3 id="逐步解答与推导">逐步解答与推导</h3>
+<h4>1. 场景 A：完全协同局部化（$\alpha = 1.0$）</h4>
+<ul>
+<li><strong>跨 Die 流量</strong>：每颗 Die 的跨 Die 流量为 $(1 - 1.0) \times 8\text{ GB} = 0\text{ GB}$。</li>
+<li><strong>单 Die 最小耗时</strong>：仅受本地 HBM 带宽限制：
+\[T_A = \frac{8\text{ GB}}{4.0\text{ TB/s}} = \frac{8\text{ GB}}{4000\text{ GB/s}} = 2.0\text{ ms}\]</li>
+<li><strong>整卡有效带宽</strong>：
+\[B_{\text{eff}, A} = \frac{16\text{ GB}}{2.0\text{ ms}} = 8.0\text{ TB/s} \quad (100\%\text{ 理论峰值})\]</li>
+<li><strong>平均访存延迟</strong>：
+\[\bar{L}_A = 450\text{ ns}\]</li>
+<li><strong>单 Die 最小在途字节数（Little's Law）</strong>：
+\[\text{Bytes}_{\text{in-flight}, A} = B_{\text{local}} \times \bar{L}_A = 4.0 \times 10^{12}\text{ B/s} \times 450 \times 10^{-9}\text{ s} = 1.80\text{ MB}\]</li>
+</ul>
+<h4>2. 场景 B：默认交错分布（$\alpha = 0.5$）</h4>
+<ul>
+<li><strong>流量分解</strong>：每颗 Die 发起 $8\text{ GB}$ 访存，其中 $4\text{ GB}$ 命中本地 HBM，另外 $4\text{ GB}$ 经 NV-HBI 发往对端 Die。同时，本 Die 的 HBM 也要响应对端 Die 发来的 $4\text{ GB}$ 远端请求，因此单 Die 的 HBM 总吞吐量仍为 $4 + 4 = 8\text{ GB}$。</li>
+<li><strong>瓶颈判定</strong>：
+<ul>
+<li>本地 HBM 端口耗时：$\frac{8\text{ GB}}{4.0\text{ TB/s}} = 2.0\text{ ms}$。</li>
+<li>单向跨 Die 桥接耗时：$\frac{4\text{ GB}}{2.0\text{ TB/s}} = 2.0\text{ ms}$。
+\[T_B = \max(2.0\text{ ms},\; 2.0\text{ ms}) = 2.0\text{ ms}\]
+（注：此处恰处于跨 Die 桥接带宽的临界饱和点；若跨 Die 有效带宽低于本地 HBM 的 $50\%$，例如 $B_{\text{x-die}} = 1.6\text{ TB/s}$，则 $T_B$ 会立刻恶化至 $\frac{4\text{ GB}}{1.6\text{ TB/s}} = 2.5\text{ ms}$，整卡带宽暴跌 $20\%$！）</li>
+</ul>
+</li>
+<li><strong>平均访存延迟</strong>：
+\[\bar{L}_B = 0.5 \times 450 + 0.5 \times 630 = 540\text{ ns} \quad (+20\%)\]</li>
+<li><strong>单 Die 最小在途字节数</strong>：
+\[\text{Bytes}_{\text{in-flight}, B} = 4.0 \times 10^{12} \times 540 \times 10^{-9} = 2.16\text{ MB} \quad (+20\%)\]
+<strong>工程启示</strong>：即使在桥接带宽勉强未饱和的理想情况下，默认无局部化仍需要多出 <strong>$20\%$ 的在途访存并发度（更高的寄存器/Warp 占用率或指令级并行 ILP）</strong> 才能打满同一带宽！对于寄存器受限（低 Occupancy）的复杂算子（如高维 Stencil、大 Tile GEMM 尾块、稀疏 Gather），这多出的 $20\%$ 延迟无法被掩盖，会直接转化为真实的端到端性能损失。</li>
+</ul>
+<h4>3. 场景 C：只局部化一端且错位（$\alpha = 0.0$）</h4>
+<ul>
+<li><strong>流量分解</strong>：Die 0 发起的 $8\text{ GB}$ 请求全部穿越单向 NV-HBI 到达 Die 1 的 HBM。</li>
+<li><strong>单 Die 最小耗时</strong>：受单向跨 Die 桥接严峻限制：
+\[T_C = \max\!\left(\frac{8\text{ GB}}{4.0\text{ TB/s}},\; \frac{8\text{ GB}}{2.0\text{ TB/s}}\right) = \max(2.0\text{ ms},\; 4.0\text{ ms}) = 4.0\text{ ms}\]</li>
+<li><strong>单 Die 有效带宽暴跌至 $2.0\text{ TB/s}$（损失 $50\%$）</strong>，且平均延迟飙升至 $630\text{ ns}$（$+40\%$）。</li>
+</ul>
+<h4>核心结论</h4>
+<p>协同局部化同时在<strong>带宽下界（避免触及跨 Die 桥接上限）</strong>与<strong>延迟下界（降低 Little's Law 所需 Occupancy 门槛并消除 CTA 间尾延迟方差）</strong>两个维度带来收益；而错位的局部化反而会人为制造 $100\%$ 跨 Die 流量，成为最差的反模式。</p>
+</div></details>
+<details class="problem-details"><summary>工程实战 2：编写具备 Floorsweeping 自适应、放置校验与 CUDA Graph 捕获的 Locality Domain 运行时封装</summary><div class="details-body"><h3 id="题目描述-2">题目描述</h3>
+<p>请设计并写出一段完整的生产级 CUDA C++ 局部化执行引擎初始化与执行代码，满足以下全部工程约束：</p>
+<ol>
+<li>动态查询 <code>cudaDevAttrLocalityDomainCount</code> 与 <code>cudaDevAttrLocalityDomainMultiprocessorCount</code>，确保在单域 GPU（或 MIG/Windows 环境）与多域双 Die GPU 上使用<strong>同一份代码无缝运行</strong>。</li>
+<li>利用发现模式（Discovery Mode）并启用 <code>cudaDevSmResourceGroupLocalityDomainSupplementalSms</code> 榨干每个局部性域的全部本地 SM（含补充 SM），同时<strong>严格禁止 <code>Backfill</code></strong> 以杜绝静默跨 Die 借调。</li>
+<li>为每个域创建对应的局部化内存池，并通过 <code>cudaPointerGetAttributes</code> 执行运行时断言校验，确保分配出的指针的 <code>localityDomainOrdinal</code> 与目标域 ID 严格相等。</li>
+<li>使用 <strong>禁用计时的事件</strong> 组织 Fork/Join 模式，并将其<strong>完整捕获为 CUDA Graph</strong> 进行零开销回放；同时在析构时严格按正确生命周期顺序释放所有句柄。</li>
+</ol>
+<hr>
+<h3 id="参考实现与避坑逐行解析">参考实现与避坑逐行解析</h3>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda_runtime.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cassert&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cstdio&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;vector&gt;</span></span>
+
+<span class="hljs-meta">#<span class="hljs-keyword">define</span> CUDA_CHECK(call)                                                     \
+    do {                                                                     \
+        cudaError_t err__ = (call);                                          \
+        <span class="hljs-keyword">if</span> (err__ != cudaSuccess) {                                          \
+            fprintf(stderr, <span class="hljs-string">&quot;CUDA error %s:%d: %s\n&quot;</span>, __FILE__, __LINE__,    \
+                    cudaGetErrorString(err__));                              \
+            std::abort();                                                    \
+        }                                                                    \
+    } while (0)</span>
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">produceInputs</span><span class="hljs-params">(<span class="hljs-type">float</span>* globalMeta, <span class="hljs-type">int</span> n)</span></span>;
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">processPartition</span><span class="hljs-params">(<span class="hljs-type">float</span>* localBuf, <span class="hljs-type">int</span> n, <span class="hljs-type">int</span> domainId)</span></span>;
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">consumeResults</span><span class="hljs-params">(<span class="hljs-type">float</span>* globalMeta, <span class="hljs-type">int</span> n)</span></span>;
+
+<span class="hljs-keyword">struct</span> <span class="hljs-title class_">LocalizedDomainRuntime</span> {
+    <span class="hljs-type">int</span> device = <span class="hljs-number">0</span>;
+    <span class="hljs-type">int</span> domainCount = <span class="hljs-number">0</span>;
+    <span class="hljs-type">int</span> stableSmsPerDomain = <span class="hljs-number">0</span>;
+
+    std::vector&lt;<span class="hljs-type">unsigned</span> <span class="hljs-type">int</span>&gt; actualSmsPerDomain;
+    std::vector&lt;cudaExecutionContext_t&gt; contexts;
+    std::vector&lt;cudaStream_t&gt; streams;
+    std::vector&lt;cudaMemPool_t&gt; pools;
+    std::vector&lt;cudaEvent_t&gt; joinEvents;
+
+    cudaStream_t parentStream = <span class="hljs-literal">nullptr</span>;
+    cudaEvent_t forkEvent = <span class="hljs-literal">nullptr</span>;
+
+    <span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">init</span><span class="hljs-params">(<span class="hljs-type">int</span> devId)</span> </span>{
+        device = devId;
+        <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaSetDevice</span>(device));
+
+        <span class="hljs-comment">// 1. 动态发现拓扑，严禁按卡型硬编码（兼容单域/MIG/Windows）</span>
+        <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaDeviceGetAttribute</span>(&amp;domainCount,
+            cudaDevAttrLocalityDomainCount, device));
+        <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaDeviceGetAttribute</span>(&amp;stableSmsPerDomain,
+            cudaDevAttrLocalityDomainMultiprocessorCount, device));
+
+        actualSmsPerDomain.<span class="hljs-built_in">resize</span>(domainCount);
+        contexts.<span class="hljs-built_in">resize</span>(domainCount, <span class="hljs-literal">nullptr</span>);
+        streams.<span class="hljs-built_in">resize</span>(domainCount, <span class="hljs-literal">nullptr</span>);
+        pools.<span class="hljs-built_in">resize</span>(domainCount, <span class="hljs-literal">nullptr</span>);
+        joinEvents.<span class="hljs-built_in">resize</span>(domainCount, <span class="hljs-literal">nullptr</span>);
+
+        <span class="hljs-comment">// 2. 获取整卡 SM 资源池</span>
+        cudaDevResource fullSmResource {};
+        <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaDeviceGetDevResource</span>(device, &amp;fullSmResource,
+                                            cudaDevResourceTypeSm));
+
+        <span class="hljs-comment">// 3. 准备切分参数：使用 Discovery Mode + Supplemental SMs，</span>
+        <span class="hljs-comment">//    刻意不启用 Backfill 以防跨 Die 静默借调！</span>
+        <span class="hljs-function">std::vector&lt;cudaDevSmResourceGroupParams&gt; <span class="hljs-title">params</span><span class="hljs-params">(domainCount)</span></span>;
+        <span class="hljs-function">std::vector&lt;cudaDevResource&gt; <span class="hljs-title">splitResults</span><span class="hljs-params">(domainCount)</span></span>;
+        <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; domainCount; ++i) {
+            params[i] = {}; <span class="hljs-comment">// 必须全字段零初始化！</span>
+            params[i].flags = cudaDevSmResourceGroupLocalityDomainId |
+                              cudaDevSmResourceGroupLocalityDomainSupplementalSms;
+            params[i].localityDomainId = i;
+            params[i].smCount = <span class="hljs-number">0</span>; <span class="hljs-comment">// Discovery Mode：同时探测并全量分配本地 SM</span>
+        }
+
+        <span class="hljs-comment">// 单次原子切分，确保各域 SM 严格互斥不重叠</span>
+        <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaDevSmResourceSplit</span>(
+            splitResults.<span class="hljs-built_in">data</span>(), domainCount,
+            &amp;fullSmResource, <span class="hljs-literal">nullptr</span>, <span class="hljs-number">0</span>, params.<span class="hljs-built_in">data</span>()));
+
+        <span class="hljs-comment">// 4. 创建主协调流与禁用计时的 Fork 事件</span>
+        <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaStreamCreateWithFlags</span>(&amp;parentStream, cudaStreamNonBlocking));
+        <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaEventCreateWithFlags</span>(&amp;forkEvent, cudaEventDisableTiming));
+
+        <span class="hljs-comment">// 5. 为每个域创建 Green Context、局部化流、Join 事件与局部化内存池</span>
+        <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; domainCount; ++i) {
+            actualSmsPerDomain[i] = params[i].smCount; <span class="hljs-comment">// 回写的实际本地 SM 数（含补充 SM）</span>
+
+            cudaDevResourceDesc_t desc {};
+            <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaDevResourceGenerateDesc</span>(&amp;desc, &amp;splitResults[i], <span class="hljs-number">1</span>));
+            <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaGreenCtxCreate</span>(&amp;contexts[i], desc, device, <span class="hljs-number">0</span>));
+            <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaExecutionCtxStreamCreate</span>(
+                &amp;streams[i], contexts[i], cudaStreamNonBlocking, <span class="hljs-number">0</span>));
+            <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaEventCreateWithFlags</span>(
+                &amp;joinEvents[i], cudaEventDisableTiming));
+
+            cudaMemPoolProps poolProps {};
+            poolProps.allocType = cudaMemAllocationTypePinned;
+            poolProps.location.type = cudaMemLocationTypeDeviceLocalityDomain;
+            poolProps.location.localized.deviceId = device;
+            poolProps.location.localized.localityDomainId = i;
+            <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaMemPoolCreate</span>(&amp;pools[i], &amp;poolProps));
+
+            <span class="hljs-comment">// 校验内存池属性</span>
+            <span class="hljs-type">int</span> queriedDomain = <span class="hljs-number">-1</span>;
+            <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaMemPoolGetAttribute</span>(
+                pools[i], cudaMemPoolAttrLocalityDomainId, &amp;queriedDomain));
+            <span class="hljs-built_in">assert</span>(queriedDomain == i);
+        }
+    }
+
+    <span class="hljs-comment">// 分配并运行时校验指针归属的局部性域</span>
+    <span class="hljs-function"><span class="hljs-type">float</span>* <span class="hljs-title">allocVerifiedLocalBuffer</span><span class="hljs-params">(<span class="hljs-type">int</span> domainId, <span class="hljs-type">size_t</span> count)</span> </span>{
+        <span class="hljs-type">float</span>* ptr = <span class="hljs-literal">nullptr</span>;
+        <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaMallocFromPoolAsync</span>(
+            &amp;ptr, count * <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>), pools[domainId], streams[domainId]));
+
+        cudaPointerAttributes attrs {};
+        <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaPointerGetAttributes</span>(&amp;attrs, ptr));
+        <span class="hljs-built_in">assert</span>(attrs.localityDomainOrdinal == domainId);
+        <span class="hljs-keyword">return</span> ptr;
+    }
+
+    <span class="hljs-comment">// 捕获 Fork/Join 拓扑为可重复回放的 CUDA Graph</span>
+    <span class="hljs-function">cudaGraphExec_t <span class="hljs-title">captureForkJoinGraph</span><span class="hljs-params">(
+        <span class="hljs-type">float</span>* globalMeta, <span class="hljs-type">const</span> std::vector&lt;<span class="hljs-type">float</span>*&gt;&amp; localBufs, <span class="hljs-type">int</span> nPerDomain)</span>
+    </span>{
+        cudaGraph_t graph = <span class="hljs-literal">nullptr</span>;
+        <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaStreamBeginCapture</span>(parentStream, cudaStreamCaptureModeGlobal));
+
+        produceInputs&lt;&lt;&lt;<span class="hljs-number">16</span>, <span class="hljs-number">256</span>, <span class="hljs-number">0</span>, parentStream&gt;&gt;&gt;(globalMeta, nPerDomain);
+        <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaEventRecord</span>(forkEvent, parentStream));
+
+        <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; domainCount; ++i) {
+            <span class="hljs-comment">// 等待 forkEvent 会自动把 streams[i] 纳入当前 Graph 捕获！</span>
+            <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaStreamWaitEvent</span>(streams[i], forkEvent));
+
+            <span class="hljs-comment">// 根据该域真实本地 SM 数配置 Grid（适配不对称 Floorsweeping）</span>
+            <span class="hljs-type">int</span> gridDim = <span class="hljs-keyword">static_cast</span>&lt;<span class="hljs-type">int</span>&gt;(actualSmsPerDomain[i]) * <span class="hljs-number">2</span>;
+            processPartition&lt;&lt;&lt;gridDim, <span class="hljs-number">256</span>, <span class="hljs-number">0</span>, streams[i]&gt;&gt;&gt;(
+                localBufs[i], nPerDomain, i);
+
+            <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaEventRecord</span>(joinEvents[i], streams[i]));
+        }
+
+        <span class="hljs-comment">// 必须让全部子流在 EndCapture 前汇合回 parentStream，否则捕获报错！</span>
+        <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; domainCount; ++i) {
+            <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaStreamWaitEvent</span>(parentStream, joinEvents[i]));
+        }
+
+        consumeResults&lt;&lt;&lt;<span class="hljs-number">16</span>, <span class="hljs-number">256</span>, <span class="hljs-number">0</span>, parentStream&gt;&gt;&gt;(globalMeta, nPerDomain);
+        <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaStreamEndCapture</span>(parentStream, &amp;graph));
+
+        cudaGraphExec_t graphExec = <span class="hljs-literal">nullptr</span>;
+        <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaGraphInstantiate</span>(&amp;graphExec, graph, <span class="hljs-number">0</span>));
+        <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaGraphDestroy</span>(graph));
+        <span class="hljs-keyword">return</span> graphExec;
+    }
+
+    <span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">destroy</span><span class="hljs-params">()</span> </span>{
+        <span class="hljs-comment">// 严格逆序回收：先销毁事件与流，再销毁 Green Context 与内存池</span>
+        <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; domainCount; ++i) {
+            <span class="hljs-keyword">if</span> (joinEvents[i]) <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaEventDestroy</span>(joinEvents[i]));
+            <span class="hljs-keyword">if</span> (streams[i])    <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaStreamDestroy</span>(streams[i]));
+            <span class="hljs-keyword">if</span> (contexts[i])   <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaExecutionCtxDestroy</span>(contexts[i]));
+            <span class="hljs-keyword">if</span> (pools[i])      <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaMemPoolDestroy</span>(pools[i]));
+        }
+        <span class="hljs-keyword">if</span> (forkEvent)    <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaEventDestroy</span>(forkEvent));
+        <span class="hljs-keyword">if</span> (parentStream) <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaStreamDestroy</span>(parentStream));
+    }
+};
+</code></pre>
+<h3 id="四个关键避坑点总结">四个关键避坑点总结</h3>
+<ol>
+<li><strong>结构体零初始化陷阱</strong>：<code>cudaDevSmResourceGroupParams</code> 包含 <code>coscheduledSmCount</code>、保留字段等成员；若未执行 <code>params[i] = {}</code>，栈上垃圾值会导致 <code>cudaDevSmResourceSplit</code> 失败或意外触发 Cluster 协同调度约束。</li>
+<li><strong>不对称 Floorsweeping 的网格调度</strong>：启用 <code>SupplementalSms</code> 后，Domain 0 与 Domain 1 的 <code>actualSmsPerDomain[i]</code> 可能不同（例如 <code>74</code> vs <code>76</code>）。使用 <code>params[i].smCount</code> 回写值动态设定每个分支的 <code>gridDim</code>（如 <code>2 * actualSmsPerDomain[i]</code>），既能满载全部本地硅片，又避免固定硬编码导致的 Wave 量化不均。</li>
+<li><strong>Graph 回放的流解耦</strong>：通过 <code>captureForkJoinGraph</code> 实例化出的 <code>cudaGraphExec_t</code>，即便随后提交到一条完全不同的默认流 <code>cudaGraphLaunch(graphExec, otherStream)</code> 上执行，<code>processPartition</code> 节点仍然严格固化在各自的 <code>contexts[i]</code>（即对应 Die 的本地 SM）上运行。</li>
+<li><strong>生命周期逆序销毁</strong>：必须先调用 <code>cudaStreamDestroy(streams[i])</code>，再调用 <code>cudaExecutionCtxDestroy(contexts[i])</code>；且在此之前必须确保所有从 <code>pools[i]</code> 异步分配的显存已 <code>cudaFreeAsync</code> 并完成同步，避免内存池销毁时存在未归还块引发资源泄漏或异步故障。</li>
+</ol>
+</div></details>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../04-07-green-contexts/"><span class="pager-dir">← 上一节 (4.7)</span><span class="pager-title">4.7 Green Contexts SM 切分</span></a>
+        <a class="pager-card next" href="../04-09-lazy-loading/"><span class="pager-dir">下一节 (4.9) →</span><span class="pager-title">4.9 内核延迟加载 (Lazy Loading)</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#1-硬件根源双裸片-gpu-的片上-numa-与互连不对称性">1. 硬件根源：双裸片 GPU 的片上 NUMA 与互连不对称性</a></li><li class="toc-h3"><a href="#11-定量性能模型为什么只局部化一端通常无效">1.1 定量性能模型：为什么“只局部化一端”通常无效？</a></li><li class="toc-h2"><a href="#2-计算局部化机制深剖floorsweeping补充-sm-与切分优先级">2. 计算局部化机制深剖：Floorsweeping、补充 SM 与切分优先级</a></li><li class="toc-h3"><a href="#21-为什么存在稳定-smstable-sms与补充-smsupplemental-sms">2.1 为什么存在“稳定 SM（Stable SMs）”与“补充 SM（Supplemental SMs）”？</a></li><li class="toc-h3"><a href="#22-cudadevsmresourcesplit-标志位与约束矩阵">2.2 cudaDevSmResourceSplit 标志位与约束矩阵</a></li><li class="toc-h3"><a href="#23-一次切分single-split保证域间-sm-严格不重叠">2.3 一次切分（Single Split）保证域间 SM 严格不重叠</a></li><li class="toc-h2"><a href="#3-显存局部化体系memory-pools-vs-driver-vmm-vs-传统分配器">3. 显存局部化体系：Memory Pools vs Driver VMM vs 传统分配器</a></li><li class="toc-h3"><a href="#31-各类显存分配机制的局部化支持矩阵">3.1 各类显存分配机制的局部化支持矩阵</a></li><li class="toc-h3"><a href="#32-vmm-的整卡访问权限-分域物理放置妙用">3.2 VMM 的“整卡访问权限 + 分域物理放置”妙用</a></li><li class="toc-h3"><a href="#33-运行时放置审计placement-verification">3.3 运行时放置审计（Placement Verification）</a></li><li class="toc-h2"><a href="#4-并发编排范式forkjoin-与-cuda-graphs-的执行绑定语义">4. 并发编排范式：Fork/Join 与 CUDA Graphs 的执行绑定语义</a></li><li class="toc-h3"><a href="#41-forkjoin-执行拓扑与关键工程细节">4.1 Fork/Join 执行拓扑与关键工程细节</a></li><li class="toc-h2"><a href="#5-部署兼容性矩阵何时报告-localitydomaincount-1">5. 部署兼容性矩阵：何时报告 localityDomainCount == 1？</a></li><li class="toc-h2"><a href="#6-深度推导与工程实战自测">6. 深度推导与工程实战自测</a></li><li class="toc-h3"><a href="#题目描述">题目描述</a></li><li class="toc-h3"><a href="#逐步解答与推导">逐步解答与推导</a></li><li class="toc-h3"><a href="#题目描述-2">题目描述</a></li><li class="toc-h3"><a href="#参考实现与避坑逐行解析">参考实现与避坑逐行解析</a></li><li class="toc-h3"><a href="#四个关键避坑点总结">四个关键避坑点总结</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../../assets/app.js"></script>
+  <script src="../../assets/widgets.js"></script>
+</body>
+</html>

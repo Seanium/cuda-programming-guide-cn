@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>5.5 优化 CUDA 编译时间（Improving CUDA Compilation Time） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="并行线程编译（--threads）、RDC/LTO 代价分析、模板实例化削减与缓存策略" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/05-05-compile-time/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link active" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">5.5 · 完整译文版</div>
+        <h1 class="chapter-title">5.5 优化 CUDA 编译时间（Improving CUDA Compilation Time）</h1>
+        <p class="chapter-subtitle">并行线程编译（--threads）、RDC/LTO 代价分析、模板实例化削减与缓存策略</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/05-05-compile-time/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>本节介绍用于测量和诊断编译时间瓶颈的技术、用于优化编译速度的编译选项（Compilation Flags），以及用于缩短 CUDA 代码编译时间的源代码重构策略。</p>
+<h2 id="551-引言">5.5.1 引言</h2>
+<p>解决编译时间问题的推荐工作流程如下图所示：</p>
+<figure class="book-figure"><img src="../assets/images/workflow.png" alt="测量与缩减编译时间的推荐工作流：先通过编译时间测量（编译器视角 `-time`、源码视角火焰图 `-fdevice-time-trace` 或 Compile Time Advisor）定位瓶颈，再依次尝试编译选项调优与源码级重构，并持续迭代验证直至满足目标" loading="lazy" /><figcaption>测量与缩减编译时间的推荐工作流：先通过编译时间测量（编译器视角 <code>-time</code>、源码视角火焰图 <code>-fdevice-time-trace</code> 或 Compile Time Advisor）定位瓶颈，再依次尝试编译选项调优与源码级重构，并持续迭代验证直至满足目标</figcaption></figure>
+<p>测量编译时间主要有两种视角：<strong>以编译器为中心（Compiler-Centric）</strong>和<strong>以源码为中心（Source-Centric）</strong>。在以编译器为中心的视角下，<code>nvcc</code> / <code>NVRTC</code> 提供的 <code>-time</code> 选项会报告各个编译阶段（例如语法解析器、优化器）的耗时分布。在以源码为中心的视角下，用户可以生成<strong>编译时间火焰图（Compile Time Flame Chart）</strong>，按源码元素（例如头文件和模板实例化）对编译耗时进行细粒度拆解。</p>
+<p>此外，<strong>Compile Time Advisor（CTAdvisor）</strong> 工具能够按源码元素汇总编译时间，并给出可用于缩短编译时间的适用编译选项建议。编译时间优化通常是一个迭代过程：不断定位并消除当前的下一个主要编译瓶颈，直至整体编译时间达到预期。</p>
+<p>本章其余部分将详细介绍如何测量编译时间、各类可用的编译选项，以及用于缩短编译时间的源代码修改策略。</p>
+<h2 id="552-编译时间测量">5.5.2 编译时间测量</h2>
+<h3 id="5521-使用-time-选项">5.5.2.1 使用 <code>-time</code> 选项</h3>
+<p><code>nvcc</code> 和 <code>NVRTC</code> 均支持使用 <code>-time &lt;filename&gt;</code> 选项测量编译流程中每个阶段的耗时。测量结果会追加写入指定文件的末尾。</p>
+<p><strong>示例</strong>：</p>
+<p>以下是使用 <code>-time</code> 选项由 <code>NVRTC</code> 生成的输出样例：</p>
+<pre><code class="hljs language-text">File name, phase name, metric, unit
+j4.cu.ptx, CUDA C++ Frontend, 30, ms
+j4.cu.ptx, NVVM Optimizer, 1000, ms
+j4.cu.ptx, PTX Translation, 14, ms
+</code></pre>
+<p>按阶段拆分的耗时报告能够直接指明优化编译时间的潜在方向。在上述示例中，<strong>NVVM Optimizer</strong> 阶段占据了绝大多数编译耗时，因此可以通过调整已知能够加速 NVVM 编译的选项（例如 <code>--split-compile</code>）来尝试缩短编译时间。</p>
+<h3 id="5522-使用编译火焰图-fdevice-time-trace">5.5.2.2 使用编译火焰图（<code>-fdevice-time-trace</code>）</h3>
+<p>对于许多程序而言，修改源代码往往比单纯添加编译选项能带来更显著的编译时间缩减。为了明确需要进行哪些源码改动，我们首先需要获知哪些源码元素消耗了最多的编译时间。<strong>火焰图（Flame Chart）</strong> 提供了将编译耗时关联到具体源码元素（例如模板实例化）的图形化视图。调用 <code>nvcc</code> 或 <code>NVRTC</code> 时传入 <code>-fdevice-time-trace &lt;filename&gt;</code> 选项即可生成设备端编译火焰图。该选项会输出一个遵循通用性能剖析规范 <strong>“Trace Event”</strong> 格式的 <code>.json</code> 文件，可以直接在 <strong>Perfetto</strong> 追踪查看器（<code>https://ui.perfetto.dev/</code>）中打开并交互分析。</p>
+<p>借助编译火焰图，开发者可以可视化整个编译流程的端到端时间线，全面覆盖以下主要阶段：</p>
+<ul>
+<li>预处理（Preprocessing）</li>
+<li>主机代码与设备代码编译（Host and device code compilation）</li>
+<li>设备端链接（Device linking）</li>
+<li>二进制文件生成（Binary generation）</li>
+</ul>
+<p>这种全局视角对于理解各编译阶段之间的交互关系及其对总编译时间的贡献至关重要。通过审视这一可视化时间线，你可以识别主导整体耗时的瓶颈阶段，判断延迟究竟源自特定的代码结构还是编译器管线本身，并据此确定优化的优先级。</p>
+<p><strong>示例 1（多目标架构编译）</strong>：</p>
+<figure class="book-figure"><img src="../assets/images/compilation_flame_chart.png" alt="面向多目标架构（compute_90、compute_100）的编译火焰图，展示了不同架构依次编译且前端阶段占用显著耗时的时间线" loading="lazy" /><figcaption>面向多目标架构（compute_90、compute_100）的编译火焰图，展示了不同架构依次编译且前端阶段占用显著耗时的时间线</figcaption></figure>
+<p>该火焰图展示了针对多个目标架构（<code>compute_90</code>、<code>compute_100</code>）的编译过程，且前端阶段消耗了显著时间。通过允许 <code>nvcc</code> 使用多线程执行编译（<code>-threads N</code>），可以使多个目标架构的编译彼此重叠，从而缩短整体编译时间。</p>
+<p>火焰图同样可以用于定位耗时严重的头文件与模板实例化。</p>
+<p><strong>示例 2（递归模板实例化）</strong>：</p>
+<figure class="book-figure"><img src="../assets/images/template_instantiation_flame_chart.png" alt="展示深层递归模板实例化（recursiveTree）的编译火焰图，堆叠调用帧直观暴露了模板展开导致的编译耗时膨胀" loading="lazy" /><figcaption>展示深层递归模板实例化（recursiveTree）的编译火焰图，堆叠调用帧直观暴露了模板展开导致的编译耗时膨胀</figcaption></figure>
+<p>图中 <code>recursiveTree</code> 类存在深层嵌套的模板实例化。在此类场景下，重构代码以避免过度模板实例化即可有效改善整体编译时间。</p>
+<p>关于使用编译时间火焰图的更多细节，请参阅 NVIDIA 官方技术博客的相关文章。</p>
+<h3 id="5523-使用-compile-time-advisor">5.5.2.3 使用 Compile Time Advisor</h3>
+<p><strong>Compile Time Advisor</strong> 是 CUDA Toolkit 内置的命令行工具。它读取 <code>nvcc</code> / <code>NVRTC</code> 通过 <code>--fdevice-time-trace</code>（<code>-fdevice-time-trace</code>）选项生成的 <code>.json</code> 追踪文件，并将编译时间诊断结果与优化建议汇总输出到一个文本文件中。</p>
+<p>目前，Compile Time Advisor 提供五类诊断建议：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>建议类别（Advice）</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Expensive Templates（高开销模板）</strong></td>
+<td>识别实例化耗时最长的模板函数/模板类，并报告其具体实例化次数。</td>
+</tr>
+<tr>
+<td><strong>Expensive Headers（高开销头文件）</strong></td>
+<td>识别包含（<code>#include</code>）耗时最长的头文件，并进一步拆分统计处理每个子头文件所消耗的时间。</td>
+</tr>
+<tr>
+<td><strong>Parallelizable Compilation（可并行化编译）</strong></td>
+<td>检查源文件是否在针对多架构编译（存在多个 <code>-gencode</code> 目标）的同时未启用 <code>--threads</code> 选项（启用 <code>--threads</code> 可重叠各架构编译并缩短总编译时间）。</td>
+</tr>
+<tr>
+<td><strong>Split Compilation（拆分编译）</strong></td>
+<td>识别优化阶段耗时过高的源文件，这类文件通常可以受益于 <code>--split-compile</code> 选项以并行执行优化。</td>
+</tr>
+<tr>
+<td><strong>Compile Time Breakdown（编译时间分解）</strong></td>
+<td>将每个翻译单元（Translation Unit）的编译时间按编译阶段拆解，列出耗时最长的源文件，帮助定位具体的瓶颈阶段。</td>
+</tr>
+</tbody>
+</table></div>
+<p>以下是一份 Compile Time Advisor 输出样例（已节选，仅展示 “Expensive Templates” 与 “Expensive Headers” 两部分建议）：</p>
+<pre><code class="hljs language-text">//-------------------------------------------------------------
+Trace file loading is complete
+***********************************************
+Start expensive template advisor
+Top template functions/classes by instantiation time:
+  [0.00s]: (2 times in 2 files) std::__detail::__hyperg
+    [0.00s]: (1 times in 1 files) std::__detail::__hyperg&lt;float&gt;(float, float, float, float)
+      [0.00s]: (1x) saxpy.cu, recursively instantiates 12 templates with max depth 5
+…
+***********************************************
+Start expensive headers advisor
+Top header files by include processing time:
+ [0.05s]: (1 times in 1 files) /usr/local/cuda-13.0/bin/../targets/x86_64-linux/include/cuda_runtime.h
+    Processing this header itself takes 0.00s (1.65%)
+    includes /usr/local/cuda-13.0/bin/../targets/x86_64-linux/include/crt/common_functions.h (1x) taking 0.03s (58.73%)
+…
+//-------------------------------------------------------------
+</code></pre>
+<p>关于该工具的详细用法，请参阅 Compile Time Advisor 官方文档。</p>
+<h2 id="553-用于缩短编译时间的编译选项">5.5.3 用于缩短编译时间的编译选项</h2>
+<p>借助上一节介绍的测量方法，我们可以定位影响编译时间的具体编译阶段和程序特征，随后即可针对性地试验本节介绍的各类编译选项以缩短编译耗时。</p>
+<p>下表汇总了全部可用选项：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>选项（Flag）</th>
+<th>说明</th>
+<th>支持的工具</th>
+<th>典型使用场景</th>
+<th>对运行期性能的影响</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--threads &lt;N&gt;</code></td>
+<td>指定并发编译线程数。</td>
+<td><code>nvcc</code></td>
+<td>使用 <code>--gencode</code> 进行多架构编译。</td>
+<td>无（None）</td>
+</tr>
+<tr>
+<td><code>--split-compile &lt;N&gt;</code></td>
+<td>指定用于并发优化的线程数。</td>
+<td><code>nvcc</code>, <code>nvrtc</code>, <code>nvlink</code>, <code>nvJitLink</code>, <code>ptxas</code></td>
+<td>包含多个核函数或未内联设备函数的翻译单元。</td>
+<td>极小（Minimal）</td>
+</tr>
+<tr>
+<td><code>--split-compile-extended &lt;N&gt;</code></td>
+<td>指定用于并发优化的线程数；更激进的拆分编译形式，仅限 LTO 模式。</td>
+<td><code>nvcc</code>, <code>nvrtc</code>, <code>nvlink</code>, <code>nvJitLink</code></td>
+<td>LTO（链接时优化）处理阶段，且可接受一定程度的运行期性能下降。</td>
+<td>视程序而定（Program-dependent）</td>
+</tr>
+<tr>
+<td><code>--Ofast-compile &lt;min/mid/max&gt;</code></td>
+<td>指定设备端快速编译优化等级。</td>
+<td><code>nvcc</code>, <code>nvrtc</code>, <code>nvlink</code>, <code>nvJitLink</code>, <code>ptxas</code></td>
+<td>以轻微到显著的运行期耗时增加换取大幅度的编译时间节省。</td>
+<td>视程序而定（Program-dependent）</td>
+</tr>
+<tr>
+<td><code>--gen-opt-lto</code></td>
+<td>在保存 LTO-IR 之前先运行 NVVM 优化器。</td>
+<td><code>nvcc</code>, <code>nvrtc</code></td>
+<td>各 LTO-IR 片段基本自包含；将优化开销从运行期前移至构建期。</td>
+<td>视程序而定（Program-dependent）</td>
+</tr>
+<tr>
+<td><code>--pch</code> / <code>--use-pch</code></td>
+<td>预编译头文件（Precompiled Header）支持，包括自动模式（<code>-pch</code>）与显式模式（<code>-use-pch</code>）。</td>
+<td><code>nvrtc</code></td>
+<td>编译多个共享公共头文件前缀的程序，且前端（解析）耗时构成瓶颈。注意：该选项会强制前端串行化，因此可能影响并发调用 NVRTC 时的扩展性。</td>
+<td>无（None）</td>
+</tr>
+<tr>
+<td><code>--minimal</code></td>
+<td>禁用部分极少使用的语言特性。</td>
+<td><code>nvrtc</code></td>
+<td>前端耗时成为瓶颈；在现代机器上可节省数十毫秒量级的固定开销。</td>
+<td>无（None）</td>
+</tr>
+<tr>
+<td><code>--opt-level &lt;N&gt;</code></td>
+<td>设置 <code>ptxas</code> 的优化等级。</td>
+<td><code>ptxas</code></td>
+<td>以显著的运行期耗时增加换取更快的编译速度。</td>
+<td>视程序而定（Program-dependent）</td>
+</tr>
+<tr>
+<td><code>--allow-expensive-optimizations=false</code></td>
+<td>禁用高开销的激进优化。</td>
+<td><code>ptxas</code></td>
+<td>以潜在显著的运行期耗时增加换取更快的编译速度。</td>
+<td>视程序而定（Program-dependent）</td>
+</tr>
+<tr>
+<td><code>--register-usage-level &lt;N&gt;</code></td>
+<td>控制影响寄存器使用量的优化激进程度。</td>
+<td><code>ptxas</code></td>
+<td>以潜在显著的运行期耗时增加换取更快的编译速度。</td>
+<td>视程序而定（Program-dependent）</td>
+</tr>
+<tr>
+<td><code>--jobserver</code></td>
+<td>启用 GNU Jobserver 协议支持。</td>
+<td><code>nvcc</code>, <code>ptxas</code></td>
+<td>避免过度订阅（Oversubscribe）系统 CPU 核心数。</td>
+<td>无（None）</td>
+</tr>
+</tbody>
+</table></div>
+<p>下面按类别对各个选项进行详细说明。</p>
+<h3 id="5531-并发编译选项">5.5.3.1 并发编译选项</h3>
+<h4>5.5.3.1.1 Threads（多线程架构编译）</h4>
+<p><code>--threads &lt;N&gt;</code>（简写 <code>-t</code>）</p>
+<p><strong>说明</strong></p>
+<p>指定针对多架构进行编译时允许并行创建的最大线程数。如果 <code>&lt;N&gt;</code> 为 <code>1</code>，或仅针对单一架构编译，该选项将被忽略。如果 <code>&lt;N&gt;</code> 为 <code>0</code>，线程数将自动设为当前机器的 CPU 核心数。</p>
+<p><strong>支持工具</strong></p>
+<p><code>nvcc</code></p>
+<p><strong>适用场景</strong></p>
+<ul>
+<li>CUDA 源文件通过 <code>-gencode</code> 选项针对多个目标架构进行编译。此时不同目标架构的编译任务可以在不同线程上重叠执行，从而缩短整体编译时间。</li>
+</ul>
+<p>在使用 GNU Make 或 Ninja 构建系统时，建议配合 <code>--jobserver</code> 选项使用，以避免过度订阅系统的 CPU 核心数。</p>
+<p><strong>对运行期性能的影响</strong></p>
+<p><strong>无</strong> —— 该选项不会改变所生成机器码的质量。</p>
+<h4>5.5.3.1.2 Split Compile（拆分并发编译）</h4>
+<p><code>--split-compile &lt;N&gt;</code>（简写 <code>-split-compile</code>）</p>
+<p><strong>说明</strong></p>
+<p>指定在执行编译器优化时允许使用的最大并发线程数。如果 <code>&lt;N&gt;</code> 为 <code>1</code>，该选项将被忽略。如果 <code>&lt;N&gt;</code> 为 <code>0</code>，线程数将自动设为当前机器的 CPU 核心数。</p>
+<p><strong>支持工具</strong></p>
+<p><code>nvcc</code>、<code>nvrtc</code>、<code>nvlink</code>、<code>nvJitLink</code>、<code>ptxas</code></p>
+<p><strong>适用场景</strong></p>
+<ul>
+<li>NVVM 或 PTXAS 编译阶段构成了编译时间瓶颈。</li>
+<li>代码中包含多个核函数（Kernel）或未被内联的设备函数（Non-inlined Device Functions）。</li>
+</ul>
+<p>编译器优化器将使用指定数量的线程按函数粒度并发执行优化。在使用 GNU Make 或 Ninja 构建系统时，建议配合 <code>--jobserver</code> 选项使用，以避免过度订阅系统的 CPU 核心数。</p>
+<p><strong>对运行期性能的影响</strong></p>
+<p><strong>极小</strong> —— 在绝大多数情况下，该选项不会影响所生成设备机器码的质量。</p>
+<h4>5.5.3.1.3 Extended Split Compile（扩展拆分并发编译）</h4>
+<p><code>--extended-split-compile &lt;N&gt;</code> / <code>--split-compile-extended &lt;N&gt;</code>（注：官方文档正文中写作 <code>--extended-split-compile &lt;N&gt; (-split-compile)</code>，汇总表及实际命令行界面为 <code>--split-compile-extended &lt;N&gt;</code>）</p>
+<p><strong>说明</strong></p>
+<p>指定在 LTO（链接时优化）模式下执行编译器优化时允许使用的最大并发线程数。如果 <code>&lt;N&gt;</code> 为 <code>1</code>，该选项将被忽略。如果 <code>&lt;N&gt;</code> 为 <code>0</code>，线程数将自动设为当前机器的 CPU 核心数。</p>
+<p>该选项是更激进形式的拆分编译，可能会影响编译后二进制文件的运行期性能，且<strong>仅在 LTO 模式下可用</strong>。</p>
+<p><strong>支持工具</strong></p>
+<p><code>nvcc</code>、<code>nvrtc</code>、<code>nvlink</code>、<code>nvJitLink</code></p>
+<p><strong>适用场景</strong></p>
+<ul>
+<li>已开启 LTO 优化。</li>
+<li>NVVM 处理阶段成为编译瓶颈。</li>
+<li>可以容忍程序运行期耗时的潜在增加。</li>
+</ul>
+<p>在使用 GNU Make 或 Ninja 构建系统时，建议配合 <code>--jobserver</code> 选项使用，以避免过度订阅系统的 CPU 核心数。</p>
+<p><strong>对运行期性能的影响</strong></p>
+<p><strong>视程序而定</strong> —— 对于大部分代码均已内联的核函数，其运行期性能影响可能微乎其微。</p>
+<h4>5.5.3.1.4 Jobserver（GNU 任务调度服务器支持）</h4>
+<p><code>--jobserver</code>（简写 <code>-jobserver</code>）</p>
+<p><strong>说明</strong></p>
+<p>启用 GNU Make Jobserver 协议支持。GNU Jobserver 协议同时受到 GNU Make 和 Ninja 构建系统的支持。当同时使用并发编译选项（<code>--threads</code> / <code>--split-compile</code> / <code>--extended-split-compile</code>）与构建系统的并发构建命令（例如 GNU Make 的 <code>-j</code> 选项）时，该选项能够防止 CPU 核心被过度订阅。</p>
+<p><strong>支持工具</strong></p>
+<p><code>nvcc</code>、<code>ptxas</code></p>
+<p><strong>适用场景</strong></p>
+<ul>
+<li>构建过程使用 GNU Make 或 Ninja，并启用了并发构建（例如 GNU Make 的 <code>-j</code> 选项）。</li>
+<li>同时启用了并发编译选项（<code>--threads</code> / <code>--split-compile</code> / <code>--extended-split-compile</code>）。</li>
+</ul>
+<p><strong>对运行期性能的影响</strong></p>
+<p><strong>无</strong> —— 该选项不会改变所生成机器码的质量。</p>
+<h3 id="5532-nvrtc-专用选项">5.5.3.2 NVRTC 专用选项</h3>
+<h4>5.5.3.2.1 预编译头文件（Precompiled Headers）</h4>
+<p><code>--pch</code>（简写 <code>-pch</code>）</p>
+<p><code>--use-pch &lt;filename&gt;</code>（简写 <code>-use-pch</code>）</p>
+<p><strong>说明</strong></p>
+<p>启用自动预编译头文件（PCH）模式（<code>-pch</code>）或显式 PCH 模式（<code>--use-pch</code>）。具体细节与示例代码请参阅 NVRTC 官方文档。</p>
+<p><strong>支持工具</strong></p>
+<p><code>nvrtc</code></p>
+<p><strong>适用场景</strong></p>
+<ul>
+<li>需要编译多个 NVRTC 程序，且这些程序共享相同的头文件包含前缀，例如：</li>
+</ul>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&quot;foo.h&quot;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&quot;bar.h&quot;</span></span>
+</code></pre>
+<ul>
+<li>前端编译耗时占比较大。</li>
+</ul>
+<p><strong>注意</strong>：使用预编译头文件会导致前端处理过程<strong>串行化</strong>。如果有多个主机线程正在并发调用 NVRTC，这将对并行扩展性产生负面影响；随着并发 NVRTC 调用数量的增加，该负面效应会更加显著。在这种高并发场景下，应当测试关闭 PCH 以消除扩展性瓶颈。</p>
+<p><strong>对运行期性能的影响</strong></p>
+<p><strong>无</strong> —— 该选项不会改变所生成机器码的质量。</p>
+<h4>5.5.3.2.2 精简模式（Minimal）</h4>
+<p><code>--minimal</code>（简写 <code>-minimal</code>）</p>
+<p><strong>说明</strong></p>
+<p>省略部分语言特性，以缩短小型程序的编译时间。具体而言，以下特性将被省略：</p>
+<ul>
+<li>纹理（Texture）与表面（Surface）函数及其关联类型，例如 <code>cudaTextureObject_t</code>。</li>
+<li>由 <code>cudadevrt</code> 设备代码库提供的 CUDA Runtime 函数，通常以 <code>cuda</code> 为前缀，例如 <code>cudaMalloc</code>。</li>
+<li>从设备代码中启动核函数（设备端动态并行）。</li>
+<li>由 <code>cuda/tools/cudart/driver_types.h</code> 提供的与 CUDA Runtime 及 Driver API 相关的类型与宏，通常以 <code>cuda</code> 为前缀，例如 <code>cudaError_t</code>。</li>
+</ul>
+<p><strong>支持工具</strong></p>
+<p><code>nvrtc</code></p>
+<p><strong>适用场景</strong></p>
+<ul>
+<li>源码规模较小的程序，且前端处理耗时占比显著。</li>
+<li>可削减编译器中的部分固定开销（注：官方文档此处写为“通常可节省数十微秒量级”，前文汇总表标注为“现代机器上数十毫秒量级”）。</li>
+</ul>
+<p><strong>对运行期性能的影响</strong></p>
+<p><strong>无</strong> —— 该选项不会改变所生成机器码的质量。</p>
+<h3 id="5533-ptxas-专用选项">5.5.3.3 PTXAS 专用选项</h3>
+<p><code>--opt-level &lt;N&gt;</code>（简写 <code>-O</code>）</p>
+<p><code>--allow-expensive-optimizations=false</code>（简写 <code>-allow-expensive-optimizations</code>）</p>
+<p><code>--register-usage-level &lt;0...10&gt;</code>（简写 <code>-regUsageLevel</code>）</p>
+<p><strong>说明</strong></p>
+<p>这些选项用于控制 <code>ptxas</code> 优化器的行为：</p>
+<ul>
+<li><code>--opt-level</code> 设置总体优化等级（默认值为 <code>3</code>）。</li>
+<li><code>--allow-expensive-optimizations=false</code> 关闭编译耗时极高的优化 Pass（默认在优化等级 $\ge 2$ 时自动开启）。</li>
+<li><code>--register-usage-level</code> 控制针对寄存器使用率的优化激进程度。取值越高，编译器会越激进地优化源码，以消耗更多寄存器为代价换取所生成代码性能的潜在提升（默认值为 <code>5</code>）。</li>
+</ul>
+<p><strong>支持工具</strong></p>
+<p><code>ptxas</code></p>
+<p><strong>适用场景</strong></p>
+<ul>
+<li>PTX 编译（汇编与寄存器分配）构成了编译时间瓶颈。</li>
+<li>实测的运行期性能损耗处于可接受范围内。</li>
+</ul>
+<p><strong>对运行期性能的影响</strong></p>
+<p><strong>视程序而定</strong> —— 应当对不同选项组合进行实验，权衡实测的编译加速比与运行期耗时增幅，以找到可接受的平衡点。</p>
+<h3 id="5534-其他通用选项">5.5.3.4 其他通用选项</h3>
+<h4>5.5.3.4.1 快速编译（Fast Compile）</h4>
+<p><code>--Ofast-compile &lt;level&gt;</code>（简写 <code>-Ofc</code>）</p>
+<p><strong>说明</strong></p>
+<p>指定设备代码的快速编译等级，通过在不同层级上禁用部分优化 Pass，来权衡编译速度与运行期性能。</p>
+<p>可选等级包括：</p>
+<ul>
+<li><code>max</code>：专注于最快的编译速度，禁用大量优化。</li>
+<li><code>mid</code>：在编译时间与运行期性能之间取得平衡，禁用高开销的优化。</li>
+<li><code>min</code>：对编译时间和运行期性能的影响均较为温和，仅削减部分高开销优化。</li>
+<li><code>0</code>：禁用快速编译模式。</li>
+</ul>
+<p>该选项默认处于关闭状态。</p>
+<p><strong>支持工具</strong></p>
+<p><code>nvcc</code>、<code>nvrtc</code>、<code>nvlink</code>、<code>nvJitLink</code>、<code>ptxas</code></p>
+<p><strong>适用场景</strong></p>
+<ul>
+<li>编译时间比峰值运行期性能更重要（例如：在面向用户的交互场景中，先执行一次快速初始编译以降低首帧延迟，同时在后台异步执行完整优化的慢速编译）。</li>
+</ul>
+<p><strong>对运行期性能的影响</strong></p>
+<p><strong>视程序而定</strong> —— 应当测试不同等级，权衡编译加速比与运行期耗时变化以找到合适的折中方案。</p>
+<h4>5.5.3.4.2 预优化 LTO-IR（Optimized LTO-IR）</h4>
+<p><code>--gen-opt-lto</code>（简写 <code>-gen-opt-lto</code>）</p>
+<p><strong>说明</strong></p>
+<p>默认情况下，<code>nvcc</code> 和 <code>NVRTC</code> 会生成<strong>未经过优化的 LTO-IR</strong> 代码，直到所有 LTO-IR 片段被链接到一起之后，才会运行 NVVM 优化器。然而，对于使用 <code>nvJitLink</code> 库在<strong>运行期在线（Online）</strong>链接 LTO-IR 片段并生成机器码的工作流而言，在线运行完整 NVVM 优化器所带来的构建时间开销可能会非常显著。</p>
+<p>作为替代方案，可以使用该选项指示 <code>nvcc</code> 和 <code>NVRTC</code> 在输出 LTO-IR 之前就先对其运行 NVVM 优化器 Pass。这使得一部分优化开销得以从在线链接阶段前移到离线的 LTO-IR 生成阶段，从而缩短整体的在线处理时间。</p>
+<p><strong>注意</strong>：该选项会导致优化器执行两次（一次在 LTO-IR 生成阶段，另一次在各 LTO-IR 片段完成链接之后），因此最终生成的机器码可能与默认 LTO-IR 处理模式（将所有优化推迟至链接后统一执行）有所差异。</p>
+<p><strong>支持工具</strong></p>
+<p><code>nvcc</code>、<code>nvrtc</code></p>
+<p><strong>适用场景</strong></p>
+<ul>
+<li>工作流使用 <code>nvJitLink</code> 库进行在线 LTO-IR 链接。</li>
+<li>参与链接的各 LTO-IR 片段基本自包含，彼此之间仅存在粗粒度交互（例如 FFT 流水线的不同阶段）。在这种情况下，离线优化器可以对每个片段进行充分优化，从而大幅减少在线链接完成后 NVVM 优化器所需承担的工作量。</li>
+<li>反之，如果各 LTO 片段之间存在细粒度交互，离线优化器在孤立处理单个 LTO-IR 片段时难以实施有效优化，导致大部分优化工作仍不得不留待在线优化器阶段完成。</li>
+<li>如前所述，执行两次优化可能会改变最终生成的机器码，因此务必验证生成代码的运行期性能未出现意外退化。</li>
+</ul>
+<p><strong>对运行期性能的影响</strong></p>
+<p><strong>视程序而定</strong> —— 需通过实测确认运行期性能影响是否在可接受范围内。</p>
+<h2 id="554-用户代码与工作流改造">5.5.4 用户代码与工作流改造</h2>
+<p>本节讨论如何通过调整用户源代码和编译器调用方式来加快编译速度。</p>
+<h3 id="5541-移除未使用的头文件">5.5.4.1 移除未使用的头文件</h3>
+<p>在大型软件项目中，每个翻译单元通常都会包含一组公共的头文件“前缀”。例如，部分机器学习框架在动态生成 NVRTC 代码时，会无条件包含定义 <code>__half</code> 和 <code>__bfloat16</code> 类型的 CUDA C++ 头文件，即便生成的 NVRTC 程序中根本没有用到这些类型：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda_fp16.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda_bf16.h&gt;</span></span>
+<span class="hljs-comment">/* other includes */</span>
+</code></pre>
+<p>不幸的是，这类头文件内部包含海量内联 <code>__device__</code> 函数，会显著增加前端语法解析耗时。</p>
+<p><strong>优化操作</strong>：</p>
+<p>查看 <code>-time</code> 选项报告的分阶段编译耗时；或者使用 <code>-fdevice-time-trace</code> 生成编译时间追踪文件并运行 Compile Time Advisor，检查报告中的 <strong>“Expensive Headers Advisor”</strong> 以定位高开销头文件，同时检查 <strong>“Compile Time Breakdown Advisor”</strong> 以确认前端处理耗时是否占据主导。</p>
+<p>随后移除未使用的头文件及冗余样板代码（例如未使用的类型定义、静态/内联辅助函数）。</p>
+<h3 id="5542-避免过度使用-forceinline-函数">5.5.4.2 避免过度使用 <code>__forceinline__</code> 函数</h3>
+<p>总体而言，CUDA 编译器本就会非常激进地执行函数内联，因为内联能够解锁诸如“将局部变量提升至寄存器”等关键优化。而使用 <code>__forceinline__</code> 标注函数，则会强制编译器无视自身的内联启发式策略，竭尽全力内联目标函数。</p>
+<p>然而，不加甄别地强行内联会引发严重的代码膨胀（Code Explosion），导致 NVVM 优化与 PTX 翻译阶段的耗时急剧上升。</p>
+<p><strong>优化操作</strong>：</p>
+<ul>
+<li>尽可能避免使用 <code>__forceinline__</code> 标注，交由编译器自身的启发式算法决定是否内联。</li>
+<li>对预期不会被频繁调用的冷路径函数显式添加 <code>__noinline__</code> 标注。</li>
+</ul>
+<p><strong>示例</strong>：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__device__ <span class="hljs-type">int</span>  <span class="hljs-title">large_func</span><span class="hljs-params">(<span class="hljs-type">int</span> in)</span> </span>{ ... } <span class="hljs-comment">// a large function</span>
+<span class="hljs-function">__device__ <span class="hljs-type">void</span> <span class="hljs-title">parent</span><span class="hljs-params">()</span> </span>{
+  <span class="hljs-meta">#<span class="hljs-keyword">pragma</span> unroll</span>
+  <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; <span class="hljs-number">100</span>; ++i) {
+    <span class="hljs-keyword">if</span> (unlikely_condition) {
+          result += <span class="hljs-built_in">large_func</span>(i); <span class="hljs-comment">// &lt;- Code explosion due</span>
+                                    <span class="hljs-comment">// to inlining &quot;large_func&quot;</span>
+        }
+      }
+    }
+</code></pre>
+<ul>
+<li>在上述示例中，<code>large_func()</code> 的调用实际很少发生，但由于外层循环标注了 <code>#pragma unroll</code>，循环展开叠加 <code>large_func</code> 的内联会导致严重的代码体积膨胀。</li>
+<li>将 <code>large_func</code> 标注为 <code>__noinline__</code> 即可解决此处的编译时间问题。</li>
+</ul>
+<h3 id="5543-避免过度循环展开">5.5.4.3 避免过度循环展开</h3>
+<p>通常情况下，完全展开循环边界已知的循环能够生成更优化的机器码。然而，过于激进的循环展开会大幅增加送入 NVVM 和 PTXAS 优化器的代码量，从而导致编译速度显著变慢。</p>
+<p><strong>优化操作</strong>：</p>
+<ul>
+<li>在最外层循环上使用 <code>#pragma unroll 1</code> 禁用循环展开，并实测其对运行期性能的影响。在许多场景下，由此获得的编译时间大幅缩短完全值得付出微小的运行期开销。</li>
+<li>在排查此类循环时，应重点关注<strong>数组索引表达式依赖于输入数据或线程 ID</strong> 的最外层循环；这类循环尤其适合禁用展开（因为即使完全展开循环，这些数组也无法被提升至寄存器）。</li>
+</ul>
+<p><strong>示例</strong>：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-type">int</span> arr[<span class="hljs-number">32</span>]{};
+
+<span class="hljs-meta">#<span class="hljs-keyword">pragma</span> unroll    <span class="hljs-comment">// problematic unroll for compile time</span></span>
+<span class="hljs-keyword">for</span>(<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; <span class="hljs-number">32</span>; ++i) {
+  arr[i%threadIdx.x] = <span class="hljs-built_in">large_func</span>(i); <span class="hljs-comment">// runtime dependent</span>
+                                      <span class="hljs-comment">// index</span>
+}
+...
+<span class="hljs-meta">#<span class="hljs-keyword">pragma</span> unroll</span>
+<span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; <span class="hljs-number">32</span>; ++i) {
+  result[i] = arr[i];
+}
+</code></pre>
+<ul>
+<li>在此示例中，展开第一个循环会导致 <code>large_func()</code> 在展开后的循环体中被多次内联，引发代码爆炸。但由于数组 <code>arr</code> 的索引表达式依赖运行时线程 ID（<code>i%threadIdx.x</code>），即便展开循环体，也无法将 <code>arr</code> 的元素提升至寄存器，数组依然只能驻留在局部内存（Local Memory）中。</li>
+<li>因此，使用 <code>#pragma unroll 1</code> 禁用该循环的展开可以显著加快编译速度，同时几乎不会引起可察觉的运行期性能下降。</li>
+</ul>
+<h3 id="5544-并发调用-nvrtc-与-nvjitlink">5.5.4.4 并发调用 NVRTC 与 nvJitLink</h3>
+<p>在部分应用场景下，用户代码可能需要通过 NVRTC 和 nvJitLink 编译大量 CUDA C++ 程序，例如在处理深度学习模型的计算图时，图中的每个算子节点都对应一个独立的 CUDA C++ 核函数。</p>
+<p><strong>优化操作</strong>：</p>
+<p>使用多个主机线程为不同的程序<strong>并发调用</strong> NVRTC（或 nvJitLink），以降低整体编译耗时。</p>
+<h3 id="5545-谨慎使用-llvmsplitmodule-进行模块切分">5.5.4.5 谨慎使用 <code>llvm::SplitModule()</code> 进行模块切分</h3>
+<ul>
+<li>为了获得较高的编译吞吐量，部分基于 LLVM 的客户端（例如 <code>openxla/xla</code>）会选择将 LLVM IR 代码切分为多个独立的 LLVM 模块，随后使用多个线程并发处理每个模块，以并行生成 PTX 与 GPU 机器码。</li>
+<li>如果你在并发编译中发现加速比不佳，应检查切分后的模块是否负载均匀——不应出现少数模块体积远大于其他模块的情况，否则负责这些大模块的编译线程将拖慢整体完成时间。例如，当使用 <code>llvm::SplitModule()</code> 进行切分时，如果多个核函数同时调用了同一个公共设备函数，那么这些核函数连同该公共设备函数都会被划分到<strong>同一个分区（Partition）</strong>中，导致无法并行。</li>
+</ul>
+<p><strong>优化操作</strong>：</p>
+<p>一种可行的解决方案是在调用 <code>llvm::SplitModule()</code> <strong>之前先执行激进内联（Aggressive Inlining）</strong>——这样可以使各个核函数不再调用其他共享函数，从而让 <code>llvm::SplitModule()</code> 能够顺利将这些核函数拆入彼此独立的模块，实现高效的并发编译。</p>
+<p><strong>示例</strong>：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__device__  <span class="hljs-type">static</span> <span class="hljs-type">int</span> <span class="hljs-title">get</span><span class="hljs-params">()</span> </span>{ <span class="hljs-comment">/* some code */</span> }
+ <span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">kernel1</span><span class="hljs-params">(<span class="hljs-type">int</span> *ptr)</span> </span>{ *ptr = <span class="hljs-built_in">get</span>(); }
+ <span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">kernel2</span><span class="hljs-params">(<span class="hljs-type">int</span> *ptr)</span> </span>{ *ptr = <span class="hljs-built_in">get</span>()<span class="hljs-number">+1</span>; }
+</code></pre>
+<p>在上述代码中，<code>llvm::SplitModule()</code> 很可能会将所有函数放入同一个模块中，导致无法进行并发编译。如果在调用 <code>llvm::SplitModule()</code> 之前先执行内联，<code>get()</code> 会被分别内联进 <code>kernel1()</code> 和 <code>kernel2()</code> 中，此后 <code>kernel1()</code> 与 <code>kernel2()</code> 即可被分配到不同的分区，实现真正的并发编译。</p>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../05-04-cpp-language-extensions/"><span class="pager-dir">← 上一节 (5.4)</span><span class="pager-title">5.4 C/C++ 语言扩展规范</span></a>
+        <a class="pager-card next" href="../05-06-mathematical-functions/"><span class="pager-dir">下一节 (5.6) →</span><span class="pager-title">5.6 浮点计算与数学精度</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#551-引言">5.5.1 引言</a></li><li class="toc-h2"><a href="#552-编译时间测量">5.5.2 编译时间测量</a></li><li class="toc-h3"><a href="#5521-使用-time-选项">5.5.2.1 使用 -time 选项</a></li><li class="toc-h3"><a href="#5522-使用编译火焰图-fdevice-time-trace">5.5.2.2 使用编译火焰图（-fdevice-time-trace）</a></li><li class="toc-h3"><a href="#5523-使用-compile-time-advisor">5.5.2.3 使用 Compile Time Advisor</a></li><li class="toc-h2"><a href="#553-用于缩短编译时间的编译选项">5.5.3 用于缩短编译时间的编译选项</a></li><li class="toc-h3"><a href="#5531-并发编译选项">5.5.3.1 并发编译选项</a></li><li class="toc-h3"><a href="#5532-nvrtc-专用选项">5.5.3.2 NVRTC 专用选项</a></li><li class="toc-h3"><a href="#5533-ptxas-专用选项">5.5.3.3 PTXAS 专用选项</a></li><li class="toc-h3"><a href="#5534-其他通用选项">5.5.3.4 其他通用选项</a></li><li class="toc-h2"><a href="#554-用户代码与工作流改造">5.5.4 用户代码与工作流改造</a></li><li class="toc-h3"><a href="#5541-移除未使用的头文件">5.5.4.1 移除未使用的头文件</a></li><li class="toc-h3"><a href="#5542-避免过度使用-forceinline-函数">5.5.4.2 避免过度使用 __forceinline__ 函数</a></li><li class="toc-h3"><a href="#5543-避免过度循环展开">5.5.4.3 避免过度循环展开</a></li><li class="toc-h3"><a href="#5544-并发调用-nvrtc-与-nvjitlink">5.5.4.4 并发调用 NVRTC 与 nvJitLink</a></li><li class="toc-h3"><a href="#5545-谨慎使用-llvmsplitmodule-进行模块切分">5.5.4.5 谨慎使用 llvm::SplitModule() 进行模块切分</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

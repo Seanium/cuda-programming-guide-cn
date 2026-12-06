@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4.17 进程间通信（Interprocess Communication） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="跨进程共享显存句柄、IPC Event 同步与多进程推理引擎零拷贝通信" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/04-17-inter-process-communication/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link active" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">4.17 · 完整译文版</div>
+        <h1 class="chapter-title">4.17 进程间通信（Interprocess Communication）</h1>
+        <p class="chapter-subtitle">跨进程共享显存句柄、IPC Event 同步与多进程推理引擎零拷贝通信</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/04-17-inter-process-communication/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>由不同主机进程管理的多块 GPU 之间的通信，通过进程间通信（Interprocess Communication，IPC）API 与支持 IPC 共享的显存缓冲区来实现：程序先创建可跨进程传递的句柄（Process-Portable Handle），随后在目标进程中使用该句柄获取指向对端 GPU 设备显存的进程局部设备指针（Process-Local Device Pointer）。</p>
+<p>由某个主机线程创建的任何设备显存指针或事件句柄（Event Handle），都可以被<strong>同一进程内</strong>的任何其他线程直接引用。然而，设备指针或事件句柄在创建它们的进程之外并不合法，因此无法被属于不同进程的线程直接引用。为了跨进程访问设备显存与 CUDA 事件，应用程序必须使用 <strong>CUDA 进程间通信（IPC）API</strong> 或<strong>虚拟内存管理（Virtual Memory Management，VMM）API</strong> 来创建可跨进程传递的句柄，并通过标准主机操作系统 IPC 机制（例如进程间共享内存或文件）将其共享给其他进程。一旦这些可跨进程传递的句柄在进程间完成交换，接收方必须通过 CUDA IPC 或 VMM API 从句柄中获取进程局部设备指针；此后，这些进程局部设备指针的使用方式便与单进程内的普通设备指针完全相同。</p>
+<p>这种用于单节点、单一操作系统实例内 IPC 的可移植句柄方法，同样适用于多节点 NVLink 互联集群中各 GPU 之间的点对点（Peer-to-Peer）通信。在多节点场景下，参与通信的 GPU 由分别运行在各集群节点独立操作系统实例中的进程所管理，因此需要在操作系统实例之上引入额外一层抽象。多节点点对点通信通过在多节点 GPU 对端之间创建并交换所谓的<strong>织物句柄</strong>（“Fabric” Handle）来实现，随后在对应多节点 Rank 的各个参与进程与操作系统实例中，由该织物句柄获取进程局部设备指针。</p>
+<p>关于建立与交换可跨进程、跨节点及跨操作系统实例传递的句柄，并借此获取用于 GPU 通信的进程局部设备指针的具体 API，请参阅下文（单节点 CUDA IPC）以及第 4.18 节“虚拟内存管理（Virtual Memory Management）”。</p>
+<div class="callout"><p><strong>注意（Note）</strong></p>
+<ul>
+<li>在用于进程间通信时，CUDA IPC API 与虚拟内存管理（VMM）API 各自具有不同的优势与局限性。</li>
+<li>传统 CUDA IPC API 目前<strong>仅在 Linux 平台上受支持</strong>。</li>
+<li>CUDA 虚拟内存管理（VMM）API 允许在显存分配时以单次分配（Per-Allocation）为粒度精确控制对端可访问性与共享属性，但要求使用 <strong>CUDA Driver API</strong>。</li>
+</ul>
+</div>
+<h2 id="4171-使用传统进程间通信-api-实现-ipc">4.17.1. 使用传统进程间通信 API 实现 IPC</h2>
+<p>为了在多个进程之间共享设备显存指针和事件，应用程序可以使用传统 CUDA 进程间通信 API（完整函数原型与错误码详见《CUDA Runtime API Reference Manual》）。该 IPC API 允许应用程序调用 <code>cudaIpcGetMemHandle()</code> 为指定的设备显存指针获取一个 IPC 句柄；随后，应用程序可通过标准主机操作系统 IPC 机制（例如进程间共享内存、管道、套接字或文件）将该 CUDA IPC 句柄传递给另一个进程；接收方调用 <code>cudaIpcOpenMemHandle()</code>，利用该 IPC 句柄检索出一个在当前进程地址空间内有效的设备指针。当共享使用完毕时，接收方应调用 <code>cudaIpcCloseMemHandle()</code> 解除映射并释放句柄引用。CUDA 事件句柄可通过类似的入口函数（<code>cudaIpcGetEventHandle()</code> 与 <code>cudaIpcOpenEventHandle()</code>）实现跨进程共享。</p>
+<p>使用 CUDA IPC API 的一个典型场景是：单个主进程（Primary Process）生成一批输入数据并写入设备显存，随后将其显存 IPC 句柄分发给多个从属进程（Secondary Processes），使所有从属进程无需重新生成或拷贝数据即可直接访问同一份设备显存数据。</p>
+<h3 id="传统-cuda-ipc-核心入口点速览">传统 CUDA IPC 核心入口点速览</h3>
+<p>下表汇总了传统 Runtime IPC API 中用于跨进程共享设备显存与 CUDA 事件的核心函数：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>函数接口</th>
+<th>调用方</th>
+<th>功能与关键约束</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cudaIpcGetMemHandle(cudaIpcMemHandle_t *handle, void *devPtr)</code></td>
+<td>导出进程（Exporter）</td>
+<td>为 <code>cudaMalloc()</code> 分配的设备指针生成 64 字节不透明句柄 <code>cudaIpcMemHandle_t</code>，可通过任意字节通道传递给同节点其他进程</td>
+</tr>
+<tr>
+<td><code>cudaIpcOpenMemHandle(void **devPtr, cudaIpcMemHandle_t handle, unsigned int flags)</code></td>
+<td>导入进程（Importer）</td>
+<td>将 IPC 句柄映射为本进程有效的设备指针；<code>flags</code> 须设为 <code>cudaIpcMemLazyEnablePeerAccess</code>（按需启用 P2P 访问）</td>
+</tr>
+<tr>
+<td><code>cudaIpcCloseMemHandle(void *devPtr)</code></td>
+<td>导入进程（Importer）</td>
+<td>关闭先前通过 <code>cudaIpcOpenMemHandle()</code> 打开的设备指针映射并递减底层物理显存的引用计数</td>
+</tr>
+<tr>
+<td><code>cudaIpcGetEventHandle(cudaIpcEventHandle_t *handle, cudaEvent_t event)</code></td>
+<td>导出进程（Exporter）</td>
+<td>为 CUDA 事件导出 64 字节跨进程事件句柄；该事件创建时必须指定 <code>cudaEventInterprocess | cudaEventDisableTiming</code> 标志</td>
+</tr>
+<tr>
+<td><code>cudaIpcOpenEventHandle(cudaEvent_t *event, cudaIpcEventHandle_t handle)</code></td>
+<td>导入进程（Importer）</td>
+<td>将跨进程事件句柄打开为本进程可用的 <code>cudaEvent_t</code>，可用于跨进程 <code>cudaStreamWaitEvent()</code>、<code>cudaEventQuery()</code> 或 <code>cudaEventSynchronize()</code></td>
+</tr>
+</tbody>
+</table></div>
+<div class="callout"><p><strong>注意（Note）</strong></p>
+<ol>
+<li><strong>平台限制</strong>：传统 CUDA IPC API <strong>仅在 Linux 平台上受支持</strong>。</li>
+<li><strong>统一内存限制</strong>：传统 CUDA IPC API <strong>不支持</strong>由 <code>cudaMallocManaged()</code> 分配的托管显存（Managed Memory）。</li>
+<li><strong>版本一致性</strong>：使用 CUDA IPC 相互通信的各个应用程序应当使用<strong>相同版本的 CUDA 驱动与运行时</strong>（Driver &amp; Runtime）进行编译、链接与运行。</li>
+<li><strong>子分配（Sub-Allocation）与信息泄露风险</strong>：出于性能优化的考虑，<code>cudaMalloc()</code> 分配的缓冲区可能是从一块更大的底层显存块中切分出来的子分配（Sub-Allocation）。在此情况下，CUDA IPC API 会共享<strong>整个底层显存块</strong>，这可能导致位于同一底层显存块中的其他子分配一并暴露给对端进程，从而引发潜在的跨进程信息泄露（Information Disclosure）。为避免这一行为，强烈建议<strong>仅共享大小按 2 MiB 对齐的显存分配</strong>。</li>
+<li><strong>嵌入式 Tegra / L4T 平台限制</strong>：在计算能力（Compute Capability）为 7.x 及以上的 L4T（Linux for Tegra）与嵌入式 Linux Tegra 设备上，<strong>仅支持 IPC 事件共享 API</strong>，<strong>不支持 IPC 显存共享 API</strong>。</li>
+</ol>
+</div>
+<h2 id="4172-使用虚拟内存管理-api-实现-ipc">4.17.2. 使用虚拟内存管理 API 实现 IPC</h2>
+<p>CUDA 虚拟内存管理（Virtual Memory Management，VMM）API 支持创建具备 IPC 共享能力的显存分配；借助与特定操作系统绑定的 IPC 句柄数据结构，VMM API 能够跨多种操作系统提供统一且安全的跨进程显存共享能力。</p>
+<p>与传统 CUDA IPC 相比，现代 CUDA 提供了两种基于可共享句柄（Shareable Handle）的演进机制，分别对应 Driver API 的底层虚拟内存管理（详见第 4.18 节）与 Runtime/Driver API 的流序内存池（Stream-Ordered Memory Pools，详见第 4.3 节）：</p>
+<h3 id="1-vmm-可共享句柄类型driver-api">1. VMM 可共享句柄类型（Driver API）</h3>
+<p>在调用 <code>cuMemCreate()</code> 分配物理显存句柄（<code>CUmemGenericAllocationHandle</code>）时，开发者可通过 <code>CUmemAllocationProp::requestedHandleTypes</code> 显式声明该物理块允许导出的句柄类型，随后调用 <code>cuMemExportToShareableHandle()</code> 导出句柄，并在接收进程调用 <code>cuMemImportFromShareableHandle()</code> 导入后再通过 <code>cuMemAddressReserve()</code>、<code>cuMemMap()</code> 与 <code>cuMemSetAccess()</code> 建立本地虚拟地址映射：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>句柄类型枚举</th>
+<th>句柄数据结构</th>
+<th>适用平台与作用域</th>
+<th>主机侧句柄传递方式与前置条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>CU_MEM_HANDLE_TYPE_POSIX_FILE_DESCRIPTOR</code></td>
+<td>Linux 文件描述符（<code>int</code>）</td>
+<td>Linux 单节点跨进程</td>
+<td>必须通过操作系统内核支持的 FD 传递机制（如 Unix Domain Socket 的 <code>SCM_RIGHTS</code> 辅助数据或 <code>pidfd_getfd</code>）传递，不可直接发送整数值</td>
+</tr>
+<tr>
+<td><code>CU_MEM_HANDLE_TYPE_WIN32</code></td>
+<td>Windows NT 句柄（<code>HANDLE</code>）</td>
+<td>Windows 单节点跨进程</td>
+<td>通过 Windows <code>DuplicateHandle()</code> 或命名对象机制在进程间复制句柄</td>
+</tr>
+<tr>
+<td><code>CU_MEM_HANDLE_TYPE_WIN32_KMT</code></td>
+<td>Windows KMT 句柄（<code>D3DKMT_HANDLE</code>）</td>
+<td>Windows 单节点跨进程</td>
+<td>可直接跨进程传递但安全性低于 NT 句柄（不推荐用于跨安全边界场景）</td>
+</tr>
+<tr>
+<td><code>CU_MEM_HANDLE_TYPE_FABRIC</code></td>
+<td>织物句柄（<code>CUmemFabricHandle</code>）</td>
+<td>Linux 单节点及多节点 NVLink 织物（MNNVL，CUDA 12.4+）</td>
+<td>纯字节结构，可通过任意带外通道（MPI、TCP 套接字、RDMA 等）传递；需设备支持 <code>CU_DEVICE_ATTRIBUTE_HANDLE_TYPE_FABRIC_SUPPORTED</code> 且宿主机启用 <strong>NVIDIA IMEX</strong> 守护进程与 IMEX 通道</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="2-流序内存池-ipcstream-ordered-memory-pool-ipc">2. 流序内存池 IPC（Stream-Ordered Memory Pool IPC）</h3>
+<p>对于使用 <code>cudaMallocAsync()</code> 的动态流序显存分配，传统 <code>cudaIpcGetMemHandle()</code> 无法直接生效，且设备默认内存池（Default Memory Pool）不支持 IPC。应用程序需通过 <code>cudaMemPoolCreate()</code> 显式创建指定 <code>handleTypes</code>（如 <code>cudaMemHandleTypePosixFileDescriptor</code> 或 <code>cudaMemHandleTypeFabric</code>）的显式内存池，并采用<strong>两阶段导出/导入流程</strong>：</p>
+<ol>
+<li><strong>共享内存池访问权限</strong>：导出方调用 <code>cudaMemPoolExportToShareableHandle()</code> 获取底层 OS 句柄或 Fabric 句柄并传递给接收方；接收方调用 <code>cudaMemPoolImportFromShareableHandle()</code> 创建导入内存池对象，借此建立进程间的安全访问边界。</li>
+<li><strong>共享池内具体分配指针</strong>：对于池内通过 <code>cudaMallocFromPoolAsync()</code> 分配的具体缓冲区，导出方调用 <code>cudaMemPoolExportPointer()</code> 生成轻量级指针导出数据 <code>cudaMemPoolPtrExportData</code>（可直接通过常规字节通道发送），接收方调用 <code>cudaMemPoolImportPointer()</code> 将其还原为本进程内可用的设备指针，无需为每次张量分配重复传递 OS 文件描述符。</li>
+</ol>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../04-16-memory-sync-domains/"><span class="pager-dir">← 上一节 (4.16)</span><span class="pager-title">4.16 内存同步域</span></a>
+        <a class="pager-card next" href="../04-18-virtual-memory-management/"><span class="pager-dir">下一节 (4.18) →</span><span class="pager-title">4.18 虚拟内存管理 (VMM)</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#4171-使用传统进程间通信-api-实现-ipc">4.17.1. 使用传统进程间通信 API 实现 IPC</a></li><li class="toc-h3"><a href="#传统-cuda-ipc-核心入口点速览">传统 CUDA IPC 核心入口点速览</a></li><li class="toc-h2"><a href="#4172-使用虚拟内存管理-api-实现-ipc">4.17.2. 使用虚拟内存管理 API 实现 IPC</a></li><li class="toc-h3"><a href="#1-vmm-可共享句柄类型driver-api">1. VMM 可共享句柄类型（Driver API）</a></li><li class="toc-h3"><a href="#2-流序内存池-ipcstream-ordered-memory-pool-ipc">2. 流序内存池 IPC（Stream-Ordered Memory Pool IPC）</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

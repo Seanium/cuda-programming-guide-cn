@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4.11 异步屏障（Asynchronous Barriers / mbarrier） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="Arrive-Wait 分离同步、Phase 翻转机制、到达计数与硬件加速屏障" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/04-11-async-barriers/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link active" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">4.11 · 完整译文版</div>
+        <h1 class="chapter-title">4.11 异步屏障（Asynchronous Barriers / mbarrier）</h1>
+        <p class="chapter-subtitle">Arrive-Wait 分离同步、Phase 翻转机制、到达计数与硬件加速屏障</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/04-11-async-barriers/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>异步屏障（Asynchronous Barriers）最早在“高级同步原语（Advanced Synchronization Primitives）”中引入，它将 CUDA 的同步机制扩展到了 <code>__syncthreads()</code> 和 <code>__syncwarp()</code> 之外，支持细粒度、非阻塞的线程协调，并能更好地实现通信与计算的重叠执行。</p>
+<p>本节主要介绍如何通过 <code>cuda::barrier</code> API 使用异步屏障，并在适用的地方给出对应的 <code>cuda::ptx</code> 以及底层原语（Primitives）用法示例。</p>
+<h2 id="4111-初始化initialization">4.11.1 初始化（Initialization）</h2>
+<p>在任何线程开始参与屏障同步之前，必须先完成屏障的初始化。</p>
+<p><strong>CUDA C++ <code>cuda::barrier</code></strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/barrier&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups.h&gt;</span></span>
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">init_barrier</span><span class="hljs-params">()</span>
+</span>{
+  __shared__ cuda::barrier&lt;cuda::thread_scope_block&gt; bar;
+  <span class="hljs-keyword">auto</span> block = cooperative_groups::this_thread_block();
+
+  <span class="hljs-keyword">if</span> (block.<span class="hljs-built_in">thread_rank</span>() == <span class="hljs-number">0</span>)
+  {
+    <span class="hljs-comment">// A single thread initializes the total expected arrival count.</span>
+    <span class="hljs-built_in">init</span>(&amp;bar, block.<span class="hljs-built_in">size</span>());
+  }
+  block.<span class="hljs-built_in">sync</span>();
+}
+</code></pre>
+<p><strong>CUDA C++ <code>cuda::ptx</code></strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/ptx&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups.h&gt;</span></span>
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">init_barrier</span><span class="hljs-params">()</span>
+</span>{
+  __shared__ <span class="hljs-type">uint64_t</span> bar;
+  <span class="hljs-keyword">auto</span> block = cooperative_groups::this_thread_block();
+
+  <span class="hljs-keyword">if</span> (block.<span class="hljs-built_in">thread_rank</span>() == <span class="hljs-number">0</span>)
+  {
+    <span class="hljs-comment">// A single thread initializes the total expected arrival count.</span>
+    cuda::ptx::<span class="hljs-built_in">mbarrier_init</span>(&amp;bar, block.<span class="hljs-built_in">size</span>());
+  }
+  block.<span class="hljs-built_in">sync</span>();
+}
+</code></pre>
+<p><strong>CUDA C 原语（Primitives）</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda_awbarrier_primitives.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups.h&gt;</span></span>
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">init_barrier</span><span class="hljs-params">()</span>
+</span>{
+  __shared__ <span class="hljs-type">uint64_t</span> bar;
+  <span class="hljs-keyword">auto</span> block = cooperative_groups::this_thread_block();
+
+  <span class="hljs-keyword">if</span> (block.<span class="hljs-built_in">thread_rank</span>() == <span class="hljs-number">0</span>)
+  {
+    <span class="hljs-comment">// A single thread initializes the total expected arrival count.</span>
+    __mbarrier_init(&amp;bar, block.<span class="hljs-built_in">size</span>());
+  }
+  block.<span class="hljs-built_in">sync</span>();
+}
+</code></pre>
+<p>在任何线程能够参与屏障之前，必须使用友元函数 <code>cuda::barrier::init()</code> 对屏障进行初始化，且初始化必须发生在任何线程到达该屏障之前。这就带来了一个自举（Bootstrapping）问题：线程在参与屏障之前必须先完成同步，但线程创建屏障本身的目的正是为了同步。在上述示例中，将要参与屏障的线程属于同一个协作组（Cooperative Group），因此使用 <code>block.sync()</code> 来完成初始化自举。由于整个线程块都参与该屏障，也可以使用 <code>__syncthreads()</code>。</p>
+<p><code>init()</code> 的第二个参数是<strong>期望到达计数（expected arrival count）</strong>，即在参与线程从 <code>bar.wait(std::move(token))</code> 解除阻塞之前，所有参与线程需要调用 <code>bar.arrive()</code> 的总次数。在本例及前文示例中，屏障均以线程块中的线程总数（即 <code>cooperative_groups::this_thread_block().size()</code>）进行初始化，从而使线程块内的所有线程都可以参与该屏障。</p>
+<p>异步屏障在指定线程<strong>如何</strong>参与（拆分到达/等待）以及<strong>哪些</strong>线程参与方面具有很高的灵活性。相比之下，<code>this_thread_block.sync()</code> 或 <code>__syncthreads()</code> 仅适用于整个线程块，而 <code>__syncwarp(mask)</code> 仅适用于单个线程束（Warp）内的指定子集。尽管如此，如果用户的目的仅仅是同步整个线程块或整个线程束，仍建议分别使用 <code>__syncthreads()</code> 和 <code>__syncwarp()</code>，以获得更高的性能。</p>
+<h2 id="4112-屏障阶段到达倒计数完成与重置a-barriers-phase-arrival-countdown-completion-and-reset">4.11.2 屏障阶段：到达、倒计数、完成与重置（A Barrier's Phase: Arrival, Countdown, Completion, and Reset）</h2>
+<p>随着参与线程不断调用 <code>bar.arrive()</code>，异步屏障的倒计数（Countdown）会从期望到达计数逐步递减至零。当倒计数减至零时，该屏障在当前阶段（Phase）即告完成。当最后一次 <code>bar.arrive()</code> 调用导致倒计数归零时，倒计数会自动且原子地完成重置：重置操作会将倒计数重新赋值为期望到达计数，并将屏障推进至下一个阶段。</p>
+<p><code>token = bar.arrive()</code> 返回的 <code>cuda::barrier::arrival_token</code> 类型对象 <code>token</code> 与屏障的当前阶段相关联。调用 <code>bar.wait(std::move(token))</code> 时，只要屏障仍处于该当前阶段（即 <code>token</code> 关联的阶段与屏障当前阶段相匹配），调用线程就会被阻塞。如果在调用 <code>bar.wait(std::move(token))</code> 之前阶段已经推进（因为倒计数已归零），则该线程不会被阻塞；如果在线程阻塞于 <code>bar.wait(std::move(token))</code> 期间阶段发生推进，该线程将被唤醒并解除阻塞。</p>
+<p><strong>理解重置何时会发生、何时不会发生至关重要，尤其是在非平凡（non-trivial）的到达/等待同步模式中。</strong></p>
+<ul>
+<li>单个线程对 <code>token = bar.arrive()</code> 和 <code>bar.wait(std::move(token))</code> 的调用必须按序排列，使得 <code>token = bar.arrive()</code> 发生在屏障的当前阶段，而 <code>bar.wait(std::move(token))</code> 发生在同一阶段或紧邻的下一阶段。</li>
+<li>线程调用 <code>bar.arrive()</code> 时，屏障的计数器必须为非零值。屏障初始化完成后，如果某个线程调用 <code>bar.arrive()</code> 导致倒计数归零，则在屏障被复用于后续的 <code>bar.arrive()</code> 调用之前，必须先发生一次 <code>bar.wait(std::move(token))</code> 调用。</li>
+<li><code>bar.wait()</code> 只能使用当前阶段或紧邻前一阶段的 <code>token</code> 对象进行调用。若传入任何其他值的 <code>token</code> 对象，行为均为未定义（Undefined Behavior）。</li>
+</ul>
+<p>对于简单的到达/等待同步模式，遵循上述使用规则是非常直接的。</p>
+<h3 id="41121-线程束纠缠warp-entanglement">4.11.2.1 线程束纠缠（Warp Entanglement）</h3>
+<p>线程束分化（Warp Divergence）会影响到达操作（arrive-on operation）更新屏障的次数。如果调用该操作的线程束是完全收敛（Fully Converged）的，屏障只会被更新一次；如果调用该操作的线程束是完全分化（Fully Diverged）的，则会对屏障执行 32 次独立更新。</p>
+<blockquote>
+<p><strong>注意（Note）</strong>
+建议由收敛状态的线程调用 <code>arrive-on(bar)</code> 操作，以最小化对屏障对象的更新次数。如果这些操作之前的代码导致线程束发生分化，应在调用到达操作前先通过 <code>__syncwarp</code> 使线程束重新收敛。</p>
+</blockquote>
+<h2 id="4113-显式阶段跟踪explicit-phase-tracking">4.11.3 显式阶段跟踪（Explicit Phase Tracking）</h2>
+<p>根据异步屏障用于同步线程和内存操作的复用次数，它可以经历多个阶段。除了使用令牌（Token）来跟踪屏障阶段翻转之外，我们还可以直接通过 <code>cuda::ptx</code> 和底层原语 API 提供的 <code>mbarrier_try_wait_parity()</code> 函数族显式跟踪阶段。</p>
+<p>在最简单的形式下，<code>cuda::ptx::mbarrier_try_wait_parity(uint64_t* bar, const uint32_t&amp; phaseParity)</code> 函数用于等待具有特定奇偶性（Parity）的阶段完成。操作数 <code>phaseParity</code> 是屏障对象当前阶段或紧邻前一阶段的整数奇偶性：偶数阶段的整数奇偶性为 <code>0</code>，奇数阶段的整数奇偶性为 <code>1</code>。初始化屏障时，其初始阶段的奇偶性为 <code>0</code>。因此，<code>phaseParity</code> 的有效取值仅为 <code>0</code> 和 <code>1</code>。显式阶段跟踪在跟踪异步内存操作时尤其有用，因为它允许仅由单个线程到达屏障并设置事务计数（Transaction Count），而其他线程只需等待基于奇偶性的阶段翻转即可。相比让所有线程都到达屏障并使用令牌，这种方式效率更高。该功能仅适用于线程块作用域（Thread-Block Scope）和簇作用域（Cluster Scope）的共享内存屏障。</p>
+<p>上文所述的阶段是 PTX <code>mbarrier</code> 对象的<strong>主阶段（primary phase）</strong>，此外它还包含一个<strong>条件阶段（conditional phase）</strong>。对于使用 <code>layout::v1</code> 格式初始化的屏障，条件阶段并不总是与主阶段同步推进：仅当该阶段所跟踪的所有异步操作均未执行触发报告操作（report-on operation）时，条件阶段才会随主阶段一同推进。该机制用于 TMA 数据有效性报告（参见第 4.6.3 节）以及计算互连传输操作（Compute Fabric Transport Operations）。</p>
+<p><strong>CUDA C++ <code>cuda::barrier</code></strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/ptx&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups.h&gt;</span></span>
+
+<span class="hljs-function">__device__ <span class="hljs-type">void</span> <span class="hljs-title">compute</span><span class="hljs-params">(<span class="hljs-type">float</span> *data, <span class="hljs-type">int</span> iteration)</span></span>;
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">split_arrive_wait</span><span class="hljs-params">(<span class="hljs-type">int</span> iteration_count, <span class="hljs-type">float</span> *data)</span>
+</span>{
+  <span class="hljs-keyword">using</span> <span class="hljs-type">barrier_t</span> = cuda::barrier&lt;cuda::thread_scope_block&gt;;
+  __shared__ <span class="hljs-type">barrier_t</span> bar;
+  <span class="hljs-type">int</span> parity = <span class="hljs-number">0</span>; <span class="hljs-comment">// Initial phase parity is 0.</span>
+  <span class="hljs-keyword">auto</span> block = cooperative_groups::this_thread_block();
+
+  <span class="hljs-keyword">if</span> (block.<span class="hljs-built_in">thread_rank</span>() == <span class="hljs-number">0</span>)
+  {
+    <span class="hljs-comment">// Initialize barrier with expected arrival count.</span>
+    <span class="hljs-built_in">init</span>(&amp;bar, block.<span class="hljs-built_in">size</span>());
+  }
+  block.<span class="hljs-built_in">sync</span>();
+
+  <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; iteration_count; ++i)
+  {
+    <span class="hljs-comment">/* code before arrive */</span>
+
+    <span class="hljs-comment">// This thread arrives. Arrival does not block a thread.</span>
+    <span class="hljs-comment">// Get a handle to the native barrier to use with cuda::ptx API.</span>
+    (<span class="hljs-type">void</span>)cuda::ptx::<span class="hljs-built_in">mbarrier_arrive</span>(cuda::device::<span class="hljs-built_in">barrier_native_handle</span>(bar));
+
+    <span class="hljs-built_in">compute</span>(data, i);
+
+    <span class="hljs-comment">// Wait for all threads participating in the barrier to complete mbarrier_arrive().</span>
+    <span class="hljs-comment">// Get a handle to the native barrier to use with cuda::ptx API.</span>
+    <span class="hljs-keyword">while</span> (!cuda::ptx::<span class="hljs-built_in">mbarrier_try_wait_parity</span>(cuda::device::<span class="hljs-built_in">barrier_native_handle</span>(bar), parity)) {}
+    <span class="hljs-comment">// Flip parity.</span>
+    parity ^= <span class="hljs-number">1</span>;
+
+    <span class="hljs-comment">/* code after wait */</span>
+  }
+}
+</code></pre>
+<p><strong>CUDA C++ <code>cuda::ptx</code></strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/ptx&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups.h&gt;</span></span>
+
+<span class="hljs-function">__device__ <span class="hljs-type">void</span> <span class="hljs-title">compute</span><span class="hljs-params">(<span class="hljs-type">float</span> *data, <span class="hljs-type">int</span> iteration)</span></span>;
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">split_arrive_wait</span><span class="hljs-params">(<span class="hljs-type">int</span> iteration_count, <span class="hljs-type">float</span> *data)</span>
+</span>{
+  __shared__ <span class="hljs-type">uint64_t</span> bar;
+  <span class="hljs-type">int</span> parity = <span class="hljs-number">0</span>; <span class="hljs-comment">// Initial phase parity is 0.</span>
+  <span class="hljs-keyword">auto</span> block = cooperative_groups::this_thread_block();
+
+  <span class="hljs-keyword">if</span> (block.<span class="hljs-built_in">thread_rank</span>() == <span class="hljs-number">0</span>)
+  {
+    <span class="hljs-comment">// Initialize barrier with expected arrival count.</span>
+    cuda::ptx::<span class="hljs-built_in">mbarrier_init</span>(&amp;bar, block.<span class="hljs-built_in">size</span>());
+  }
+  block.<span class="hljs-built_in">sync</span>();
+
+  <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; iteration_count; ++i)
+  {
+    <span class="hljs-comment">/* code before arrive */</span>
+
+    <span class="hljs-comment">// This thread arrives. Arrival does not block a thread.</span>
+    (<span class="hljs-type">void</span>)cuda::ptx::<span class="hljs-built_in">mbarrier_arrive</span>(&amp;bar);
+
+    <span class="hljs-built_in">compute</span>(data, i);
+
+    <span class="hljs-comment">// Wait for all threads participating in the barrier to complete mbarrier_arrive().</span>
+    <span class="hljs-keyword">while</span> (!cuda::ptx::<span class="hljs-built_in">mbarrier_try_wait_parity</span>(&amp;bar, parity)) {}
+    <span class="hljs-comment">// Flip parity.</span>
+    parity ^= <span class="hljs-number">1</span>;
+
+    <span class="hljs-comment">/* code after wait */</span>
+  }
+}
+</code></pre>
+<p><strong>CUDA C 原语（Primitives）</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda_awbarrier_primitives.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups.h&gt;</span></span>
+
+<span class="hljs-function">__device__ <span class="hljs-type">void</span> <span class="hljs-title">compute</span><span class="hljs-params">(<span class="hljs-type">float</span> *data, <span class="hljs-type">int</span> iteration)</span></span>;
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">split_arrive_wait</span><span class="hljs-params">(<span class="hljs-type">int</span> iteration_count, <span class="hljs-type">float</span> *data)</span>
+</span>{
+  __shared__ <span class="hljs-type">__mbarrier_t</span> bar;
+  <span class="hljs-type">bool</span> parity = <span class="hljs-literal">false</span>; <span class="hljs-comment">// Initial phase parity is false.</span>
+  <span class="hljs-keyword">auto</span> block = cooperative_groups::this_thread_block();
+
+  <span class="hljs-keyword">if</span> (block.<span class="hljs-built_in">thread_rank</span>() == <span class="hljs-number">0</span>)
+  {
+    <span class="hljs-comment">// Initialize barrier with expected arrival count.</span>
+    __mbarrier_init(&amp;bar, block.<span class="hljs-built_in">size</span>());
+  }
+  block.<span class="hljs-built_in">sync</span>();
+
+  <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; iteration_count; ++i)
+  {
+    <span class="hljs-comment">/* code before arrive */</span>
+
+    <span class="hljs-comment">// This thread arrives. Arrival does not block a thread.</span>
+    (<span class="hljs-type">void</span>)__mbarrier_arrive(&amp;bar);
+
+    <span class="hljs-built_in">compute</span>(data, i);
+
+    <span class="hljs-comment">// Wait for all threads participating in the barrier to complete __mbarrier_arrive().</span>
+    <span class="hljs-keyword">while</span>(!__mbarrier_try_wait_parity(&amp;bar, parity, <span class="hljs-number">1000</span>)) {}
+    parity ^= <span class="hljs-number">1</span>;
+
+    <span class="hljs-comment">/* code after wait */</span>
+  }
+}
+</code></pre>
+<h2 id="4114-提前退出early-exit">4.11.4 提前退出（Early Exit）</h2>
+<p>当参与一系列同步操作的某个线程必须从该同步序列中提前退出时，该线程必须在退出前显式声明退出参与。其余仍在参与的线程可以照常继续执行后续的到达与等待操作。</p>
+<p><strong>CUDA C++ <code>cuda::barrier</code></strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/barrier&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups.h&gt;</span></span>
+
+<span class="hljs-function">__device__ <span class="hljs-type">bool</span> <span class="hljs-title">condition_check</span><span class="hljs-params">()</span></span>;
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">early_exit_kernel</span><span class="hljs-params">(<span class="hljs-type">int</span> N)</span>
+</span>{
+  __shared__ cuda::barrier&lt;cuda::thread_scope_block&gt; bar;
+  <span class="hljs-keyword">auto</span> block = cooperative_groups::this_thread_block();
+
+  <span class="hljs-keyword">if</span> (block.<span class="hljs-built_in">thread_rank</span>() == <span class="hljs-number">0</span>)
+  {
+    <span class="hljs-built_in">init</span>(&amp;bar, block.<span class="hljs-built_in">size</span>());
+  }
+  block.<span class="hljs-built_in">sync</span>();
+
+  <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; N; ++i)
+  {
+    <span class="hljs-keyword">if</span> (<span class="hljs-built_in">condition_check</span>())
+    {
+      bar.<span class="hljs-built_in">arrive_and_drop</span>();
+      <span class="hljs-keyword">return</span>;
+    }
+    <span class="hljs-comment">// Other threads can proceed normally.</span>
+    <span class="hljs-keyword">auto</span> token = bar.<span class="hljs-built_in">arrive</span>();
+
+    <span class="hljs-comment">/* code between arrive and wait */</span>
+
+    <span class="hljs-comment">// Wait for all threads to arrive.</span>
+    bar.<span class="hljs-built_in">wait</span>(std::<span class="hljs-built_in">move</span>(token));
+
+    <span class="hljs-comment">/* code after wait */</span>
+  }
+}
+</code></pre>
+<p><strong>CUDA C 原语（Primitives）</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda_awbarrier_primitives.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups.h&gt;</span></span>
+
+<span class="hljs-function">__device__ <span class="hljs-type">bool</span> <span class="hljs-title">condition_check</span><span class="hljs-params">()</span></span>;
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">early_exit_kernel</span><span class="hljs-params">(<span class="hljs-type">int</span> N)</span>
+</span>{
+  __shared__ <span class="hljs-type">__mbarrier_t</span> bar;
+  <span class="hljs-keyword">auto</span> block = cooperative_groups::this_thread_block();
+
+  <span class="hljs-keyword">if</span> (block.<span class="hljs-built_in">thread_rank</span>() == <span class="hljs-number">0</span>)
+  {
+    __mbarrier_init(&amp;bar, block.<span class="hljs-built_in">size</span>());
+  }
+  block.<span class="hljs-built_in">sync</span>();
+
+  <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; N; ++i)
+  {
+    <span class="hljs-keyword">if</span> (<span class="hljs-built_in">condition_check</span>())
+    {
+      <span class="hljs-type">__mbarrier_token_t</span> token = __mbarrier_arrive_and_drop(&amp;bar);
+      <span class="hljs-keyword">return</span>;
+    }
+    <span class="hljs-comment">// Other threads can proceed normally.</span>
+    <span class="hljs-type">__mbarrier_token_t</span> token = __mbarrier_arrive(&amp;bar);
+
+    <span class="hljs-comment">/* code between arrive and wait */</span>
+
+    <span class="hljs-comment">// Wait for all threads to arrive.</span>
+    <span class="hljs-keyword">while</span> (!__mbarrier_try_wait(&amp;bar, token, <span class="hljs-number">1000</span>)) {}
+
+    <span class="hljs-comment">/* code after wait */</span>
+  }
+}
+</code></pre>
+<p><code>bar.arrive_and_drop()</code> 操作会到达屏障以履行该参与线程在<strong>当前</strong>阶段的到达义务，然后递减<strong>下一</strong>阶段的期望到达计数，使该线程不再被期望到达该屏障。</p>
+<h2 id="4115-完成函数completion-function">4.11.5 完成函数（Completion Function）</h2>
+<p><code>cuda::barrier</code> API 支持可选的完成函数（Completion Function）。<code>cuda::barrier&lt;Scope, CompletionFunction&gt;</code> 中的 <code>CompletionFunction</code> 在每个阶段仅执行一次，执行时机位于最后一个线程<strong>到达（arrive）</strong>之后、任何线程从<strong>等待（wait）</strong>解除阻塞之前。在当前阶段到达该 <code>barrier</code> 的所有线程所执行的内存操作，对执行 <code>CompletionFunction</code> 的线程均可见；而 <code>CompletionFunction</code> 内部执行的所有内存操作，在等待于该 <code>barrier</code> 的所有线程从 <code>wait</code> 解除阻塞之后，对这些线程也均可见。</p>
+<p><strong>CUDA C++ <code>cuda::barrier</code></strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/barrier&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;functional&gt;</span></span>
+<span class="hljs-keyword">namespace</span> cg = cooperative_groups;
+
+<span class="hljs-function">__device__ <span class="hljs-type">int</span> <span class="hljs-title">divergent_compute</span><span class="hljs-params">(<span class="hljs-type">int</span> *, <span class="hljs-type">int</span>)</span></span>;
+<span class="hljs-function">__device__ <span class="hljs-type">int</span> <span class="hljs-title">independent_computation</span><span class="hljs-params">(<span class="hljs-type">int</span> *, <span class="hljs-type">int</span>)</span></span>;
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">psum</span><span class="hljs-params">(<span class="hljs-type">int</span> *data, <span class="hljs-type">int</span> n, <span class="hljs-type">int</span> *acc)</span>
+</span>{
+  <span class="hljs-keyword">auto</span> block = cg::this_thread_block();
+
+  <span class="hljs-keyword">constexpr</span> <span class="hljs-type">int</span> BlockSize = <span class="hljs-number">128</span>;
+  __shared__ <span class="hljs-type">int</span> smem[BlockSize];
+  <span class="hljs-built_in">assert</span>(BlockSize == block.<span class="hljs-built_in">size</span>());
+  <span class="hljs-built_in">assert</span>(n % BlockSize == <span class="hljs-number">0</span>);
+
+  <span class="hljs-keyword">auto</span> completion_fn = [&amp;]
+  {
+    <span class="hljs-type">int</span> sum = <span class="hljs-number">0</span>;
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; BlockSize; ++i)
+    {
+      sum += smem[i];
+    }
+    *acc += sum;
+  };
+
+  <span class="hljs-comment">/* Barrier storage.
+     Note: the barrier is not default-constructible because
+           completion_fn is not default-constructible due
+           to the capture. */</span>
+  <span class="hljs-keyword">using</span> <span class="hljs-type">completion_fn_t</span> = <span class="hljs-keyword">decltype</span>(completion_fn);
+  <span class="hljs-keyword">using</span> <span class="hljs-type">barrier_t</span> = cuda::barrier&lt;cuda::thread_scope_block,
+                                  <span class="hljs-type">completion_fn_t</span>&gt;;
+  __shared__ std::aligned_storage&lt;<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">barrier_t</span>),
+                                  <span class="hljs-keyword">alignof</span>(<span class="hljs-type">barrier_t</span>)&gt;
+      bar_storage;
+
+  <span class="hljs-comment">// Initialize barrier.</span>
+  <span class="hljs-type">barrier_t</span> *bar = (<span class="hljs-type">barrier_t</span> *)&amp;bar_storage;
+  <span class="hljs-keyword">if</span> (block.<span class="hljs-built_in">thread_rank</span>() == <span class="hljs-number">0</span>)
+  {
+    <span class="hljs-built_in">assert</span>(*acc == <span class="hljs-number">0</span>);
+    <span class="hljs-built_in">assert</span>(blockDim.x == blockDim.y == blockDim.y == <span class="hljs-number">1</span>);
+    <span class="hljs-keyword">new</span> (bar) <span class="hljs-type">barrier_t</span>{block.<span class="hljs-built_in">size</span>(), completion_fn};
+    <span class="hljs-comment">/* equivalent to: init(bar, block.size(), completion_fn); */</span>
+  }
+  block.<span class="hljs-built_in">sync</span>();
+
+  <span class="hljs-comment">// Main loop.</span>
+  <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; n; i += block.<span class="hljs-built_in">size</span>())
+  {
+    smem[block.<span class="hljs-built_in">thread_rank</span>()] = data[i] + *acc;
+    <span class="hljs-keyword">auto</span> token = bar-&gt;<span class="hljs-built_in">arrive</span>();
+    <span class="hljs-comment">// We can do independent computation here.</span>
+    bar-&gt;<span class="hljs-built_in">wait</span>(std::<span class="hljs-built_in">move</span>(token));
+    <span class="hljs-comment">// Shared-memory is safe to re-use in the next iteration</span>
+    <span class="hljs-comment">// since all threads are done with it, including the one</span>
+    <span class="hljs-comment">// that did the reduction.</span>
+  }
+}
+</code></pre>
+<h2 id="4116-跟踪异步内存操作tracking-asynchronous-memory-operations">4.11.6 跟踪异步内存操作（Tracking Asynchronous Memory Operations）</h2>
+<p>异步屏障可用于跟踪异步内存拷贝（Asynchronous Memory Copies）。当异步拷贝操作绑定到某个屏障时，拷贝操作会在发起时自动递增当前屏障阶段的期望计数，并在完成时自动递减该计数。这种机制保证了屏障的 <code>wait()</code> 操作会一直阻塞，直到所有关联的异步内存拷贝全部完成，从而为同步多个并发内存操作提供了便捷手段。</p>
+<p>自计算能力（Compute Capability）9.0 起，位于共享内存中且具有线程块作用域或簇作用域的异步屏障可以<strong>显式</strong>跟踪异步内存操作。我们将这类屏障称为<strong>异步事务屏障（asynchronous transaction barriers）</strong>。除了期望到达计数之外，屏障对象还可以接收一个<strong>事务计数（transaction count）</strong>，用于跟踪异步事务的完成状态。事务计数记录尚未完成的在途（outstanding）异步事务数量，其单位由具体的异步内存操作定义（通常为字节）。当前阶段需要跟踪的事务计数既可以在到达时通过 <code>cuda::device::barrier_arrive_tx()</code> 设置，也可以直接通过 <code>cuda::device::barrier_expect_tx()</code> 设置。当屏障使用了事务计数时，线程会在等待操作处保持阻塞，直到所有生产者线程都执行了到达操作，<strong>并且</strong>所有事务计数的总和达到期望值。</p>
+<p><strong>CUDA C++ <code>cuda::barrier</code></strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/barrier&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups.h&gt;</span></span>
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">track_kernel</span><span class="hljs-params">()</span>
+</span>{
+  __shared__ cuda::barrier&lt;cuda::thread_scope_block&gt; bar;
+  <span class="hljs-keyword">auto</span> block = cooperative_groups::this_thread_block();
+
+  <span class="hljs-keyword">if</span> (block.<span class="hljs-built_in">thread_rank</span>() == <span class="hljs-number">0</span>)
+  {
+    <span class="hljs-built_in">init</span>(&amp;bar, block.<span class="hljs-built_in">size</span>());
+  }
+  block.<span class="hljs-built_in">sync</span>();
+
+  <span class="hljs-keyword">auto</span> token = cuda::device::<span class="hljs-built_in">barrier_arrive_tx</span>(bar, <span class="hljs-number">1</span>, <span class="hljs-number">0</span>);
+
+  bar.<span class="hljs-built_in">wait</span>(cuda::std::<span class="hljs-built_in">move</span>(token));
+}
+</code></pre>
+<p><strong>CUDA C++ <code>cuda::ptx</code></strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/ptx&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups.h&gt;</span></span>
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">track_kernel</span><span class="hljs-params">()</span>
+</span>{
+  __shared__ <span class="hljs-type">uint64_t</span> bar;
+  <span class="hljs-keyword">auto</span> block = cooperative_groups::this_thread_block();
+
+  <span class="hljs-keyword">if</span> (block.<span class="hljs-built_in">thread_rank</span>() == <span class="hljs-number">0</span>)
+  {
+    cuda::ptx::<span class="hljs-built_in">mbarrier_init</span>(&amp;bar, block.<span class="hljs-built_in">size</span>());
+  }
+  block.<span class="hljs-built_in">sync</span>();
+
+  <span class="hljs-type">uint64_t</span> token = cuda::ptx::<span class="hljs-built_in">mbarrier_arrive_expect_tx</span>(cuda::ptx::sem_release, cuda::ptx::scope_cluster, cuda::ptx::space_shared, &amp;bar, <span class="hljs-number">1</span>, <span class="hljs-number">0</span>);
+
+  <span class="hljs-keyword">while</span> (!cuda::ptx::<span class="hljs-built_in">mbarrier_try_wait</span>(&amp;bar, token)) {}
+}
+</code></pre>
+<p>在上述示例中，<code>cuda::device::barrier_arrive_tx()</code> 操作会构造一个与当前阶段同步点相关联的到达令牌对象，随后将到达计数减 <code>1</code>，并将期望事务计数加 <code>0</code>。由于事务计数的增量为 <code>0</code>，该屏障此时并未跟踪任何事务。后续关于“使用张量内存加速器（TMA）”的章节中提供了实际跟踪异步内存操作的完整示例。</p>
+<h2 id="4117-基于屏障的生产者-消费者模式producer-consumer-pattern-using-barriers">4.11.7 基于屏障的生产者-消费者模式（Producer-Consumer Pattern Using Barriers）</h2>
+<p>一个线程块可以进行空间划分（Spatial Partitioning），使不同的线程执行相互独立的操作。最常见的做法是将线程块内不同线程束（Warp）中的线程分配给特定任务，这种技术被称为<strong>线程束特化（warp specialization）</strong>。</p>
+<p>本节展示一个生产者-消费者模式下的空间划分示例：其中一个线程子集负责生产数据，而另一个互不相交的线程子集并发地消费这些数据。生产者-消费者空间划分模式需要两组单向同步（one-sided synchronizations），以管理生产者与消费者之间共享的数据缓冲区。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>生产者（Producer）</th>
+<th>消费者（Consumer）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>等待缓冲区就绪可供填充</td>
+<td>发出信号表明缓冲区已就绪可供填充</td>
+</tr>
+<tr>
+<td>生产数据并填充缓冲区</td>
+<td></td>
+</tr>
+<tr>
+<td>发出信号表明缓冲区已填充完成</td>
+<td>等待缓冲区填充完成</td>
+</tr>
+<tr>
+<td></td>
+<td>消费已填充缓冲区中的数据</td>
+</tr>
+</tbody>
+</table></div>
+<p>生产者线程需要等待消费者线程发出“缓冲区已就绪可供填充”的信号，但消费者线程本身不等待该信号。消费者线程需要等待生产者线程发出“缓冲区已填充完成”的信号，但生产者线程本身不等待该信号。为了实现生产者与消费者的完全并发，该模式至少需要双缓冲（Double Buffering），其中每个缓冲区都需要两个屏障。</p>
+<p><strong>CUDA C++ <code>cuda::barrier</code></strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/barrier&gt;</span></span>
+
+<span class="hljs-keyword">using</span> <span class="hljs-type">barrier_t</span> = cuda::barrier&lt;cuda::thread_scope_block&gt;;
+
+<span class="hljs-function">__device__ <span class="hljs-type">void</span> <span class="hljs-title">produce</span><span class="hljs-params">(<span class="hljs-type">barrier_t</span> ready[], <span class="hljs-type">barrier_t</span> filled[], <span class="hljs-type">float</span> *buffer, <span class="hljs-type">int</span> buffer_len, <span class="hljs-type">float</span> *in, <span class="hljs-type">int</span> N)</span>
+</span>{
+  <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; N / buffer_len; ++i)
+  {
+    ready[i % <span class="hljs-number">2</span>].<span class="hljs-built_in">arrive_and_wait</span>(); <span class="hljs-comment">/* wait for buffer_(i%2) to be ready to be filled */</span>
+    <span class="hljs-comment">/* produce, i.e., fill in, buffer_(i%2)  */</span>
+    <span class="hljs-type">barrier_t</span>::arrival_token token = filled[i % <span class="hljs-number">2</span>].<span class="hljs-built_in">arrive</span>(); <span class="hljs-comment">/* buffer_(i%2) is filled */</span>
+  }
+}
+
+<span class="hljs-function">__device__ <span class="hljs-type">void</span> <span class="hljs-title">consume</span><span class="hljs-params">(<span class="hljs-type">barrier_t</span> ready[], <span class="hljs-type">barrier_t</span> filled[], <span class="hljs-type">float</span> *buffer, <span class="hljs-type">int</span> buffer_len, <span class="hljs-type">float</span> *out, <span class="hljs-type">int</span> N)</span>
+</span>{
+  <span class="hljs-type">barrier_t</span>::arrival_token token1 = ready[<span class="hljs-number">0</span>].<span class="hljs-built_in">arrive</span>(); <span class="hljs-comment">/* buffer_0 is ready for initial fill */</span>
+  <span class="hljs-type">barrier_t</span>::arrival_token token2 = ready[<span class="hljs-number">1</span>].<span class="hljs-built_in">arrive</span>(); <span class="hljs-comment">/* buffer_1 is ready for initial fill */</span>
+  <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; N / buffer_len; ++i)
+  {
+    filled[i % <span class="hljs-number">2</span>].<span class="hljs-built_in">arrive_and_wait</span>(); <span class="hljs-comment">/* wait for buffer_(i%2) to be filled */</span>
+    <span class="hljs-comment">/* consume buffer_(i%2) */</span>
+    <span class="hljs-type">barrier_t</span>::arrival_token token3 = ready[i % <span class="hljs-number">2</span>].<span class="hljs-built_in">arrive</span>(); <span class="hljs-comment">/* buffer_(i%2) is ready to be re-filled */</span>
+  }
+}
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">producer_consumer_pattern</span><span class="hljs-params">(<span class="hljs-type">int</span> N, <span class="hljs-type">float</span> *in, <span class="hljs-type">float</span> *out, <span class="hljs-type">int</span> buffer_len)</span>
+</span>{
+  <span class="hljs-keyword">constexpr</span> <span class="hljs-type">int</span> warpSize = <span class="hljs-number">32</span>;
+
+  <span class="hljs-comment">/* Shared memory buffer declared below is of size 2 * buffer_len
+     so that we can alternatively work between two buffers.
+     buffer_0 = buffer and buffer_1 = buffer + buffer_len */</span>
+  __shared__ <span class="hljs-keyword">extern</span> <span class="hljs-type">float</span> buffer[];
+
+  <span class="hljs-comment">/* bar[0] and bar[1] track if buffers buffer_0 and buffer_1 are ready to be filled,
+     while bar[2] and bar[3] track if buffers buffer_0 and buffer_1 are filled-in respectively */</span>
+  <span class="hljs-meta">#<span class="hljs-keyword">pragma</span> nv_diag_suppress static_var_with_dynamic_init</span>
+  __shared__ <span class="hljs-type">barrier_t</span> bar[<span class="hljs-number">4</span>];
+
+  <span class="hljs-keyword">if</span> (threadIdx.x &lt; <span class="hljs-number">4</span>)
+  {
+    <span class="hljs-built_in">init</span>(bar + threadIdx.x, blockDim.x);
+  }
+  __syncthreads();
+
+  <span class="hljs-keyword">if</span> (threadIdx.x &lt; warpSize)
+  { <span class="hljs-built_in">produce</span>(bar, bar + <span class="hljs-number">2</span>, buffer, buffer_len, in, N); }
+  <span class="hljs-keyword">else</span>
+  { <span class="hljs-built_in">consume</span>(bar, bar + <span class="hljs-number">2</span>, buffer, buffer_len, out, N); }
+}
+</code></pre>
+<p><strong>CUDA C++ <code>cuda::ptx</code></strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/ptx&gt;</span></span>
+
+<span class="hljs-function">__device__ <span class="hljs-type">void</span> <span class="hljs-title">produce</span><span class="hljs-params">(barrier ready[], barrier filled[], <span class="hljs-type">float</span> *buffer, <span class="hljs-type">int</span> buffer_len, <span class="hljs-type">float</span> *in, <span class="hljs-type">int</span> N)</span>
+</span>{
+  <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; N / buffer_len; ++i)
+  {
+    <span class="hljs-type">uint64_t</span> token1 = cuda::ptx::<span class="hljs-built_in">mbarrier_arrive</span>(ready[i % <span class="hljs-number">2</span>]);
+    <span class="hljs-keyword">while</span>(!cuda::ptx::<span class="hljs-built_in">mbarrier_try_wait</span>(&amp;ready[i % <span class="hljs-number">2</span>], token1)) {} <span class="hljs-comment">/* wait for buffer_(i%2) to be ready to be filled */</span>
+    <span class="hljs-comment">/* produce, i.e., fill in, buffer_(i%2)  */</span>
+    <span class="hljs-type">uint64_t</span> token2 = cuda::ptx::<span class="hljs-built_in">mbarrier_arrive</span>(&amp;filled[i % <span class="hljs-number">2</span>]); <span class="hljs-comment">/* buffer_(i%2) is filled */</span>
+  }
+}
+
+<span class="hljs-function">__device__ <span class="hljs-type">void</span> <span class="hljs-title">consume</span><span class="hljs-params">(barrier ready[], barrier filled[], <span class="hljs-type">float</span> *buffer, buffer_len, <span class="hljs-type">float</span> *out, <span class="hljs-type">int</span> N)</span>
+</span>{
+  <span class="hljs-type">uint64_t</span> token1 = cuda::ptx::<span class="hljs-built_in">mbarrier_arrive</span>(&amp;ready[<span class="hljs-number">0</span>]); <span class="hljs-comment">/* buffer_0 is ready for initial fill */</span>
+  <span class="hljs-type">uint64_t</span> token2 = cuda::ptx::<span class="hljs-built_in">mbarrier_arrive</span>(&amp;ready[<span class="hljs-number">1</span>]); <span class="hljs-comment">/* buffer_1 is ready for initial fill */</span>
+  <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; N / buffer_len; ++i)
+  {
+    <span class="hljs-type">uint64_t</span> token3 = cuda::ptx::<span class="hljs-built_in">mbarrier_arrive</span>(&amp;filled[i % <span class="hljs-number">2</span>]);
+    <span class="hljs-keyword">while</span>(!cuda::ptx::<span class="hljs-built_in">mbarrier_try_wait</span>(&amp;filled[i % <span class="hljs-number">2</span>], token3x)) {} <span class="hljs-comment">/* wait for buffer_(i%2) to be filled */</span>
+    <span class="hljs-comment">/* consume buffer_(i%2) */</span>
+    <span class="hljs-type">uint64_t</span> token4 = cuda::ptx::<span class="hljs-built_in">mbarrier_arrive</span>(&amp;ready[i % <span class="hljs-number">2</span>]); <span class="hljs-comment">/* buffer_(i%2) is ready to be re-filled */</span>
+  }
+}
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">producer_consumer_pattern</span><span class="hljs-params">(<span class="hljs-type">int</span> N, <span class="hljs-type">float</span> *in, <span class="hljs-type">float</span> *out, <span class="hljs-type">int</span> buffer_len)</span>
+</span>{
+  <span class="hljs-keyword">constexpr</span> <span class="hljs-type">int</span> warpSize = <span class="hljs-number">32</span>;
+
+  <span class="hljs-comment">/* Shared memory buffer declared below is of size 2 * buffer_len
+     so that we can alternatively work between two buffers.
+     buffer_0 = buffer and buffer_1 = buffer + buffer_len */</span>
+  __shared__ <span class="hljs-keyword">extern</span> <span class="hljs-type">float</span> buffer[];
+
+  <span class="hljs-comment">/* bar[0] and bar[1] track if buffers buffer_0 and buffer_1 are ready to be filled,
+     while bar[2] and bar[3] track if buffers buffer_0 and buffer_1 are filled-in respectively */</span>
+  <span class="hljs-meta">#<span class="hljs-keyword">pragma</span> nv_diag_suppress static_var_with_dynamic_init</span>
+  __shared__ <span class="hljs-type">uint64_t</span> bar[<span class="hljs-number">4</span>];
+
+  <span class="hljs-keyword">if</span> (threadIdx.x &lt; <span class="hljs-number">4</span>)
+  {
+    cuda::ptx::<span class="hljs-built_in">mbarrier_init</span>(bar + block.<span class="hljs-built_in">thread_rank</span>(), block.<span class="hljs-built_in">size</span>());
+  }
+  __syncthreads();
+
+  <span class="hljs-keyword">if</span> (threadIdx.x &lt; warpSize)
+  {  <span class="hljs-built_in">produce</span>(bar, bar + <span class="hljs-number">2</span>, buffer, buffer_len, in, N); }
+  <span class="hljs-keyword">else</span>
+  {  <span class="hljs-built_in">consume</span>(bar, bar + <span class="hljs-number">2</span>, buffer, buffer_len, out, N); }
+}
+</code></pre>
+<p><strong>CUDA C 原语（Primitives）</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda_awbarrier_primitives.h&gt;</span></span>
+
+<span class="hljs-function">__device__ <span class="hljs-type">void</span> <span class="hljs-title">produce</span><span class="hljs-params">(<span class="hljs-type">__mbarrier_t</span> ready[], <span class="hljs-type">__mbarrier_t</span> filled[], <span class="hljs-type">float</span> *buffer, <span class="hljs-type">int</span> buffer_len, <span class="hljs-type">float</span> *in, <span class="hljs-type">int</span> N)</span>
+</span>{
+  <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; N / buffer_len; ++i)
+  {
+    <span class="hljs-type">__mbarrier_token_t</span> token1 = __mbarrier_arrive(&amp;ready[i % <span class="hljs-number">2</span>]); <span class="hljs-comment">/* wait for buffer_(i%2) to be ready to be filled */</span>
+    <span class="hljs-keyword">while</span>(!__mbarrier_try_wait(&amp;ready[i % <span class="hljs-number">2</span>], token1, <span class="hljs-number">1000</span>)) {}
+    <span class="hljs-comment">/* produce, i.e., fill in, buffer_(i%2)  */</span>
+    <span class="hljs-type">__mbarrier_token_t</span> token2 = __mbarrier_arrive(filled[i % <span class="hljs-number">2</span>]);  <span class="hljs-comment">/* buffer_(i%2) is filled */</span>
+  }
+}
+
+<span class="hljs-function">__device__ <span class="hljs-type">void</span> <span class="hljs-title">consume</span><span class="hljs-params">(<span class="hljs-type">__mbarrier_t</span> ready[], <span class="hljs-type">__mbarrier_t</span> filled[], <span class="hljs-type">float</span> *buffer, <span class="hljs-type">int</span> buffer_len, <span class="hljs-type">float</span> *out, <span class="hljs-type">int</span> N)</span>
+</span>{
+  <span class="hljs-type">__mbarrier_token_t</span> token1 = __mbarrier_arrive(&amp;ready[<span class="hljs-number">0</span>]); <span class="hljs-comment">/* buffer_0 is ready for initial fill */</span>
+  <span class="hljs-type">__mbarrier_token_t</span> token2 = __mbarrier_arrive(&amp;ready[<span class="hljs-number">1</span>]); <span class="hljs-comment">/* buffer_1 is ready for initial fill */</span>
+  <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = <span class="hljs-number">0</span>; i &lt; N / buffer_len; ++i)
+  {
+    <span class="hljs-type">__mbarrier_token_t</span> token3 = __mbarrier_arrive(&amp;filled[i % <span class="hljs-number">2</span>]);
+    <span class="hljs-keyword">while</span>(!__mbarrier_try_wait(&amp;filled[i % <span class="hljs-number">2</span>], token3, <span class="hljs-number">1000</span>)) {}
+    <span class="hljs-comment">/* consume buffer_(i%2) */</span>
+    <span class="hljs-type">__mbarrier_token_t</span> token4 = __mbarrier_arrive(&amp;ready[i % <span class="hljs-number">2</span>]); <span class="hljs-comment">/* buffer_(i%2) is ready to be re-filled */</span>
+  }
+}
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">producer_consumer_pattern</span><span class="hljs-params">(<span class="hljs-type">int</span> N, <span class="hljs-type">float</span> *in, <span class="hljs-type">float</span> *out, <span class="hljs-type">int</span> buffer_len)</span>
+</span>{
+  <span class="hljs-keyword">constexpr</span> <span class="hljs-type">int</span> warpSize = <span class="hljs-number">32</span>;
+
+  <span class="hljs-comment">/* Shared memory buffer declared below is of size 2 * buffer_len
+     so that we can alternatively work between two buffers.
+     buffer_0 = buffer and buffer_1 = buffer + buffer_len */</span>
+  __shared__ <span class="hljs-keyword">extern</span> <span class="hljs-type">float</span> buffer[];
+
+  <span class="hljs-comment">/* bar[0] and bar[1] track if buffers buffer_0 and buffer_1 are ready to be filled,
+     while bar[2] and bar[3] track if buffers buffer_0 and buffer_1 are filled-in respectively */</span>
+  <span class="hljs-meta">#<span class="hljs-keyword">pragma</span> nv_diag_suppress static_var_with_dynamic_init</span>
+  __shared__ <span class="hljs-type">__mbarrier_t</span> bar[<span class="hljs-number">4</span>];
+
+  <span class="hljs-keyword">if</span> (threadIdx.x &lt; <span class="hljs-number">4</span>)
+  {
+    __mbarrier_init(bar + threadIdx.x, blockDim.x);
+  }
+  __syncthreads();
+
+  <span class="hljs-keyword">if</span> (threadIdx.x &lt; warpSize)
+  { <span class="hljs-built_in">produce</span>(bar, bar + <span class="hljs-number">2</span>, buffer, buffer_len, in, N); }
+  <span class="hljs-keyword">else</span>
+  { <span class="hljs-built_in">consume</span>(bar, bar + <span class="hljs-number">2</span>, buffer, buffer_len, out, N); }
+}
+</code></pre>
+<p>在该示例中，第一个线程束被特化为生产者，其余线程束被特化为消费者。所有生产者线程和消费者线程均参与（调用 <code>bar.arrive()</code> 或 <code>bar.arrive_and_wait()</code>）这四个屏障中的每一个，因此期望到达计数均等于 <code>block.size()</code>。</p>
+<p>生产者线程等待消费者线程发出共享内存缓冲区可供填充的信号。为了等待某个屏障，生产者线程必须先在该屏障上到达以获取令牌（<code>ready[i%2].arrive()</code>），随后携带该令牌执行等待（<code>ready[i%2].wait(token)</code>）。为简化书写，<code>ready[i%2].arrive_and_wait()</code> 将这两个操作合并在了一起：</p>
+<pre><code class="hljs language-cpp">bar.<span class="hljs-built_in">arrive_and_wait</span>();
+<span class="hljs-comment">/* is equivalent to */</span>
+bar.<span class="hljs-built_in">wait</span>(bar.<span class="hljs-built_in">arrive</span>());
+</code></pre>
+<p>生产者线程计算并填充就绪缓冲区，然后通过在 <code>filled</code> 屏障上到达（<code>filled[i%2].arrive()</code>）来发出“缓冲区已填充”的信号。生产者线程此时并不等待，而是直接进入下一轮，等待下一迭代对应的缓冲区（双缓冲）就绪可供填充。</p>
+<p>消费者线程在启动时首先发出两个缓冲区均已就绪可供填充的信号。消费者线程此时同样不等待，而是通过 <code>filled[i%2].arrive_and_wait()</code> 等待当前迭代对应的缓冲区填充完成。消费者线程消费完缓冲区数据后，通过 <code>ready[i%2].arrive()</code> 发出该缓冲区可被重新填充的信号，随后再去等待下一迭代的缓冲区填充完成。</p>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../04-10-error-log-management/"><span class="pager-dir">← 上一节 (4.10)</span><span class="pager-title">4.10 错误日志管理</span></a>
+        <a class="pager-card next" href="../04-12-pipelines/"><span class="pager-dir">下一节 (4.12) →</span><span class="pager-title">4.12 异步流水线 (Pipelines)</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#4111-初始化initialization">4.11.1 初始化（Initialization）</a></li><li class="toc-h2"><a href="#4112-屏障阶段到达倒计数完成与重置a-barriers-phase-arrival-countdown-completion-and-reset">4.11.2 屏障阶段：到达、倒计数、完成与重置（A Barrier's Phase: Arrival, Countdown, Completion, and Reset）</a></li><li class="toc-h3"><a href="#41121-线程束纠缠warp-entanglement">4.11.2.1 线程束纠缠（Warp Entanglement）</a></li><li class="toc-h2"><a href="#4113-显式阶段跟踪explicit-phase-tracking">4.11.3 显式阶段跟踪（Explicit Phase Tracking）</a></li><li class="toc-h2"><a href="#4114-提前退出early-exit">4.11.4 提前退出（Early Exit）</a></li><li class="toc-h2"><a href="#4115-完成函数completion-function">4.11.5 完成函数（Completion Function）</a></li><li class="toc-h2"><a href="#4116-跟踪异步内存操作tracking-asynchronous-memory-operations">4.11.6 跟踪异步内存操作（Tracking Asynchronous Memory Operations）</a></li><li class="toc-h2"><a href="#4117-基于屏障的生产者-消费者模式producer-consumer-pattern-using-barriers">4.11.7 基于屏障的生产者-消费者模式（Producer-Consumer Pattern Using Barriers）</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

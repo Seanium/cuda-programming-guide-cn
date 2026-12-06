@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4.14 基于 Cluster Launch Control 的硬件工作窃取（CLC） · 交互精学版 · CUDA Programming Guide</title>
+  <meta name="description" content="Blackwell 异步取消未发射 CTA 块、动态负载均衡与可抢占持久化调度" />
+  <link rel="stylesheet" href="../../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>交互精学版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="./" class="active">交互精学版</a>
+        <a href="../../04-14-cluster-launch-control/" class="">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link active" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">4.14 · 交互精学版</div>
+        <h1 class="chapter-title">4.14 基于 Cluster Launch Control 的硬件工作窃取（CLC）</h1>
+        <p class="chapter-subtitle">Blackwell 异步取消未发射 CTA 块、动态负载均衡与可抢占持久化调度</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../../04-14-cluster-launch-control/">切换至完整译文版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>在大规模 GPU 计算（特别是 Blackwell 架构上的持久化 Tensor Core GEMM、变长 FlashAttention、MoE 专家路由与稀疏张量计算）中，核函数调度长期面临一个根本矛盾：<strong>传统按问题规模启动的网格（Fixed-Grid）具备天然的硬件负载均衡与抢占能力，却反复支付昂贵的块启动与序言（Prologue）计算开销；而固定 SM 数量的持久化核函数（Persistent Kernel）虽然彻底摊销了序言与启动开销，却以牺牲负载自适应、硬件抢占与多租户弹性隔离为代价</strong>。NVIDIA Blackwell（计算能力 10.0）引入的<strong>簇启动控制（Cluster Launch Control，CLC）</strong>，首次在硬件调度器（Compute Work Distributor，CWD）层面提供了原生的异步<strong>工作窃取（Work Stealing）</strong>指令，使同一个核函数得以同时获得持久化执行的高吞吐与硬件动态调度的全弹性。</p>
+<h2 id="1-全栈定位与-blackwell-硬件工作窃取数据通路">1. 全栈定位与 Blackwell 硬件工作窃取数据通路</h2>
+<p>在 GPU 执行栈中，当主机端调用 <code>kernel&lt;&lt;&lt;grid, block&gt;&gt;&gt;</code> 时，所有逻辑线程块（CTA）或线程块簇（Cluster）的坐标索引并不会瞬间全部驻留到 SM 上，而是缓存在 GPU 前端<strong>计算任务分发器（Compute Work Distributor，CWD / GigaThread Engine）</strong>的硬件待发射队列中。</p>
+<p>传统架构下，SM 对 CWD 队列是<strong>完全被动</strong>的：只有当某个 SM 上的 CTA 执行 <code>EXIT</code> 退出并释放寄存器/共享内存槽位后，CWD 才会向该 SM 分发下一个 CTA，并重新触发完整的 CTA 初始化与核函数 Prologue。Blackwell 的 CLC 机制打破了这一单向链路：正在 SM 上活跃执行的 CTA（或 Cluster）可以通过<strong>异步代理（Async Proxy）</strong>主动向 CWD 发送取消请求 <code>clusterlaunchcontrol.try_cancel</code>，要求 CWD 从硬件待发射队列中原子摘取一个尚未发射的 CTA/Cluster 索引，并将其 128-bit 编码响应直接写回当前 CTA（或整个 Cluster 所有 CTA）的共享内存，再通过 <code>mbarrier</code> 的事务完成计数（<code>complete_tx::bytes</code>）异步通知线程。</p>
+<figure class="book-figure"><img src="../../assets/images/cluster_launch_control.png" alt="图 54（官方流程示意）：Blackwell 簇启动控制（CLC）核心状态机。线程块完成屏障初始化后进入工作窃取主循环：通过同步保护共享内存缓冲区、异步提交取消请求、将其延迟重叠隐藏于当前任务块的计算之中、在末尾等待屏障并解码取消状态；成功则携新块索引进入下一轮，失败（队列耗尽或高优先级抢占触发）则立刻退出释放 SM。" loading="lazy" /><figcaption>图 54（官方流程示意）：Blackwell 簇启动控制（CLC）核心状态机。线程块完成屏障初始化后进入工作窃取主循环：通过同步保护共享内存缓冲区、异步提交取消请求、将其延迟重叠隐藏于当前任务块的计算之中、在末尾等待屏障并解码取消状态；成功则携新块索引进入下一轮，失败（队列耗尽或高优先级抢占触发）则立刻退出释放 SM。</figcaption></figure>
+<p>从微架构视角看，CLC 请求在硬件数据通路中的流转如下：</p>
+<pre><code class="hljs language-text">  +-------------------------------------------------------------------+
+  |               GPU Front-End: Compute Work Distributor (CWD)       |
+  |  待发射网格队列: [ CTA 148 | CTA 149 | ... | CTA N-1 ]            |
+  |  抢占 / 调度策略仲裁器: 检查高优先级流、Green Context SM 配额变动  |
+  +--------------------------^------------------------+---------------+
+                             |                        |
+        (1) try_cancel 请求  |                        | (2) 16B 编码响应 (uint4)
+            (Uniform 发射)   |                        |     + mbarrier complete_tx(16B)
+                             |                        |     (Cluster 模式经 DSMEM 多播)
+  +--------------------------+------------------------v---------------+
+  |  SM / Thread Block Cluster (Async Proxy &lt;---&gt; Generic Proxy)      |
+  |  +-----------------------------+   +---------------------------+  |
+  |  | CTA 0 Shared Memory         |   | CTA 1 Shared Memory       |  |
+  |  |  result (uint4, 16B)  &lt;-----+---+--&gt; result (uint4, 16B)    |  |
+  |  |  bar    (mbarrier, 8B)&lt;-----+---+--&gt; bar    (mbarrier, 8B)  |  |
+  |  +-----------------------------+   +---------------------------+  |
+  +-------------------------------------------------------------------+
+</code></pre>
+<h2 id="2-四大任务调度范式全景对比与数学建模">2. 四大任务调度范式全景对比与数学建模</h2>
+<p>在工程实践中，面对大规模、变长或计算时间不均匀的任务瓦片（Tiles），CUDA 工程师通常有四种调度方案可选：</p>
+<ol>
+<li><strong>Fixed-Grid（每块固定工作量）</strong>：直接启动 <code>&lt;&lt;&lt;N_tiles, block&gt;&gt;&gt;</code>，每块只算 1 个 tile 后退出。</li>
+<li><strong>Static Persistent（静态持久化跨步循环）</strong>：仅启动 <code>&lt;&lt;&lt;S * occ, block&gt;&gt;&gt;</code> 个块（$S$ 为 SM 数），内部用 <code>for (tile = blockIdx.x; tile &lt; N_tiles; tile += gridDim.x)</code> 静态划片。</li>
+<li><strong>Software Atomic Work Queue（软件全局原子工作队列）</strong>：同样启动固定数量的持久化块，但循环内通过全局内存原子自增 <code>tile = atomicAdd(g_tile_counter, 1)</code> 动态抢占下一个 tile。</li>
+<li><strong>Hardware Blackwell CLC（硬件簇启动控制工作窃取）</strong>：按完整逻辑规模启动 <code>&lt;&lt;&lt;N_tiles, block&gt;&gt;&gt;</code>，活跃驻留块在循环中通过 <code>clusterlaunchcontrol.try_cancel</code> 向 CWD 硬件窃取尚未启动的块索引，取消失败即退出。</li>
+</ol>
+<h3 id="21-核心系统特性横向对比矩阵">2.1 核心系统特性横向对比矩阵</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">评估维度</th>
+<th style="text-align:left">Fixed-Grid<br>（每块固定工作量）</th>
+<th style="text-align:left">Static Persistent<br>（<code>tile += num_sms</code>）</th>
+<th style="text-align:left">Software Atomic Queue<br>（<code>atomicAdd(&amp;counter, 1)</code>）</th>
+<th style="text-align:left">Hardware Blackwell CLC<br>（<code>try_cancel</code> 硬件窃取）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>启动网格规模</strong></td>
+<td style="text-align:left">完整问题规模 $N_{\text{tiles}}$</td>
+<td style="text-align:left">固定 $W_{\text{max}} = S \cdot O$</td>
+<td style="text-align:left">固定 $W_{\text{max}} = S \cdot O$</td>
+<td style="text-align:left">完整问题规模 $N_{\text{tiles}}$</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Prologue 序言摊销与启动开销</strong></td>
+<td style="text-align:left"><strong>差</strong>：执行 $N_{\text{tiles}}$ 次 Prologue 与块发射</td>
+<td style="text-align:left"><strong>最优</strong>：仅执行 $W_{\text{max}}$ 次</td>
+<td style="text-align:left"><strong>优</strong>：仅执行 $W_{\text{max}}$ 次（但需额外 <code>cudaMemset</code> 清零全局计数器）</td>
+<td style="text-align:left"><strong>最优</strong>：仅常驻波次执行 Prologue，后续全由窃取复用</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>负载不均衡鲁棒性</strong>（变长注意力、稀疏/MoE、光线追踪）</td>
+<td style="text-align:left"><strong>强</strong>：CWD 在块退出时动态补位</td>
+<td style="text-align:left"><strong>极差</strong>：静态模分配导致单个重负载 SM 成为全局长尾木桶</td>
+<td style="text-align:left"><strong>强</strong>：动态先到先得，符合列表调度上界</td>
+<td style="text-align:left"><strong>强</strong>：硬件 CWD 动态分配，且无需全局内存原子访存</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>L2 原子争用与片上互联开销</strong></td>
+<td style="text-align:left"><strong>无</strong></td>
+<td style="text-align:left"><strong>无</strong></td>
+<td style="text-align:left"><strong>高</strong>：全卡 SM 竞争单一 L2 分片上的同一缓存行，细粒度 tile 下严重串行化</td>
+<td style="text-align:left"><strong>极低</strong>：走专用硬件控制通路，无全局内存/L2 缓存行乒乓争用</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>高优先级流抢占（Preemption）</strong></td>
+<td style="text-align:left"><strong>原生支持</strong>：旧块完成即腾槽给高优内核</td>
+<td style="text-align:left"><strong>不支持（饿死高优流）</strong>：常驻块永不退出直至所有 tile 跑完</td>
+<td style="text-align:left"><strong>不支持（饿死高优流）</strong>：同上，除非手动轮询主机标志位</td>
+<td style="text-align:left"><strong>原生支持</strong>：高优内核到来时 CWD 主动令 <code>try_cancel</code> 失败，常驻块优雅退出，剩余块留待恢复</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Green Contexts / MPS 动态 SM 分区兼容性</strong></td>
+<td style="text-align:left"><strong>原生兼容</strong>：自动适配任意 SM 配额，不硬编码 <code>SM_COUNT</code></td>
+<td style="text-align:left"><strong>差</strong>：若硬编码全卡 SM 数会造成过度订阅与尾波退化；SM 缩容时无法让出槽位</td>
+<td style="text-align:left"><strong>差</strong>：同 Static Persistent，且跨分区仍需查询实际活跃 SM 数</td>
+<td style="text-align:left"><strong>原生兼容</strong>：由硬件依据当前 Green Context 实际分配的 SM 数弹性并发，零代码修改</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>取消/取号延迟隐藏能力</strong></td>
+<td style="text-align:left">不适用（退出重发射必然暴露块切换气泡）</td>
+<td style="text-align:left"><strong>零延迟</strong>（纯寄存器加法）</td>
+<td style="text-align:left"><strong>难隐藏</strong>：<code>atomicAdd</code> 为阻塞标量操作，跨 warp/cluster 需额外广播与同步</td>
+<td style="text-align:left"><strong>极强</strong>：异步 <code>mbarrier</code> + 硬件 Cluster 多播，支持双缓冲与计算完全重叠</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>硬件架构要求</strong></td>
+<td style="text-align:left">全架构通用</td>
+<td style="text-align:left">全架构通用</td>
+<td style="text-align:left">全架构通用</td>
+<td style="text-align:left"><strong>Blackwell（SM 10.0+）</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="22-关键性能瓶颈的定量推导">2.2 关键性能瓶颈的定量推导</h3>
+<h4>1. 序言摊销比与尾波量化损失（Wave Quantization）</h4>
+<p>设 GPU（或当前 Green Context 分区）的最大并发驻留块数为 $W_{\text{max}} = S \cdot O$（$S$ 为可用 SM 数量，$O$ 为单 SM 占用率决定的并发块数），总任务块数为 $N$，单块序言开销为 $T_{\text{p}}$（含 CTA 启动延迟 + 与 <code>blockIdx</code> 无关的系数/表项预计算），单块有效计算耗时为 $T_{\text{c}}$。</p>
+<ul>
+<li><strong>Fixed-Grid 的总计算开销与波次利用率</strong>：
+当所有块耗时相同时，GPU 按 $W_{\text{max}}$ 块为一批（Wave）发射，共经历 $K = \lceil N / W_{\text{max}} \rceil$ 个波次：</li>
+</ul>
+<p>\[
+T_{\text{fixed-grid}} = \left\lceil \frac{N}{W_{\text{max}}} \right\rceil \cdot (T_{\text{p}} + T_{\text{c}}), \qquad \eta_{\text{wave}} = \frac{N}{W_{\text{max}} \cdot \lceil N / W_{\text{max}} \rceil}
+\]</p>
+<p>当 $N = W_{\text{max}} + 1$ 时，$\eta_{\text{wave}} \approx 50\%$，近一半 SM 在第二波次空转；且全卡共执行了 $N \cdot T_{\text{p}}$ 的序言冗余计算。</p>
+<ul>
+<li><strong>CLC 的序言摊销比</strong>：
+在无抢占情况下，CLC 仅启动首批 $W_{\text{max}}$ 个物理块，随后通过工作窃取消化全部剩余 $N - W_{\text{max}}$ 个逻辑块。序言计算总工作量下降倍数（摊销比）为：</li>
+</ul>
+<p>\[
+R_{\text{prologue}} = \frac{N \cdot T_{\text{p}}}{W_{\text{max}} \cdot T_{\text{p}}} = \frac{N}{W_{\text{max}}}
+\]</p>
+<p>假设有效计算总时间足够隐藏单次 CLC 异步请求延迟（$T_{\text{c}} \ge L_{\text{CLC}}$），单块视角下的端到端耗时近似收敛至：</p>
+<p>\[
+T_{\text{CLC}} \approx T_{\text{p}} + \left\lceil \frac{N}{W_{\text{max}}} \right\rceil T_{\text{c}}
+\]</p>
+<p>当 $T_{\text{p}}$ 占 $T_{\text{c}}$ 比例可观（如卷积滤波器预计算、复杂张量描述子初始化、TMA 共享表加载），CLC 将 $K \cdot T_{\text{p}}$ 压缩为 $1 \cdot T_{\text{p}}$。</p>
+<h4>2. 负载不均衡下的 Makespan 上界：Static Persistent vs 动态窃取</h4>
+<p>设第 $i$ 个逻辑块的实际运行时间为 $t_i$（例如 Varlen Attention 中不同序列长度导致 $t_i \propto L_i^2$，或稀疏矩阵每行非零元高度倾斜），总工作量为 $W_{\text{tot}} = \sum_{i=0}^{N-1} t_i$，最大单块耗时为 $t_{\max} = \max_i t_i$。</p>
+<ul>
+<li><strong>Static Persistent（静态步长 <code>i += P</code>，其中 $P = W_{\text{max}}$）</strong>：
+第 $s$ 个常驻块的总耗时完全锁死在其同余类上：</li>
+</ul>
+<p>\[
+T_{\text{static}} = T_{\text{p}} + \max_{0 \le s < P} \sum_{\substack{0 \le i < N \\ i \equiv s \pmod P}} t_i
+\]</p>
+<p>若重负载任务恰好按步长 $P$ 周期性聚集（在规则网格或批处理矩阵中极为常见），最坏情况下几乎所有重块落到同一个 SM 上，导致 $T_{\text{static}} \to T_{\text{p}} + W_{\text{heavy}}$，其余 $P-1$ 个 SM 长时间空等。</p>
+<ul>
+<li><strong>动态工作窃取（Software Atomic Queue / Hardware CLC）</strong>：
+只要任意 SM 空闲就立即领取下一个未完成块，等价于经典并行调度中的 <strong>Graham 列表调度（List Scheduling）</strong>。其完成时间严格受限于：</li>
+</ul>
+<p>\[
+T_{\text{steal}} \le T_{\text{p}} + \frac{W_{\text{tot}} - t_{\max}}{P} + t_{\max} \le \left(2 - \frac{1}{P}\right) T_{\text{OPT}} + T_{\text{p}}
+\]</p>
+<p>只要 $t_{\max} \ll W_{\text{tot}} / P$，动态窃取几乎可以抹平全部负载倾斜，消除长尾气泡。</p>
+<h4>3. 为什么 Software Atomic Queue 仍输给硬件 CLC？</h4>
+<p>尽管软件原子队列在理论上也满足上述列表调度界，但在大规模 Blackwell GPU（148+ SMs，2-CTA/4-CTA Cluster 协作）上面临三大硬伤：</p>
+<ol>
+<li><strong>L2 原子热点串行化</strong>：全局计数器 <code>int* g_counter</code> 位于单个 128B 缓存行，映射到唯一一个 L2 分片（L2 Partition）。当 $P$ 个活跃块在相近周期内（例如首波同步启动后）发起 <code>atomicAdd(g_counter, 1)</code>，所有请求涌向同一 L2 ALU 串行排队，单次排队延迟随并发度线性恶化：$L_{\text{atomic}}(P) \approx L_{\text{L2}} + \alpha \cdot P_{\text{contention}}$。在 Cluster 模式下，拿到计数器后还必须经过 <code>ds_mem</code> 手动将 tile ID 广播到簇内其余 CTA。</li>
+<li><strong>显式状态管理成本</strong>：每次核函数启动前必须在主机端（或前置清理核函数）重置 <code>g_counter = 0</code>，破坏了 CUDA Graph 捕获时的无状态幂等性（或迫使 Graph 额外插入一个 memset 节点）。</li>
+<li><strong>彻底破坏硬件抢占与 Green Context 弹性</strong>：因为软件原子队列必须预先确定并启动固定数量的持久化块（且主机端代码常硬编码 <code>cudaDevAttrMultiProcessorCount</code>），一旦启动，硬件 CWD 看不到核函数内部还剩多少逻辑任务，也无法中途撤回 SM 槽位。若此时高优先级推理请求进入高优先级 Stream，或集群调度器通过 <strong>Green Contexts</strong> 限制了该任务的 SM 子集，持久化块将死占 SM 直至全部软件队列排空，引发严重的尾延迟尖刺（P99 Latency Spike）。</li>
+</ol>
+<div class="callout"><p><strong>核心洞察 — CLC 如何原生兼容抢占与 Green Contexts：</strong><br>
+使用 CLC 时，核函数以<strong>完整逻辑网格</strong>（如 <code>&lt;&lt;&lt;N_tiles, block&gt;&gt;&gt;</code>）提交给 GPU。CWD 仅在当前 Green Context 允许的 SM 配额内启动对应数量的物理 CTA/Cluster。当高优先级核函数到达时，CWD 只需拒绝后续所有 <code>try_cancel</code> 请求（返回 <code>is_canceled == false</code>）；活跃 CTA 看到失败后立刻 <code>break</code> 退出并释放 SM，高优先级核函数随即接管 SM；待高优先级核函数结束后，CWD 再自动从硬件队列中继续发射先前未被取消的剩余 CTA！整个抢占与恢复过程对应用层完全透明，无需任何软中断或主机干预。</p>
+</div>
+<h2 id="3-底层-ptx-指令与-async-proxy-内存模型深解">3. 底层 PTX 指令与 Async Proxy 内存模型深解</h2>
+<h3 id="31-libcu-api-与底层-ptx-isa-的精确对应">3.1 <code>libcu++</code> API 与底层 PTX ISA 的精确对应</h3>
+<p>官方教程通过 <code>&lt;cuda/ptx&gt;</code> 暴露的 C++ 封装函数，直接一一映射到 Blackwell（PTX ISA 8.6+ / <code>sm_100a</code>）新增的原生指令：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left"><code>libcu++</code> 函数（<code>cuda::ptx::</code>）</th>
+<th style="text-align:left">底层 PTX 指令</th>
+<th style="text-align:left">硬件行为解析</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>clusterlaunchcontrol_try_cancel(&amp;result, &amp;bar)</code></td>
+<td style="text-align:left"><code>clusterlaunchcontrol.try_cancel.async.shared::cta.mbarrier::complete_tx::bytes.b128 [smem], [mbar];</code></td>
+<td style="text-align:left">由单线程向 CWD 异步提交取消 1 个 CTA 的请求；CWD 通过异步代理将 16 字节响应写入本地 <code>smem</code>，并向本地 <code>mbar</code> 记账 16B <code>complete_tx</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>clusterlaunchcontrol_try_cancel_multicast(&amp;result, &amp;bar)</code></td>
+<td style="text-align:left"><code>clusterlaunchcontrol.try_cancel.async.shared::cta.mbarrier::complete_tx::bytes.multicast::cluster::all.b128 [smem], [mbar];</code></td>
+<td style="text-align:left">由簇内单线程提交取消 1 个 Cluster 的请求；CWD 将同一份 16B 响应<strong>硬件多播</strong>至簇内全部 CTA 的 <code>smem</code>，并同时完成每个 CTA 本地 <code>mbar</code> 的 16B <code>complete_tx</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><code>clusterlaunchcontrol_query_cancel_is_canceled(result)</code></td>
+<td style="text-align:left"><code>clusterlaunchcontrol.query_cancel.is_canceled.pred.b128 p, r;</code></td>
+<td style="text-align:left">解析 128-bit 句柄 <code>result</code>，返回谓词 <code>true</code>（取消成功）或 <code>false</code>（取消失败）</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>clusterlaunchcontrol_query_cancel_get_first_ctaid_{x,y,z}(result)</code></td>
+<td style="text-align:left"><code>clusterlaunchcontrol.query_cancel.get_first_ctaid::{x,y,z}.b32.b128 d, r;</code></td>
+<td style="text-align:left">仅在 <code>is_canceled == true</code> 时合法；提取被取消 CTA（或被取消 Cluster 的 <code>{0,0,0}</code> 起始 CTA）的全局网格坐标分量</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="32-为什么必须使用-cginvokeonecgcoalescedthreads">3.2 为什么必须使用 <code>cg::invoke_one(cg::coalesced_threads(), ...)</code>？</h3>
+<p>在 PTX/SASS 架构中，<code>clusterlaunchcontrol.try_cancel</code> 与 TMA 拷贝指令（<code>cp.async.bulk.tensor</code>）一样，属于<strong>单线程统一语义指令（Uniform Instruction）</strong>。如果你直接写：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">if</span> (threadIdx.x == <span class="hljs-number">0</span>) {
+    ptx::<span class="hljs-built_in">clusterlaunchcontrol_try_cancel</span>(&amp;result, &amp;bar);
+}
+</code></pre>
+<p>尽管逻辑上只有 lane 0 进入分支，编译器（<code>ptxas</code>）在面对普通发散分支中的 uniform 异步指令时，为了确保任意活跃掩码下的语义正确性，往往会生成一个围绕活跃线程的<strong>标量化剥离循环（Peeling Loop）</strong>，带来不必要的指令数和寄存器开销。</p>
+<p>将其包裹在 <code>cg::invoke_one(cg::coalesced_threads(), [&amp;](){ ... })</code> 内部时，编译器会生成硬件原生的 <code>elect.sync</code>（<code>ELECT</code> SASS 指令），在静态 IR 阶段即可明确证明该块内仅有一个选举出的统一线程执行，从而<strong>彻底消除剥离循环</strong>，将发射开销压缩到单条指令。</p>
+<h3 id="33-严密拆解-async-proxy-与-generic-proxy-双向栅栏">3.3 严密拆解 Async Proxy 与 Generic Proxy 双向栅栏</h3>
+<p>细心的读者一定注意到了官方示例第 255 行与第 279 行的两道栅栏：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// 提交 try_cancel 之前（仅 rank 0）：</span>
+ptx::<span class="hljs-built_in">fence_proxy_async_generic_sync_restrict</span>(
+    ptx::sem_acquire, ptx::space_cluster, ptx::scope_cluster);
+
+<span class="hljs-comment">// ... try_cancel + mbarrier wait + query_cancel 读取 result ...</span>
+
+<span class="hljs-comment">// 读取完 result 之后（所有线程）：</span>
+ptx::<span class="hljs-built_in">fence_proxy_async_generic_sync_restrict</span>(
+    ptx::sem_release, ptx::space_shared, ptx::scope_cluster);
+</code></pre>
+<p>为什么仅仅有 <code>__syncthreads()</code> 和 <code>mbarrier_try_wait_parity()</code> 还不够？这是因为在 Hopper/Blackwell 的<strong>异构代理内存模型（Proxy Memory Model）</strong>中，线程普通的寄存器/共享内存读指令（<code>ld.shared</code>，用于读取 <code>result</code> 供 <code>query_cancel</code> 解码）走的是 <strong>Generic Proxy</strong>，而 CWD 硬件向共享内存写入 16 字节 <code>result</code> 走的是 <strong>Async Proxy</strong>。不同代理之间的内存访问顺序<strong>不能单靠同代理同步来建立跨代理 Happens-Before 关系</strong>。</p>
+<p>让我们追踪相邻两轮迭代（迭代 $k$ 与迭代 $k+1$）对同一块共享内存地址 <code>&amp;result</code> 的完整 <strong>WAR（Write-After-Read）</strong> 依赖链：</p>
+<pre><code class="hljs language-text">迭代 k（Generic Proxy 读 result）         迭代 k+1（Async Proxy 写 result）
+──────────────────────────────           ────────────────────────────────
+[所有线程] Generic 读 result
+  │  (query_cancel_is_canceled / get_first_ctaid)
+  ▼
+[所有线程] fence.proxy.async::generic.release.sync_restrict::shared::cta
+  │  (将 Generic Proxy 的读操作发布给 Async Proxy)
+  ▼
+[所有线程] __syncthreads() / cg::cluster_group::sync()
+  │  (确保全块/全簇所有线程均已完成读+release，跨线程汇合)
+  ▼
+[Rank 0]   fence.proxy.async::generic.acquire.sync_restrict::shared::cluster
+  │  (在 Async Proxy 侧获取上述 release，建立 Generic Read -&gt; Async Write 全序)
+  ▼
+[Rank 0]   clusterlaunchcontrol.try_cancel(&amp;result, &amp;bar)
+  │  (硬件 Async Proxy 安全覆写 result，绝无 WAR 数据竞争！)
+  ▼
+[硬件 CWD] 写完 16B result -&gt; 触发 mbarrier complete_tx(16B)
+  ▼
+[所有线程] mbarrier_try_wait_parity(sem_acquire, &amp;bar, phase)
+  │  (mbarrier 完成语义原生隐含 Async Write -&gt; Generic Read 的可见性保证！)
+  ▼
+[所有线程] Generic 读 result（迭代 k+1）
+</code></pre>
+<p>注意这个精妙的不对称性：</p>
+<ul>
+<li><strong>从 Async Write 到 Generic Read（RAW，写后读）</strong>：由 <code>mbarrier</code> 的事务完成与 <code>mbarrier_try_wait_parity(sem_acquire, ...)</code> <strong>原生保证</strong>可见性，无需额外 proxy fence。</li>
+<li><strong>从 Generic Read 到下一轮 Async Write（WAR，读后写）</strong>：由于 <code>__syncthreads()</code> 仅同步 Generic Proxy，必须通过 <strong>Release Fence（所有读线程）+ 线程屏障 + Acquire Fence（发起异步请求的线程）</strong> 这套组合拳，防止第 $k+1$ 轮的异步硬件写提前踩踏第 $k$ 轮尚未落地的通用代理读。</li>
+</ul>
+<h3 id="34-single-cta-cancel-vs-multi-cta-cluster-cancel-逐项对比">3.4 Single-CTA Cancel vs Multi-CTA Cluster Cancel 逐项对比</h3>
+<p>当核函数启用 <code>__cluster_dims__(cx, cy, cz)</code>（例如 Blackwell 2-CTA UMMA 协作矩阵乘）时，必须把整个 Cluster 作为一个原子调度单元整体窃取。下表列出从单块模式迁移到簇模式必须同步修改的 <strong>6 个关键点</strong>：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">对比项</th>
+<th style="text-align:left">Single-CTA（非簇模式）</th>
+<th style="text-align:left">Multi-CTA Cluster（簇模式）</th>
+<th style="text-align:left">遗漏后果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>1. <code>mbarrier</code> 初始化可见性</strong></td>
+<td style="text-align:left"><code>mbarrier_init(&amp;bar, 1)</code> + <code>__syncthreads()</code></td>
+<td style="text-align:left"><code>mbarrier_init(&amp;bar, 1)</code> + <strong><code>fence_mbarrier_init(sem_release, scope_cluster)</code></strong> + <code>cluster_group::sync()</code></td>
+<td style="text-align:left">远端多播事务到达未发布到簇作用域的 <code>mbarrier</code>，引发死锁或状态损坏</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>2. 循环头线程同步</strong></td>
+<td style="text-align:left"><code>__syncthreads()</code></td>
+<td style="text-align:left"><strong><code>cg::cluster_group::sync()</code></strong></td>
+<td style="text-align:left">若簇内某 CTA 尚未启动就发射多播取消，硬件会丢失事务或触发未定义行为</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>3. 发起请求的线程</strong></td>
+<td style="text-align:left"><code>cg::thread_block::thread_rank() == 0</code></td>
+<td style="text-align:left"><strong><code>cg::cluster_group::thread_rank() == 0</code></strong></td>
+<td style="text-align:left">若每个 CTA 的 rank 0 都提交，将一次取消多个 Cluster，导致簇内各块坐标撕裂</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>4. 取消指令</strong></td>
+<td style="text-align:left"><code>clusterlaunchcontrol_try_cancel</code></td>
+<td style="text-align:left"><strong><code>clusterlaunchcontrol_try_cancel_multicast</code></strong></td>
+<td style="text-align:left">非多播版本只会写回提交者所在的单个 CTA，其余 CTA 的 <code>mbarrier</code> 永远阻塞死锁</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>5. <code>mbarrier</code> 作用域</strong></td>
+<td style="text-align:left"><code>ptx::scope_cta</code></td>
+<td style="text-align:left"><strong><code>ptx::scope_cluster</code></strong>（<code>arrive_expect_tx</code> 与 <code>try_wait_parity</code> 均须更改）</td>
+<td style="text-align:left">跨 CTA 到达的异步多播事务无法在 <code>scope_cta</code> 作用域下正确观测同步</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>6. 坐标解码偏移</strong></td>
+<td style="text-align:left">直接使用 <code>get_first_ctaid_{x,y,z}(result)</code></td>
+<td style="text-align:left"><strong><code>get_first_ctaid_{x,y,z}(result) + cg::cluster_group::block_index().{x,y,z}</code></strong></td>
+<td style="text-align:left">簇内所有 CTA 处理同一份重复数据，其余被窃取块的数据丢失</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="4-隐藏调度延迟prologue-cancel-epilogue-query-单缓冲与双缓冲流水线">4. 隐藏调度延迟：Prologue-Cancel / Epilogue-Query 单缓冲与双缓冲流水线</h2>
+<p>CLC 的核心性能价值在于<strong>用当前瓦片的计算时间完全掩盖下一个瓦片的调度往返延迟 $L_{\text{CLC}}$</strong>。下面我们对比两种流水线拓扑。</p>
+<h3 id="41-单缓冲重叠官方教程模式prologue-cancel-epilogue-query">4.1 单缓冲重叠（官方教程模式：Prologue-Cancel / Epilogue-Query）</h3>
+<p>在官方 4.14.2 节的示例中，循环开头（Prologue）立刻发射下一次取消请求，紧接着执行当前 tile 的计算，循环末尾（Epilogue）再等待 <code>mbarrier</code> 并解码结果：</p>
+<pre><code class="hljs language-text">时间轴 ──▶
+Tile k (已有 bx):
+  [__syncthreads]
+  [Rank 0: try_cancel(buf0) ──► CWD 往返延迟 L_CLC ──► 写回 buf0 &amp; bar0 完成]
+  [All Threads: ========== Kernel Computation (Tile k, 耗时 T_comp) ==========]
+                                                                    │
+  (只要 T_comp &gt;= L_CLC，到达 wait 时 bar0 已就绪，0 周期气泡！)      ▼
+                                                        [wait(bar0) + decode(buf0) -&gt; bx_{k+1}]
+                                                        [fence_release]
+Tile k+1 (使用 bx_{k+1}):
+  [__syncthreads]
+  [Rank 0: try_cancel(buf0) ──► CWD 往返延迟 L_CLC ──► ...]
+  [All Threads: ========== Kernel Computation (Tile k+1) =====================]
+</code></pre>
+<p><strong>单缓冲模式的局限</strong>：</p>
+<ol>
+<li>在高吞吐细粒度内核或 <strong>Warp-Specialized 持久化内核</strong>（如 Blackwell CUTLASS 4.x GEMM，将 Warp 划分为 Scheduler Warp、TMA Load Warp、UMMA MMA Warp 与 Epilogue Warp）中，TMA Load Warp 需要在 MMA Warp 还在计算 Tile $k$ 时，就提前预取 <strong>Tile $k+1$ 甚至 Tile $k+2$ 的张量数据</strong>。</li>
+<li>单缓冲要求整个 CTA 在每轮迭代之间通过 <code>__syncthreads()</code> 强锁步，且在 Epilogue 读完 <code>buf0</code> 之前无法发射下一轮 <code>try_cancel</code>，导致 Tile $k+1$ 的取消请求与 Tile $k$ 的计算尾巴存在耦合。</li>
+</ol>
+<h3 id="42-双缓冲异步预取重叠double-buffered-prologue-cancel-epilogue-query">4.2 双缓冲异步预取重叠（Double-Buffered Prologue-Cancel / Epilogue-Query）</h3>
+<p>为了彻底解耦“取消请求发射”与“旧缓冲区解码释放”，工业级 Blackwell 核函数广泛采用<strong>双缓冲环形槽位（<code>result[2]</code>、<code>bar[2]</code>、<code>phase[2]</code>）</strong>。此时最关键的合法性依据，正是 4.14.1.2 节中给出的<strong>合法推测发射规则（Valid Speculative Issue Rule）</strong>：</p>
+<blockquote>
+<p>只要在提交第二次 <code>try_cancel(&amp;result[1], &amp;bar[1])</code> <strong>之前</strong>，尚未观测到第一次请求 <code>result[0]</code> 的失败结果，双缓冲在途（in-flight）推测取消就是 <strong>100% 合法</strong>的！</p>
+</blockquote>
+<p>下面追踪双缓冲流水线在时间轴上的精确重叠关系（假设初始持有 Tile $b_0$，进入主循环前预热发射 $R_0$ 请求 Tile $b_1$）：</p>
+<pre><code class="hljs language-text">缓冲区: buf[0] = (result[0], bar[0]),  buf[1] = (result[1], bar[1])
+预热阶段 (Pre-Loop Prologue):
+  Rank 0: 发射 R0 = try_cancel(buf[0])  ──► 异步向 CWD 申请 Tile b1
+
+时间轴 ──▶
+════════════════════════════════════════════════════════════════════════════════════
+迭代 k=0 (当前计算 Tile b0; 查询槽 cur=0, 预取槽 nxt=1):
+  Rank 0 (Prologue-Cancel):
+    发射 R1 = try_cancel(buf[1])  ──────► CWD 异步申请 Tile b2 (在观测 R0 之前发射，合法!)
+  All Threads / Math Warps:
+    [=========== Compute Tile b0 (T_comp) ===========]
+  All Threads (Epilogue-Query):
+    wait(bar[0]) -&gt; 解码 buf[0]:
+      - 若 success0 == true : 取 bx = b1，release buf[0] -&gt; 进入迭代 k=1
+      - 若 success0 == false: 立即 break 退出！（不再查询 buf[1] 的 ctaid，也不再发射 R2）
+
+════════════════════════════════════════════════════════════════════════════════════
+迭代 k=1 (当前计算 Tile b1; 查询槽 cur=1, 预取槽 nxt=0):
+  Rank 0 (Prologue-Cancel):
+    (buf[0] 已在迭代 0 末尾 release + sync，安全复用!)
+    发射 R2 = try_cancel(buf[0])  ──────► CWD 异步申请 Tile b3
+  All Threads / Math Warps:
+    [=========== Compute Tile b1 (T_comp) ===========]
+  All Threads (Epilogue-Query):
+    wait(bar[1]) -&gt; 解码 buf[1]:
+      - 若 success1 == true : 取 bx = b2，release buf[1] -&gt; 进入迭代 k=2
+      - 若 success1 == false: 立即 break 退出！
+════════════════════════════════════════════════════════════════════════════════════
+</code></pre>
+<p><strong>双缓冲模式的三大工程红利</strong>：</p>
+<ol>
+<li><strong>两倍延迟隐藏窗口</strong>：请求 $R_1$ 在计算 Tile $b_0$ 之前发射，但直到计算完 Tile $b_1$ 后才真正需要结果，总隐藏窗口扩大至 $2 \cdot T_{\text{comp}}$！即使遇到极短的稀疏 Tile（$T_{\text{comp}} < L_{\text{CLC}}$），也能平稳吸收延迟抖动。</li>
+<li><strong>消除槽位复用等待</strong>：查询 <code>buf[cur]</code> 与写入 <code>buf[nxt]</code> 指向物理隔离的不同共享内存槽位，在 Warp-Specialized 架构下，Scheduler Warp 可独立推进预取环形队列（深度可扩展至 $D = 2, 3, 4$ 级），完全不阻塞 MMA / TMA 流水线。</li>
+<li><strong>无死锁优雅退出</strong>：若 $R_0$ 失败（例如队列空或高优先级内核抢占），我们在迭代 0 发射的推测请求 $R_1$ 因为是在观测 <code>!success0</code> <strong>之前</strong>提交的，严格遵守 PTX 规范；观测到 <code>!success0</code> 后只需直接跳出循环退出 CTA（注意：若退出前有复用逻辑则不可再发新请求，且绝不可调用 <code>get_first_ctaid(result[1])</code>；在 CTA 即将退出时，为了保证内存安全，也可以先等待 <code>bar[1]</code> 完成后再结束 CTA，避免异步写入落向正在回收的共享内存）。</li>
+</ol>
+<p>下面给出单 CTA 双缓冲 CLC 模式的规范骨架代码（包含退出前的在途事务排空保护）：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/ptx&gt;</span></span>
+
+<span class="hljs-keyword">namespace</span> cg  = cooperative_groups;
+<span class="hljs-keyword">namespace</span> ptx = cuda::ptx;
+
+<span class="hljs-function">__global__
+<span class="hljs-type">void</span> <span class="hljs-title">kernel_clc_double_buffered</span><span class="hljs-params">(<span class="hljs-type">float</span>* data, <span class="hljs-type">int</span> n)</span>
+</span>{
+    __shared__ uint4    result[<span class="hljs-number">2</span>];
+    __shared__ <span class="hljs-type">uint64_t</span> bar[<span class="hljs-number">2</span>];
+    <span class="hljs-type">int</span> phase[<span class="hljs-number">2</span>] = {<span class="hljs-number">0</span>, <span class="hljs-number">0</span>};
+
+    <span class="hljs-keyword">if</span> (cg::thread_block::<span class="hljs-built_in">thread_rank</span>() == <span class="hljs-number">0</span>) {
+        ptx::<span class="hljs-built_in">mbarrier_init</span>(&amp;bar[<span class="hljs-number">0</span>], <span class="hljs-number">1</span>);
+        ptx::<span class="hljs-built_in">mbarrier_init</span>(&amp;bar[<span class="hljs-number">1</span>], <span class="hljs-number">1</span>);
+    }
+    __syncthreads();
+
+    <span class="hljs-comment">// 1. 仅执行一次的昂贵 Prologue（全局共享系数/描述符初始化）</span>
+    <span class="hljs-type">float</span> alpha = <span class="hljs-built_in">compute_scalar</span>();
+
+    <span class="hljs-comment">// 2. 预热：在进入主循环前先向 buf[0] 发射首个异步取消请求 R0</span>
+    <span class="hljs-keyword">if</span> (cg::thread_block::<span class="hljs-built_in">thread_rank</span>() == <span class="hljs-number">0</span>) {
+        cg::<span class="hljs-built_in">invoke_one</span>(cg::<span class="hljs-built_in">coalesced_threads</span>(), [&amp;]() {
+            ptx::<span class="hljs-built_in">clusterlaunchcontrol_try_cancel</span>(&amp;result[<span class="hljs-number">0</span>], &amp;bar[<span class="hljs-number">0</span>]);
+        });
+        ptx::<span class="hljs-built_in">mbarrier_arrive_expect_tx</span>(
+            ptx::sem_relaxed, ptx::scope_cta, ptx::space_shared, &amp;bar[<span class="hljs-number">0</span>], <span class="hljs-keyword">sizeof</span>(uint4));
+    }
+
+    <span class="hljs-type">int</span> bx  = blockIdx.x;
+    <span class="hljs-type">int</span> cur = <span class="hljs-number">0</span>; <span class="hljs-comment">// 当前迭代末尾要查询的缓冲区索引</span>
+
+    <span class="hljs-keyword">while</span> (<span class="hljs-literal">true</span>) {
+        <span class="hljs-type">int</span> nxt = cur ^ <span class="hljs-number">1</span>; <span class="hljs-comment">// 下一轮预取目标缓冲区索引</span>
+
+        <span class="hljs-comment">// 3. Prologue-Cancel：在尚未观测 result[cur] 之前，合法地向 nxt 发射推测取消请求</span>
+        <span class="hljs-keyword">if</span> (cg::thread_block::<span class="hljs-built_in">thread_rank</span>() == <span class="hljs-number">0</span>) {
+            ptx::<span class="hljs-built_in">fence_proxy_async_generic_sync_restrict</span>(
+                ptx::sem_acquire, ptx::space_cluster, ptx::scope_cluster);
+            cg::<span class="hljs-built_in">invoke_one</span>(cg::<span class="hljs-built_in">coalesced_threads</span>(), [&amp;]() {
+                ptx::<span class="hljs-built_in">clusterlaunchcontrol_try_cancel</span>(&amp;result[nxt], &amp;bar[nxt]);
+            });
+            ptx::<span class="hljs-built_in">mbarrier_arrive_expect_tx</span>(
+                ptx::sem_relaxed, ptx::scope_cta, ptx::space_shared, &amp;bar[nxt], <span class="hljs-keyword">sizeof</span>(uint4));
+        }
+
+        <span class="hljs-comment">// 4. 当前 Tile 核心计算（同时掩盖 cur 与 nxt 的取消往返延迟）</span>
+        <span class="hljs-type">int</span> i = bx * blockDim.x + threadIdx.x;
+        <span class="hljs-keyword">if</span> (i &lt; n)
+            data[i] *= alpha;
+
+        <span class="hljs-comment">// 5. Epilogue-Query：同步并解码 cur 槽位</span>
+        <span class="hljs-keyword">while</span> (!ptx::<span class="hljs-built_in">mbarrier_try_wait_parity</span>(ptx::sem_acquire, ptx::scope_cta, &amp;bar[cur], phase[cur]))
+        {}
+        phase[cur] ^= <span class="hljs-number">1</span>;
+
+        <span class="hljs-type">bool</span> success = ptx::<span class="hljs-built_in">clusterlaunchcontrol_query_cancel_is_canceled</span>(result[cur]);
+        <span class="hljs-keyword">if</span> (!success) {
+            <span class="hljs-comment">// 严禁在此后再发射任何新的 try_cancel，且严禁读取失败槽位的 ctaid！</span>
+            <span class="hljs-comment">// 排空在途的 nxt 异步写入事务后安全退出 CTA：</span>
+            <span class="hljs-keyword">while</span> (!ptx::<span class="hljs-built_in">mbarrier_try_wait_parity</span>(ptx::sem_acquire, ptx::scope_cta, &amp;bar[nxt], phase[nxt]))
+            {}
+            <span class="hljs-keyword">break</span>;
+        }
+
+        bx = ptx::<span class="hljs-built_in">clusterlaunchcontrol_query_cancel_get_first_ctaid_x</span>&lt;<span class="hljs-type">int</span>&gt;(result[cur]);
+
+        <span class="hljs-comment">// 释放 cur 槽位读操作给异步代理，并确保全块读完后再在下一轮覆写 cur</span>
+        ptx::<span class="hljs-built_in">fence_proxy_async_generic_sync_restrict</span>(
+            ptx::sem_release, ptx::space_shared, ptx::scope_cluster);
+        __syncthreads();
+
+        cur = nxt;
+    }
+}
+</code></pre>
+<div class="callout"><p><strong>关键细节检查 — 退出前的在途事务排空：</strong><br>
+在双缓冲模式下，当 <code>result[cur]</code> 观测到失败准备退出时，此前发射的推测请求 <code>try_cancel(&amp;result[nxt], &amp;bar[nxt])</code> 仍可能处于硬件在途（in-flight）状态。若不等待 <code>bar[nxt]</code> 完成就退出，虽然硬件规范通常要求或建议保持共享内存生命周期有效直到异步事务完成，显式执行一次 <code>mbarrier_try_wait_parity(..., &amp;bar[nxt], phase[nxt])</code> 可以彻底杜绝退出竞态；但切记<strong>绝对不要在 <code>!success</code> 分支里再次调用 <code>try_cancel</code> 或对 <code>result[cur]</code> 调用 <code>get_first_ctaid_*</code></strong>！另外，即便 <code>result[nxt]</code> 碰巧成功了（例如极端并发下 CWD 在极短窗口内状态变化，或更常见的是双双失败），由于已经观测到 <code>result[cur]</code> 失败，严格遵循“观测失败即退”原则，绝不继续循环。实际上在严格 FIFO 语义下，只要观察到一次失败就应当立即排空并退出——或者在更精细的实现中检查 <code>is_canceled(result[nxt])</code> 决定是否补做那最后一块再退出（但绝对不能再发新请求）。</p>
+</div>
+<h2 id="5-工程避坑与-ub-排查清单">5. 工程避坑与 UB 排查清单</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">陷阱编号</th>
+<th style="text-align:left">典型错误写法</th>
+<th style="text-align:left">触发后果</th>
+<th style="text-align:left">正确修复方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>UB #1</strong></td>
+<td style="text-align:left">看到 <code>is_canceled == false</code> 后，再试一次 <code>try_cancel</code>（试图“重试”）</td>
+<td style="text-align:left"><strong>未定义行为（UB）</strong>，可能导致硬件状态机卡死或非法响应</td>
+<td style="text-align:left">只要观测到任意一次取消失败，严禁再向硬件提交新的取消请求</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>UB #2</strong></td>
+<td style="text-align:left">先调用 <code>get_first_ctaid_x(result)</code> 再检查 <code>if (!is_canceled(result)) break;</code></td>
+<td style="text-align:left"><strong>未定义行为（UB）</strong>，提取到垃圾坐标甚至触发硬件异常</td>
+<td style="text-align:left">必须严格以 <code>if (is_canceled(result))</code> 守卫所有 <code>get_first_ctaid_*</code> 调用</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Race #3</strong></td>
+<td style="text-align:left">循环中省略 <code>__syncthreads()</code> 或省略 <code>fence_proxy_async_generic_sync_restrict</code></td>
+<td style="text-align:left">慢速 warp 尚未读完第 $k$ 轮 <code>result</code>，rank 0 发起的第 $k+1$ 轮异步写就覆盖了共享内存（WAR 竞争），导致同一 CTA 内不同 warp 计算不同 <code>bx</code></td>
+<td style="text-align:left">读完后所有线程执行 <code>sem_release</code> 代理栅栏 + <code>__syncthreads()</code>（或 <code>cluster_group::sync()</code>），发起前 rank 0 执行 <code>sem_acquire</code> 代理栅栏</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Hang #4</strong></td>
+<td style="text-align:left">Cluster 模式下漏掉 <code>fence_mbarrier_init(sem_release, scope_cluster)</code> 或误用 <code>scope_cta</code></td>
+<td style="text-align:left">多播响应到达远端 CTA 时，远端 <code>mbarrier</code> 初始化尚不可见或作用域不匹配，导致<strong>永久死锁（Hang）</strong></td>
+<td style="text-align:left">初始化后立即调用 <code>fence_mbarrier_init(..., scope_cluster)</code> + <code>cluster_group::sync()</code>，且全部屏障操作统一使用 <code>scope_cluster</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Bug #5</strong></td>
+<td style="text-align:left">2D/3D Cluster 窃取后只加了 <code>x</code> 方向偏移，忘记 <code>y</code>/<code>z</code> 方向偏移，或忘记给 <code>result</code> 加上 <code>block_index()</code></td>
+<td style="text-align:left">簇内多个 CTA 重复处理同一切片，遗漏其余子块，计算结果静默出错</td>
+<td style="text-align:left">按实际 Cluster 维度逐轴叠加：<code>bx += block_index().x; by += block_index().y;</code></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Perf #6</strong></td>
+<td style="text-align:left">未使用 <code>cg::invoke_one(cg::coalesced_threads(), ...)</code> 或让多个线程并发调用 <code>try_cancel</code></td>
+<td style="text-align:left">编译器生成 32 路剥离循环；多线程并发提交导致单个 CTA 一次窃取多个块并破坏单缓冲指针</td>
+<td style="text-align:left">严格限定单个 CTA/Cluster 仅由 <code>rank == 0</code> 线程在 <code>invoke_one</code> 内发起请求</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="6-深度推导与实战自测题">6. 深度推导与实战自测题</h2>
+<details class="problem-details"><summary>自测题 1：Blackwell 148-SM 变长负载定量建模与 Green Context 抢占分析</summary><div class="details-body"><p><strong>题目背景</strong>：
+假设你在一颗配备 $S = 148$ 个 SM 的 Blackwell GPU 上部署一个 MoE + 变长稀疏计算核函数，单 SM 驻留占用率为 $O = 1$ 个 CTA（因此全卡最大并发块数 $W_{\text{max}} = 148$）。</p>
+<ul>
+<li>总逻辑任务块数 $N = 600$；</li>
+<li>每启动一个物理 CTA，需要执行与 <code>blockIdx</code> 无关的共享表初始化序言 $T_{\text{p}} = 40\;\mu\text{s}$；</li>
+<li>单块核心计算耗时 $T_{\text{c}}$ 极度不均：其中有 40 个“热点重块”耗时 $120\;\mu\text{s}$，其余 560 个“普通轻块”耗时 $20\;\mu\text{s}$；</li>
+<li>假设一次硬件 CLC 异步取消往返延迟为 $L_{\text{CLC}} = 1.5\;\mu\text{s}$。</li>
+</ul>
+<p>请定量分析并回答以下三个问题：</p>
+<ol>
+<li>若所有块耗时均按平均值计算，<strong>Fixed-Grid</strong> 相比 <strong>CLC</strong> 在序言计算上多付出了多少倍冗余工作量？且 Fixed-Grid 面临怎样的波次量化（Wave Quantization）效率？</li>
+<li>若这 40 个热点重块恰好以步长 148 分布在索引 <code>0, 148, 296, 444</code> 及相邻同余位置（导致某个 SM 静态分到 4 个重块），请对比 <strong>Static Persistent（<code>tile += 148</code>）</strong> 与 <strong>Hardware CLC</strong> 的端到端耗时差距，并判断单缓冲 CLC 是否能完全隐藏 $L_{\text{CLC}}$？</li>
+<li>在推理服务多租户场景中，该核函数运行在分配了 100 个 SM 的 <strong>Green Context</strong> 中，同时一个延迟敏感的高优先级小核函数在 $t = 80\;\mu\text{s}$ 时到达同一 GPU。对比 <strong>Software Atomic Work Queue</strong> 与 <strong>Hardware CLC</strong> 在此场景下的行为差异。</li>
+</ol>
+<hr>
+<p><strong>参考解答</strong>：</p>
+<ol>
+<li>
+<p><strong>序言摊销与波次量化计算</strong>：</p>
+<ul>
+<li>在全卡 $W_{\text{max}} = 148$ 并发下：
+<ul>
+<li><strong>Fixed-Grid</strong> 启动 $N = 600$ 个物理 CTA，波次数 $K = \lceil 600 / 148 \rceil = 5$ 波，第 5 波仅使用 $600 - 4 \times 148 = 8$ 个 SM。波次利用率为：
+\[\eta_{\text{wave}} = \frac{600}{148 \times 5} \approx 81.1\%\]
+总序言计算工作量为 $600 \times 40\;\mu\text{s}$，关键路径上每个 SM 串行经历 5 次序言，耗时 $5 \times 40 = 200\;\mu\text{s}$。</li>
+<li><strong>CLC</strong> 仅启动首批 $148$ 个物理 CTA 执行序言，其余 $452$ 块通过工作窃取复用。序言总计算量下降倍数为：
+\[R_{\text{prologue}} = \frac{600}{148} \approx 4.05\times\]
+关键路径上序言开销从 $200\;\mu\text{s}$ 锐减至 $40\;\mu\text{s}$（仅单次执行）。</li>
+</ul>
+</li>
+</ul>
+</li>
+<li>
+<p><strong>负载不均衡 Makespan 对比与延迟隐藏校验</strong>：</p>
+<ul>
+<li>总有效计算工作量：
+\[W_{\text{tot}} = 40 \times 120 + 560 \times 20 = 4800 + 11200 = 16000\;\mu\text{s}\]</li>
+<li><strong>Static Persistent（<code>tile += 148</code>）</strong>：
+最不幸的 SM 分到 4 个重块（索引 0, 148, 296, 444），再加上 1 次序言：
+\[T_{\text{static}} = 40 + 4 \times 120 = 520\;\mu\text{s}\]
+（而理想全卡均摊计算仅需 $16000 / 148 \approx 108.1\;\mu\text{s}$，严重退化超过 $3.5\times$！）</li>
+<li><strong>Hardware CLC</strong>：
+依据动态工作窃取列表调度上界（$t_{\max} = 120\;\mu\text{s}$）：
+\[T_{\text{CLC}} \le T_{\text{p}} + \frac{W_{\text{tot}} - t_{\max}}{W_{\text{max}}} + t_{\max} = 40 + \frac{16000 - 120}{148} + 120 \approx 267.3\;\mu\text{s}\]
+实际上，若重块在早期被窃取执行（而不是拖到最末尾），其余 SM 在重块执行期间可持续消化轻块，实际耗时接近下界 $40 + \max(108.1, 120) = 160\;\mu\text{s}$，相比 Static Persistent 加速 <strong>$2\times \sim 3.25\times$</strong>！</li>
+<li><strong>延迟隐藏判断</strong>：即便是最短的轻块，其耗时 $T_{\text{c,min}} = 20\;\mu\text{s} \gg L_{\text{CLC}} = 1.5\;\mu\text{s}$，因此单缓冲 Prologue-Cancel / Epilogue-Query 模式即可实现 <strong>100% 取消延迟隐藏</strong>（除第一轮外几乎零暴露延迟）。</li>
+</ul>
+</li>
+<li>
+<p><strong>Green Context 弹性与高优先级抢占行为对比</strong>：</p>
+<ul>
+<li><strong>Software Atomic Work Queue</strong>：若代码按全卡硬编码启动 <code>&lt;&lt;&lt;148, block&gt;&gt;&gt;</code>，在仅分到 100 个 SM 的 Green Context 中会产生 48 个排队等待的“假持久化”块，且先占住 100 个 SM 的 CTA 直到软件计数器跑到 600 才会退出，导致 $t = 80\;\mu\text{s}$ 到达的高优先级核函数被迫阻塞等待整个长尾核函数执行完毕。</li>
+<li><strong>Hardware CLC</strong>：核函数以完整逻辑网格 <code>&lt;&lt;&lt;600, block&gt;&gt;&gt;</code> 启动，硬件 CWD 自动识别当前 Green Context 仅有 100 个可用 SM，仅发射 100 个物理 CTA 并发窃取；当 $t = 80\;\mu\text{s}$ 高优先级核函数到达时，CWD 立即让后续的 <code>try_cancel</code> 返回 <code>is_canceled == false</code>，100 个活跃 CTA 在完成手头当前 tile（轻块仅需至多 $20\;\mu\text{s}$）后立刻退出让出 SM 给高优先级任务，待高优先级任务结束后再无缝恢复剩余未取消块的调度。</li>
+</ul>
+</li>
+</ol>
+</div></details>
+<details class="problem-details"><summary>自测题 2：审计并修复一个存在 4 处致命缺陷的 2×2 Cluster CLC 核函数</summary><div class="details-body"><p><strong>题目</strong>：某工程师试图将官方的 1D Cluster 示例改写为 2D 网格上的 <code>__cluster_dims__(2, 2, 1)</code> 簇启动控制核函数，并加入了“失败重试一次”的防御逻辑。请找出下面代码中的 <strong>4 处致命 Bug（含 UB、死锁与数据错误）</strong> 并给出完整修正方案。</p>
+<pre><code class="hljs language-cpp">__global__ __cluster_dims__(<span class="hljs-number">2</span>, <span class="hljs-number">2</span>, <span class="hljs-number">1</span>)
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">buggy_cluster_clc</span><span class="hljs-params">(<span class="hljs-type">float</span>* mat, <span class="hljs-type">int</span> rows, <span class="hljs-type">int</span> cols)</span>
+</span>{
+    __shared__ uint4 result;
+    __shared__ <span class="hljs-type">uint64_t</span> bar;
+    <span class="hljs-type">int</span> phase = <span class="hljs-number">0</span>;
+
+    <span class="hljs-keyword">if</span> (cg::thread_block::<span class="hljs-built_in">thread_rank</span>() == <span class="hljs-number">0</span>) {
+        ptx::<span class="hljs-built_in">mbarrier_init</span>(&amp;bar, <span class="hljs-number">1</span>);
+        <span class="hljs-comment">// [线索 A] 初始化后缺少什么？</span>
+    }
+
+    <span class="hljs-type">int</span> bx = blockIdx.x;
+    <span class="hljs-type">int</span> by = blockIdx.y;
+
+    <span class="hljs-keyword">while</span> (<span class="hljs-literal">true</span>) {
+        cg::cluster_group::<span class="hljs-built_in">sync</span>();
+
+        <span class="hljs-keyword">if</span> (cg::cluster_group::<span class="hljs-built_in">thread_rank</span>() == <span class="hljs-number">0</span>) {
+            ptx::<span class="hljs-built_in">fence_proxy_async_generic_sync_restrict</span>(
+                ptx::sem_acquire, ptx::space_cluster, ptx::scope_cluster);
+            cg::<span class="hljs-built_in">invoke_one</span>(cg::<span class="hljs-built_in">coalesced_threads</span>(), [&amp;]() {
+                ptx::<span class="hljs-built_in">clusterlaunchcontrol_try_cancel_multicast</span>(&amp;result, &amp;bar);
+            });
+        }
+
+        <span class="hljs-keyword">if</span> (cg::thread_block::<span class="hljs-built_in">thread_rank</span>() == <span class="hljs-number">0</span>)
+            ptx::<span class="hljs-built_in">mbarrier_arrive_expect_tx</span>(
+                ptx::sem_relaxed, ptx::scope_cta, ptx::space_shared, &amp;bar, <span class="hljs-keyword">sizeof</span>(uint4)); <span class="hljs-comment">// [线索 B]</span>
+
+        <span class="hljs-built_in">process_tile</span>(mat, bx, by, rows, cols);
+
+        <span class="hljs-keyword">while</span> (!ptx::<span class="hljs-built_in">mbarrier_try_wait_parity</span>(
+            ptx::sem_acquire, ptx::scope_cta, &amp;bar, phase)) {} <span class="hljs-comment">// [线索 B]</span>
+        phase ^= <span class="hljs-number">1</span>;
+
+        <span class="hljs-comment">// [线索 C] 解码顺序与失败重试</span>
+        bx = ptx::<span class="hljs-built_in">clusterlaunchcontrol_query_cancel_get_first_ctaid_x</span>&lt;<span class="hljs-type">int</span>&gt;(result);
+        by = ptx::<span class="hljs-built_in">clusterlaunchcontrol_query_cancel_get_first_ctaid_y</span>&lt;<span class="hljs-type">int</span>&gt;(result);
+        <span class="hljs-type">bool</span> ok = ptx::<span class="hljs-built_in">clusterlaunchcontrol_query_cancel_is_canceled</span>(result);
+        <span class="hljs-keyword">if</span> (!ok) {
+            <span class="hljs-comment">// 试图在失败后重试一次：</span>
+            <span class="hljs-keyword">if</span> (cg::cluster_group::<span class="hljs-built_in">thread_rank</span>() == <span class="hljs-number">0</span>) {
+                cg::<span class="hljs-built_in">invoke_one</span>(cg::<span class="hljs-built_in">coalesced_threads</span>(), [&amp;]() {
+                    ptx::<span class="hljs-built_in">clusterlaunchcontrol_try_cancel_multicast</span>(&amp;result, &amp;bar);
+                });
+            }
+            <span class="hljs-keyword">break</span>;
+        }
+
+        <span class="hljs-comment">// [线索 D] 簇内偏移</span>
+        bx += cg::cluster_group::<span class="hljs-built_in">block_index</span>().x;
+
+        ptx::<span class="hljs-built_in">fence_proxy_async_generic_sync_restrict</span>(
+            ptx::sem_release, ptx::space_shared, ptx::scope_cluster);
+    }
+}
+</code></pre>
+<hr>
+<p><strong>逐项诊断与修复方案</strong>：</p>
+<ol>
+<li>
+<p><strong>Bug 1（线索 A — 缺少簇级 <code>mbarrier</code> 初始化栅栏，可能死锁）</strong>：</p>
+<ul>
+<li><strong>原因</strong>：在 Cluster 模式下，<code>try_cancel_multicast</code> 会由跨 CTA 的异步多播事务写入并更新簇内所有 CTA 的本地 <code>bar</code>。若 <code>mbarrier_init(&amp;bar, 1)</code> 后缺少 <code>ptx::fence_mbarrier_init(ptx::sem_release, ptx::scope_cluster);</code>，则其他 CTA 发起的集群级多播事务可能观测到尚未发布初始化完成的 <code>mbarrier</code>，引发死锁或未定义状态。</li>
+<li><strong>修复</strong>：在 <code>ptx::mbarrier_init(&amp;bar, 1);</code> 之后立即补上 <code>ptx::fence_mbarrier_init(ptx::sem_release, ptx::scope_cluster);</code>。</li>
+</ul>
+</li>
+<li>
+<p><strong>Bug 2（线索 B — <code>mbarrier</code> 同步作用域误用 <code>scope_cta</code>，导致多播同步失效/死锁）</strong>：</p>
+<ul>
+<li><strong>原因</strong>：<code>mbarrier_arrive_expect_tx</code> 和 <code>mbarrier_try_wait_parity</code> 均错误地使用了 <code>ptx::scope_cta</code>。多播取消请求的完成信号来自集群作用域的异步代理，必须使用 <strong><code>ptx::scope_cluster</code></strong>。</li>
+<li><strong>修复</strong>：将两处的 <code>ptx::scope_cta</code> 全部替换为 <code>ptx::scope_cluster</code>。</li>
+</ul>
+</li>
+<li>
+<p><strong>Bug 3（线索 C — 两重未定义行为 UB：先读坐标再判成功 + 观测失败后重试提交）</strong>：</p>
+<ul>
+<li><strong>原因 1</strong>：在检查 <code>is_canceled(result)</code> 之前就调用 <code>get_first_ctaid_x/y(result)</code>，一旦取消失败即构成对失败结果提取索引的 <strong>UB</strong>。</li>
+<li><strong>原因 2</strong>：在观测到 <code>!ok</code>（失败）后又调用了一次 <code>try_cancel_multicast</code>，直接违反 4.14.1.2 节的“观测失败后严禁再次提交取消请求”铁律，构成 <strong>UB</strong>（且未等待即 <code>break</code> 退出还会造成野写入）。</li>
+<li><strong>修复</strong>：先解码 <code>bool ok = ptx::clusterlaunchcontrol_query_cancel_is_canceled(result);</code>，若 <code>!ok</code> 则<strong>立即 <code>break</code></strong>，切勿重试，也不得调用 <code>get_first_ctaid_*</code>。</li>
+</ul>
+</li>
+<li>
+<p><strong>Bug 4（线索 D — 2D 簇遗漏 Y 轴局部块偏移，导致静默数据错误）</strong>：</p>
+<ul>
+<li><strong>原因</strong>：核函数配置为 <code>__cluster_dims__(2, 2, 1)</code>，硬件返回的 <code>get_first_ctaid_{x,y}</code> 仅代表被取消簇的 <code>{0, 0, 0}</code> 原点块。代码只加了 <code>block_index().x</code>，漏掉了 <code>by += cg::cluster_group::block_index().y;</code>，导致簇内 <code>y=0</code> 与 <code>y=1</code> 的两对 CTA 重复计算同一行瓦片，而 <code>y+1</code> 行瓦片彻底丢失！</li>
+<li><strong>修复</strong>：同时叠加 X 与 Y 轴偏移：<pre><code class="hljs language-cpp">bx = ptx::<span class="hljs-built_in">clusterlaunchcontrol_query_cancel_get_first_ctaid_x</span>&lt;<span class="hljs-type">int</span>&gt;(result)
+     + cg::cluster_group::<span class="hljs-built_in">block_index</span>().x;
+by = ptx::<span class="hljs-built_in">clusterlaunchcontrol_query_cancel_get_first_ctaid_y</span>&lt;<span class="hljs-type">int</span>&gt;(result)
+     + cg::cluster_group::<span class="hljs-built_in">block_index</span>().y;
+</code></pre>
+</li>
+</ul>
+</li>
+</ol>
+</div></details>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../04-13-async-copies/"><span class="pager-dir">← 上一节 (4.13)</span><span class="pager-title">4.13 异步拷贝与 TMA</span></a>
+        <a class="pager-card next" href="../04-15-l2-cache-control/"><span class="pager-dir">下一节 (4.15) →</span><span class="pager-title">4.15 L2 缓存持久化控制</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#1-全栈定位与-blackwell-硬件工作窃取数据通路">1. 全栈定位与 Blackwell 硬件工作窃取数据通路</a></li><li class="toc-h2"><a href="#2-四大任务调度范式全景对比与数学建模">2. 四大任务调度范式全景对比与数学建模</a></li><li class="toc-h3"><a href="#21-核心系统特性横向对比矩阵">2.1 核心系统特性横向对比矩阵</a></li><li class="toc-h3"><a href="#22-关键性能瓶颈的定量推导">2.2 关键性能瓶颈的定量推导</a></li><li class="toc-h2"><a href="#3-底层-ptx-指令与-async-proxy-内存模型深解">3. 底层 PTX 指令与 Async Proxy 内存模型深解</a></li><li class="toc-h3"><a href="#31-libcu-api-与底层-ptx-isa-的精确对应">3.1 libcu++ API 与底层 PTX ISA 的精确对应</a></li><li class="toc-h3"><a href="#32-为什么必须使用-cginvokeonecgcoalescedthreads">3.2 为什么必须使用 cg::invoke_one(cg::coalesced_threads(), ...)？</a></li><li class="toc-h3"><a href="#33-严密拆解-async-proxy-与-generic-proxy-双向栅栏">3.3 严密拆解 Async Proxy 与 Generic Proxy 双向栅栏</a></li><li class="toc-h3"><a href="#34-single-cta-cancel-vs-multi-cta-cluster-cancel-逐项对比">3.4 Single-CTA Cancel vs Multi-CTA Cluster Cancel 逐项对比</a></li><li class="toc-h2"><a href="#4-隐藏调度延迟prologue-cancel-epilogue-query-单缓冲与双缓冲流水线">4. 隐藏调度延迟：Prologue-Cancel / Epilogue-Query 单缓冲与双缓冲流水线</a></li><li class="toc-h3"><a href="#41-单缓冲重叠官方教程模式prologue-cancel-epilogue-query">4.1 单缓冲重叠（官方教程模式：Prologue-Cancel / Epilogue-Query）</a></li><li class="toc-h3"><a href="#42-双缓冲异步预取重叠double-buffered-prologue-cancel-epilogue-query">4.2 双缓冲异步预取重叠（Double-Buffered Prologue-Cancel / Epilogue-Query）</a></li><li class="toc-h2"><a href="#5-工程避坑与-ub-排查清单">5. 工程避坑与 UB 排查清单</a></li><li class="toc-h2"><a href="#6-深度推导与实战自测题">6. 深度推导与实战自测题</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../../assets/app.js"></script>
+  <script src="../../assets/widgets.js"></script>
+</body>
+</html>

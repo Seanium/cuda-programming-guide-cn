@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3.2 高级内核编程（Advanced Kernel Programming） · 交互精学版 · CUDA Programming Guide</title>
+  <meta name="description" content="Thread Block Clusters、Distributed Shared Memory、Warp 级原语与异步屏障" />
+  <link rel="stylesheet" href="../../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>交互精学版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="./" class="active">交互精学版</a>
+        <a href="../../03-02-advanced-kernel-programming/" class="">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link active" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">3.2 · 交互精学版</div>
+        <h1 class="chapter-title">3.2 高级内核编程（Advanced Kernel Programming）</h1>
+        <p class="chapter-subtitle">Thread Block Clusters、Distributed Shared Memory、Warp 级原语与异步屏障</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../../03-02-advanced-kernel-programming/">切换至完整译文版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>第 3.2 节是从“写出功能正确的 CUDA 核函数”跨越到“榨干 SM 计算、片上存储与异步搬运硬件吞吐”的分水岭。在基础 CUDA 编程中，线程块内的并行被抽象为独立的标量线程与粗粒度的 <code>__syncthreads()</code>；而在现代 NVIDIA GPU（Ampere / Hopper / Blackwell）上，决定核函数能否逼近 Roofline 硬件上限的核心，在于是否精准驾驭 <strong>SIMT 线程束执行模型、SM 硬件多线程资源切分、线程作用域与一致性域、线程块簇（Cluster）分布式共享内存（DSMEM）以及片上异步代理（Async Proxy）数据通路</strong>。</p>
+<h2 id="全局学习地图32-节在-gpu-性能栈中的位置">全局学习地图：3.2 节在 GPU 性能栈中的位置</h2>
+<p>下表梳理了本章全部硬件机制所瞄准的核心瓶颈，以及对应的软件抽象与底层指令：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>核心硬件瓶颈</th>
+<th>对应章节与硬件机制</th>
+<th>关键 CUDA API / PTX 原语</th>
+<th>工程优化收益</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>分支发散、Warp 内通信开销与旧式锁步假设失效</td>
+<td>3.2.2.1 SIMT 与独立线程调度（CC 7.0+）+ Warp 级原语</td>
+<td><code>__syncwarp()</code>, <code>__shfl_xor_sync()</code>, <code>__ballot_sync()</code>, <code>__match_any_sync()</code></td>
+<td>消除 Shared Memory 归约往返与 Bank Conflict，兼容子 Warp 重汇聚</td>
+</tr>
+<tr>
+<td>SM 占用率受寄存器/共享内存限制与寄存器溢出</td>
+<td>3.2.2.2 硬件多线程 + 3.2.6 L1/SMEM 配比 + <code>__launch_bounds__</code></td>
+<td><code>__launch_bounds__</code>, <code>cudaFuncSetAttribute</code>, <code>cuda::arch_traits_for</code></td>
+<td>平衡延迟隐藏（Active Warps）与单线程寄存器压力（Local Mem Spill）</td>
+</tr>
+<tr>
+<td>跨块通信被迫穿透 L2 缓存导致高延迟与带宽争用</td>
+<td>3.2.3 线程作用域 + Hopper 线程块簇与 DSMEM</td>
+<td><code>__cluster_dims__</code>, <code>cluster.map_shared_rank()</code>, <code>STAS</code>, TMA 组播</td>
+<td>经由 GPC 内 SM-to-SM 专用网络直达远端 SMEM，绕开 L2 往返</td>
+</tr>
+<tr>
+<td>全局到共享内存搬运占用寄存器并阻塞计算流</td>
+<td>3.2.2.3 异步代理 + 3.2.4 异步屏障/流水线 + 3.2.5 异步拷贝</td>
+<td><code>cuda::barrier</code>, <code>cuda::pipeline</code>, <code>LDGSTS</code>, <code>TMA</code>, <code>fence.proxy.async</code></td>
+<td>旁路寄存器文件、解耦搬运与计算、构建多级双/多缓冲流水线</td>
+</tr>
+<tr>
+<td>过度同步导致 L1 刷新与全设备屏障开销</td>
+<td>3.2.3 线程作用域 + 3.2.4.1 作用域原子操作</td>
+<td><code>cuda::atomic&lt;T, scope&gt;</code>, <code>__nv_atomic_*</code></td>
+<td>将一致性点精确收缩至 L1（<code>.cta</code>）或 L2（<code>.cluster</code>/<code>.gpu</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<hr>
+<h2 id="一simt独立线程调度与-warp-级原语深度剖析">一、SIMT、独立线程调度与 Warp 级原语深度剖析</h2>
+<h3 id="11-从隐式锁步到独立线程调度volta-cc-70">1.1 从隐式锁步到独立线程调度（Volta CC 7.0+）</h3>
+<p>理解 SM 执行模型的第一原则是：<strong>SM 是按序发射（in-order issue）、无分支预测、无推测执行的微架构</strong>。SM 用海量 Warp 的零开销硬件上下文切换来隐藏指令延迟，而非像 CPU 那样消耗芯片面积构建复杂的乱序重排缓冲区（ROB）和分支预测器。</p>
+<p>在 <strong>CC &lt; 7.0（Pascal 及之前）</strong> 与 <strong>CC &gt;= 7.0（Volta 及之后）</strong> 之间，Warp 的微架构发生了根本变化：</p>
+<pre><code class="hljs language-text">[CC &lt; 7.0: 共享 PC + 同步栈模型]                 [CC &gt;= 7.0: 独立线程调度 ITS 模型]
++---------------------------------------+       +-------------------------------------------+
+| Warp (32 threads)                     |       | Warp (32 threads)                         |
+|  - 单个共享 PC                        |       |  - 每线程独立 PC_0 ... PC_31              |
+|  - 单个 Active Mask (32-bit)          |       |  - 每线程独立 Call Stack &amp; Execution State |
+|  - 分支发散必须按栈序串行至汇聚点      |       |  - 硬件 Schedule Optimizer 动态重聚活动线程 |
++---------------------------------------+       +-------------------------------------------+
+  后果：同一 Warp 内线程 A 持锁、线程 B 自旋        优势：可按单线程粒度 yield，细粒度锁不再死锁
+        → A 无法推进释放锁 → 必然死锁               风险：隐式 warp-synchronous 代码在子 Warp
+                                                         未汇聚时读取到陈旧数据 → 必须 __syncwarp()
+</code></pre>
+<div class="callout"><p><strong>工程要点（3.2.2.1.1 关键陷阱）</strong>：</p>
+<ol>
+<li>在 Volta 及更新架构上，<strong>绝不要假设同一 Warp 内的 32 个线程在分支之后会自动立即重新锁步</strong>。任何依赖同 Warp 线程间共享内存数据可见性的无 <code>__syncthreads()</code> 代码，都必须显式插入 <code>__syncwarp(mask)</code>。</li>
+<li>同 Warp 多线程对同一地址执行<strong>非原子写</strong>时，最终胜出线程未定义，且串行化写入次数随架构变化；而<strong>原子写</strong>保证每一次读-改-写都被串行化执行，仅执行先后顺序未定义。</li>
+<li>当编译器生成的 SASS 仍无法满足极致需求（如需要特定修饰符的 <code>mbarrier</code>、TMA 或 <code>wgmma</code> 指令）时，3.2.1 节给出了两条路径：优先选用类型安全的 <strong><code>cuda::ptx</code>（libcu++）</strong>，仅在极少数无封装场景下才退回到<strong>内联 PTX（Inline PTX）</strong>。</li>
+</ol>
+</div>
+<h3 id="12-warp-级原语与蝶形归约shflxorsyncvs-共享内存归约">1.2 Warp 级原语与蝶形归约（<code>__shfl_xor_sync</code>）vs 共享内存归约</h3>
+<p>既然同一 Warp 内的 32 个线程常驻同一个 SM 子分区（SM Sub-partition）并共享相同的发射流水线，线程间交换数据时完全没有必要先经由 Shared Memory（<code>STS</code> 写共享内存 → <code>__syncthreads()</code> → <code>LDS</code> 读共享内存）。CUDA 提供了基于 Warp 内部交换网络（Shuffle Crossbar / Collect Unit）的 <strong>Warp 级原语（Warp-Level Primitives）</strong>：</p>
+<ul>
+<li><strong><code>__shfl_sync</code> / <code>__shfl_up_sync</code> / <code>__shfl_down_sync</code> / <code>__shfl_xor_sync</code></strong>：在活跃掩码 <code>mask</code> 指定的线程之间直接交换寄存器值，延迟极低且不消耗任何 Shared Memory。</li>
+<li><strong><code>__ballot_sync(mask, predicate)</code></strong>：将每个参与线程的布尔谓词收集为一个 32 位位掩码（第 $i$ 位对应 lane $i$），单条指令完成 Warp 级投票。</li>
+<li><strong><code>__match_any_sync(mask, value)</code> / <code>__match_all_sync(mask, value, &amp;pred)</code>（CC 7.0+）</strong>：找出 Warp 内拥有相同 <code>value</code> 的线程集合，返回其 32 位掩码——非常适合实现 <strong>Warp 聚合原子操作（Warp-Aggregated Atomics）</strong>，将多个同地址全局原子加合并为单次原子操作。</li>
+</ul>
+<p>以最经典的 <strong>Warp 蝶形归约（Butterfly Reduction）</strong> 为例，使用 <code>__shfl_xor_sync(0xffffffff, val, offset)</code> 时，每一步将当前 <code>lane_id</code> 与 <code>lane_id ^ offset</code> 配对交换并累加。对于 32 个线程，仅需 $\log_2 32 = 5$ 步，且<strong>结束后全部 32 个线程均同时持有完整的归约结果</strong>（相比 <code>__shfl_down_sync</code> 仅 lane 0 持有最终结果，蝶形归约自带全 Warp 广播属性）：</p>
+<pre><code class="hljs language-text">Warp Butterfly Reduction (示意前 8 个 Lane，完整 Warp 从 offset=16 开始共 5 轮)
+
+Lane:     0     1     2     3     4     5     6     7
+Init:    v0    v1    v2    v3    v4    v5    v6    v7
+          \   /       \   /       \   /       \   /
+offset=1   X           X           X           X        lane ^ 1 互换相加
+          /   \       /   \       /   \       /   \
+         s01   s01   s23   s23   s45   s45   s67   s67
+          \     \   /     /       \     \   /     /
+offset=2   \     \ /     /         \     \ /     /      lane ^ 2 互换相加
+            \   / \     /           \   / \     /
+           s0..3 s0..3 s0..3 s0..3 s4..7 s4..7 s4..7 s4..7
+            \       \       \   /       /       /
+offset=4     ========= 跨半组互换相加 ==========         lane ^ 4 互换相加
+            \       /       /   \       \       /
+Result:   [s0..7 在全部 Lane 中同时就绪，无需额外广播]
+</code></pre>
+<p>下表从硬件微架构维度定量对比 <strong>Warp Shuffle 蝶形归约</strong> 与 <strong>Shared Memory 树状归约</strong>（处理单 Warp 32 个 <code>float</code>）：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>硬件评估指标</th>
+<th>Warp Shuffle 蝶形归约 (<code>__shfl_xor_sync</code>)</th>
+<th>Shared Memory 树状归约</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>核心数据通路</td>
+<td>寄存器文件 → Warp Shuffle Crossbar → 寄存器文件</td>
+<td>寄存器 → <code>STS</code> → SMEM Bank → 屏障 → <code>LDS</code> → 寄存器</td>
+</tr>
+<tr>
+<td>关键指令数（32 元素）</td>
+<td>5 条 <code>SHFL.SYNC.BFLY</code> + 5 条 <code>FADD</code>（共 10 条）</td>
+<td>1 次初始 <code>STS</code> + 5 轮（<code>LDS</code> + <code>FADD</code> + <code>STS</code> + <code>__syncwarp</code>）</td>
+</tr>
+<tr>
+<td>共享内存占用</td>
+<td><strong>0 Bytes</strong></td>
+<td>至少 $32 \times 4 = 128$ Bytes（无 Bank Conflict 排布）</td>
+</tr>
+<tr>
+<td>同步开销</td>
+<td>内置于 <code>SHFL.SYNC</code> 的掩码汇聚（无额外屏障指令）</td>
+<td>每轮需 <code>__syncwarp()</code> 或 <code>__syncthreads()</code> 保证 SMEM 可见性</td>
+</tr>
+<tr>
+<td>单轮延迟（典型 SM）</td>
+<td>Shuffle 吞吐高，延迟通常低于 SMEM 往返（约 15–22 周期内完成流水重叠）</td>
+<td><code>STS</code> + 屏障 + <code>LDS</code>（约 25–35+ 周期，且受 SMEM 仲裁器争用影响）</td>
+</tr>
+<tr>
+<td>寄存器开销</td>
+<td>仅需 1–2 个工作寄存器（极低）</td>
+<td>需额外维护共享内存偏移指针寄存器 + 临时加载寄存器</td>
+</tr>
+<tr>
+<td>适用范围</td>
+<td>严格限于单个 Warp（32 线程）内部</td>
+<td>跨 Warp（同一 Thread Block 内至多 1024 线程）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>工程实战代码：Warp 蝶形归约 + <code>__match_any_sync</code> 聚合原子加</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda_runtime.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cstdint&gt;</span></span>
+
+<span class="hljs-comment">// 1. 全 Warp 蝶形归约：全部 32 个 lane 同时得到总和</span>
+<span class="hljs-function">__device__ __forceinline__ <span class="hljs-type">float</span> <span class="hljs-title">warp_allreduce_sum</span><span class="hljs-params">(<span class="hljs-type">float</span> val)</span> </span>{
+    <span class="hljs-keyword">constexpr</span> <span class="hljs-type">unsigned</span> FULL_MASK = <span class="hljs-number">0xffffffffu</span>;
+    <span class="hljs-meta">#<span class="hljs-keyword">pragma</span> unroll</span>
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> offset = <span class="hljs-number">16</span>; offset &gt; <span class="hljs-number">0</span>; offset &gt;&gt;= <span class="hljs-number">1</span>) {
+        val += __shfl_xor_sync(FULL_MASK, val, offset);
+    }
+    <span class="hljs-keyword">return</span> val;
+}
+
+<span class="hljs-comment">// 2. 基于 __match_any_sync 的 Warp 聚合原子加（将同目标地址的冲突原子合并为 1 次）</span>
+<span class="hljs-function">__device__ __forceinline__ <span class="hljs-type">void</span> <span class="hljs-title">warp_aggregated_atomic_add</span><span class="hljs-params">(<span class="hljs-type">int</span>* base_ptr, <span class="hljs-type">int</span> bin_idx, <span class="hljs-type">int</span> delta)</span> </span>{
+    <span class="hljs-type">unsigned</span> active = __activemask();
+    <span class="hljs-comment">// 找出当前活跃线程中所有写入相同 bin_idx 的同组掩码</span>
+    <span class="hljs-type">unsigned</span> peers  = __match_any_sync(active, bin_idx);
+    <span class="hljs-type">int</span> leader      = __ffs(peers) - <span class="hljs-number">1</span>; <span class="hljs-comment">// 选出最低有效位 lane 作为组代表</span>
+    <span class="hljs-type">int</span> lane_id     = threadIdx.x &amp; <span class="hljs-number">31</span>;
+
+    <span class="hljs-comment">// 仅在同组 peers 内做标量归约（演示用 __shfl_sync 遍历或按需归约）</span>
+    <span class="hljs-type">int</span> group_sum = <span class="hljs-number">0</span>;
+    <span class="hljs-type">unsigned</span> remaining = peers;
+    <span class="hljs-keyword">while</span> (remaining) {
+        <span class="hljs-type">int</span> src_lane = __ffs(remaining) - <span class="hljs-number">1</span>;
+        group_sum += __shfl_sync(peers, delta, src_lane);
+        remaining &amp;= (remaining - <span class="hljs-number">1</span>);
+    }
+
+    <span class="hljs-comment">// 仅由 leader 发起一次真正的原子操作，消除同 Warp 内的地址争用</span>
+    <span class="hljs-keyword">if</span> (lane_id == leader) {
+        <span class="hljs-built_in">atomicAdd</span>(&amp;base_ptr[bin_idx], group_sum);
+    }
+}
+</code></pre>
+<blockquote>
+<p><strong>注意</strong>：调用 <code>__shfl_xor_sync(0xffffffffu, ...)</code> 时，必须保证 Warp 内全部 32 个线程均到达该指令；如果之前存在线程提前 <code>return</code> 或处于条件分支内部，则不能传入 <code>0xffffffffu</code>，否则在 Volta+ 独立线程调度下会导致未定义行为或死锁。</p>
+</blockquote>
+<hr>
+<h2 id="二硬件多线程sm-资源切分与-launchbounds-权衡">二、硬件多线程、SM 资源切分与 <code>__launch_bounds__</code> 权衡</h2>
+<h3 id="21-warp-划分与-sm-驻留限制的数学公式">2.1 Warp 划分与 SM 驻留限制的数学公式</h3>
+<p>当线程块被调度到 SM 上时，硬件严格按线性线程 ID 每 32 个线程切分为一个 Warp，单块 Warp 数为：</p>
+<p>\[
+W_{\text{blk}} = \operatorname{ceil}\left(\frac{T}{W_{\text{size}}}, 1\right) = \left\lceil \frac{T}{32} \right\rceil
+\]</p>
+<figure class="book-figure"><img src="../../assets/images/warps-in-a-block.png" alt="图 22：一个线程块被划分为每组 32 个线程的 Warp（线束）。" loading="lazy" /><figcaption>图 22：一个线程块被划分为每组 32 个线程的 Warp（线束）。</figcaption></figure>
+<p><em>图 22：线程块按连续线程 ID 被硬件固定切分为每组 32 线程的 Warp。当 $T$ 不是 32 的整数倍时，最后一个 Warp 末尾存在非活动槽位，造成 SIMT 执行通道浪费。</em></p>
+<p>因为每个驻留 Warp 的寄存器上下文常驻 SM 片上寄存器文件（Register File），Warp 调度器可以在<strong>零周期切换开销</strong>下于每个时钟周期挑选就绪 Warp 发射指令。然而，单 SM 上可同时驻留的线程块数量 $B_{\text{SM}}$ 同时受限于 <strong>四道硬性资源天花板</strong>：</p>
+<p>\[
+B_{\text{SM}} = \min\!\left(
+  B_{\max},\;
+  \left\lfloor \frac{W_{\max}}{W_{\text{blk}}} \right\rfloor,\;
+  \left\lfloor \frac{R_{\text{SM}}}{R_{\text{blk}}} \right\rfloor,\;
+  \left\lfloor \frac{S_{\text{SM}}}{S_{\text{blk}}} \right\rfloor
+\right)
+\]</p>
+<p>其中：</p>
+<ul>
+<li>$B_{\max}$：单 SM 最大常驻线程块数（例如 Ampere GA100 为 32，Hopper GH100 为 32）；</li>
+<li>$W_{\max}$：单 SM 最大常驻 Warp 数（例如 A100/H100 为 64，部分消费级/Ada/L40S 为 48）；</li>
+<li>$R_{\text{SM}}$：单 SM 32 位寄存器总数（主流架构为 $65{,}536$ 个，均分在 4 个 SM Sub-partition 中，每个子分区 $16{,}384$ 个）；</li>
+<li>$R_{\text{blk}}$：单块实际占用的寄存器数。<strong>注意硬件分配粒度</strong>：单线程寄存器数会向上对齐到架构的寄存器分配粒度（例如 8 个寄存器，对齐到 Warp 级粒度为 256 个寄存器），并且按子分区切分后取整；</li>
+<li>$S_{\text{SM}}$：单 SM 已配置（Carveout）的共享内存总容量，$S_{\text{blk}}$ 为单块对齐后的静态 + 动态共享内存消耗。</li>
+</ul>
+<p>理论占用率（Theoretical Occupancy）定义为：</p>
+<p>\[
+\text{Occupancy} = \frac{B_{\text{SM}} \times W_{\text{blk}}}{W_{\max}} \in (0, 1]
+\]</p>
+<p>你可以直接使用下方的交互式占用率计算器，动态调节线程块大小、单线程寄存器数与单块共享内存大小，直观观察四大瓶颈如何随参数变化发生切换：</p>
+<div data-widget="cuda-occupancy-calc"></div>
+<h3 id="22-launchbounds-寄存器封顶-vs-寄存器溢出register-spill的真实权衡">2.2 <code>__launch_bounds__</code> 寄存器封顶 vs 寄存器溢出（Register Spill）的真实权衡</h3>
+<p>在核函数定义中，开发者可以通过 <code>__launch_bounds__</code> 向 NVCC/PTXAS 编译器提供启动约束：</p>
+<pre><code class="hljs language-cpp">__global__ <span class="hljs-type">void</span>
+__launch_bounds__(MAX_THREADS_PER_BLOCK, MIN_BLOCKS_PER_MULTIPROCESSOR)
+<span class="hljs-built_in">my_kernel</span>(...) { ... }
+</code></pre>
+<p>编译器收到这两个参数后，会立即推导出为保证至少 <code>MIN_BLOCKS_PER_MULTIPROCESSOR</code> 个块驻留 SM 所允许的<strong>单线程最大寄存器预算上限</strong> $R_{\text{cap}}$：</p>
+<p>\[
+R_{\text{cap}} = \operatorname{align\_down}\!\left(\left\lfloor \frac{R_{\text{SM}}}{\text{minBlocks} \times \lceil \text{maxThreads} / 32 \rceil \times 32} \right\rfloor,\; G_{\text{reg}}\right)
+\]</p>
+<p>其中 $G_{\text{reg}}$ 为架构的单线程寄存器分配步长（通常为 8）。例如在 $R_{\text{SM}} = 65{,}536$ 的 SM 上，若指定 <code>__launch_bounds__(256, 4)</code>，每个 SM 至少需要容纳 $4 \times 256 = 1024$ 个线程，因此编译器会将单线程寄存器硬封顶至 $R_{\text{cap}} = 65{,}536 / 1024 = 64$ 个寄存器。</p>
+<p><strong>致命权衡（Register Capping vs. Spill）：</strong>
+如果核函数活跃变量（Live Ranges）自然需要 80 个寄存器，但被 <code>__launch_bounds__</code> 强行压制到 64 个，PTXAS 只能通过以下两种手段妥协：</p>
+<ol>
+<li><strong>重计算（Rematerialization）</strong>：丢弃中间地址或偏移量，每次使用时重新用 ALU 计算（增加算术指令）；</li>
+<li><strong>寄存器溢出（Register Spilling）</strong>：将超出预算的寄存器值写入线程私有的 <strong>Local Memory</strong>（<code>STL</code> 写出、<code>LDL</code> 读回）。</li>
+</ol>
+<p>请务必牢记：<strong>Local Memory 在物理上并不是片上快速存储，而是位于设备 DRAM（Global Memory）中、经由 L1/L2 缓存的私有内存区域！</strong></p>
+<pre><code class="hljs language-text">无溢出（理想高 ILP）:   RF (1 cycle) ──► ALU / Tensor Core
+强压寄存器导致 Spill:   RF ──► STL ──► L1 Cache (~30 cyc) ──► (若被逐出) L2 (~200 cyc) ──► HBM (~400+ cyc)
+                                       ▲
+                                       └── 额外污染 L1 容量，与正常 LDG 争抢 L1 带宽！
+</code></pre>
+<div class="callout"><p><strong>工程调优决策准则（何时该用 / 不该用 <code>__launch_bounds__</code>）</strong>：</p>
+<ul>
+<li><strong>应该使用</strong>：核函数自然占用 66–70 个寄存器（仅超出 64 档位几个寄存器），导致 SM 常驻块数发生“悬崖式跌落”（例如从 4 块跌至 3 块，Occupancy 从 50% 跌至 37.5%）。此时轻微收紧至 64 寄存器往往几乎不触发溢出（或仅重计算少量地址），却能换回大幅增长的延迟隐藏能力。</li>
+<li><strong>严禁盲目压低</strong>：在 GEMM、FlashAttention 等寄存器密集型分块（Register Tiling）核函数中，单线程寄存器本身就是累加器矩阵片（Accumulator Tile）。强行压低寄存器将导致内层循环爆发大量 <code>STL</code>/<code>LDL</code> 溢出指令，L1 带宽瞬间饱和，性能反而暴跌 30%–70%。</li>
+<li><strong>诊断命令</strong>：编译时务必加上 <code>--ptxas-options=-v</code>，重点检查输出中的 <code>lmem</code> 与 <code>spill stores / spill loads</code> 字节数！只要出现明显内层循环 spill，宁可接受较低的 Occupancy（如 25%–50%）并利用高 ILP 隐藏延迟，也不要盲目追求 100% Occupancy。</li>
+</ul>
+</div>
+<h3 id="23-l1-与共享内存的统一缓存配比326">2.3 L1 与共享内存的统一缓存配比（3.2.6）</h3>
+<p>在现代 SM 上，L1 数据缓存与 Shared Memory 共享同一片物理 SRAM（<strong>统一数据缓存，Unified Data Cache</strong>）。3.2.6 节强调了三项极易踩坑的硬件控制细节：</p>
+<ol>
+<li><strong>离散档位向上取整</strong>：通过 <code>cudaFuncSetAttribute(kernel, cudaFuncAttributePreferredSharedMemoryCarveout, percent)</code> 设置的百分比，若不精确命中硬件支持档位，会<strong>向上取整到下一个更大的支持档位</strong>。例如 CC 12.0 支持 <code>{0, 8, 16, 32, 64, 100} KB</code>，请求 <code>50%</code>（50 KB）实际会分配 <strong>64 KB</strong> 给 Shared Memory，剩余留给 L1。</li>
+<li><strong><code>cudaFuncSetAttribute</code> 优于 <code>cudaFuncSetCacheConfig</code></strong>：<code>cudaFuncSetCacheConfig</code> 是<strong>硬性启动约束</strong>，当不同配比的核函数在多流中并发交替启动时，驱动被迫排空流水线、串行化重配 SRAM；而 <code>cudaFuncSetAttribute</code> 是<strong>软提示（hint）</strong>，驱动可在避免抖动（thrashing）或满足执行需求时弹性调整。</li>
+<li><strong>超过 48 KB 动态共享内存的显式 Opt-in</strong>：为保持跨代二进制兼容性，默认单块共享内存上限锁定在 48 KB。若要使用 96 KB / 164 KB / 228 KB 等架构级大共享内存，必须同时满足三个条件：
+<ul>
+<li>核函数内使用 <code>extern __shared__</code> 动态声明（不能用超过 48 KB 的静态数组）；</li>
+<li>启动前调用 <code>cuda::arch_traits_for(cc).max_shared_memory_per_block_optin</code> 校验架构上限；</li>
+<li>调用 <code>cudaFuncSetAttribute(kernel, cudaFuncAttributeMaxDynamicSharedMemorySize, maxbytes)</code> 显式解锁。</li>
+</ul>
+</li>
+</ol>
+<hr>
+<h2 id="三线程作用域线程块簇cluster与-dsmem-跨-sm-数据通路">三、线程作用域、线程块簇（Cluster）与 DSMEM 跨 SM 数据通路</h2>
+<h3 id="31-线程作用域与内存一致性点323">3.1 线程作用域与内存一致性点（3.2.3）</h3>
+<p>GPU 并不像传统多核 CPU 那样在所有 L1 缓存之间维护全局硬件嗅探（Snooping）一致性协议——那样做在拥有上百个 SM 的芯片上会产生灾难性的互连功耗。取而代之，CUDA 通过 <strong>Thread Scope（线程作用域）</strong> 把一致性维护精确限定在必需的硬件层级：</p>
+<pre><code class="hljs language-text">可见范围越广 ────────────────────────────────────────────────────────────► 同步开销越高
+
+[thread]         [block / .cta]        [cluster / .cluster]     [device / .gpu]       [system / .sys]
+ 仅本线程          同 SM 内部             同 GPC 内多个 SM         全 GPU 所有 SM        GPU + CPU + 其他 GPU
+ 一致性点: 无      一致性点: L1 / SMEM    一致性点: L2 / DSMEM     一致性点: L2          一致性点: L2 + NVLink/C2C/PCIe
+</code></pre>
+<p><strong>为什么缩小作用域能直接提速？</strong></p>
+<ul>
+<li>当你使用 <code>cuda::thread_scope_block</code>（<code>.cta</code>）对共享内存执行原子或 fence 时，数据无需离开本 SM，L1 无需写穿（write-through）或失效（invalidate），开销最低；</li>
+<li>一旦升级到 <code>cuda::thread_scope_device</code>（<code>.gpu</code>），内存屏障必须冲刷本 SM 的 L1 脏数据直达 L2，并使消费者 SM 的 L1 缓存行失效以重新从 L2 读取；</li>
+<li>升级到 <code>cuda::thread_scope_system</code>（<code>.sys</code>）则需进一步跨越片外互联（PCIe / NVLink / Grace C2C）确保主存与对端缓存一致。</li>
+</ul>
+<h3 id="32-线程块簇thread-block-cluster与-dsmem-跨-sm-直连数据通路">3.2 线程块簇（Thread Block Cluster）与 DSMEM 跨 SM 直连数据通路</h3>
+<p>在 Hopper（CC 9.0）及后续架构中，CUDA 在 Grid 与 Thread Block 之间引入了新的硬件层级——<strong>线程块簇（Thread Block Cluster）</strong>。硬件调度器保证：<strong>同一个 Cluster 内的所有 Thread Block 会被同时协同调度到同一个 GPC（Graphics Processing Cluster）内的不同 SM 上并行驻留</strong>。</p>
+<p>更重要的是，同一 GPC 内的各个 SM 之间铺设了专用的 <strong>SM-to-SM 分布式共享内存互联网络（Distributed Shared Memory, DSMEM Network）</strong>。结合 3.2.4.2 节表格（cluster remote shared memory）与 3.2.5 节表格（<code>shared::cluster</code> / <code>STAS</code> / <code>TMA</code>），我们可以清晰看到 DSMEM 与传统跨 Block 通信路径的本质差异：</p>
+<pre><code class="hljs language-text">传统跨 Block 通信（经由 L2 往返，高延迟且挤占 L2 带宽）:
+  SM 0 (CTA 0) ──► L1/SMEM ──► Crossbar ──► [ L2 Cache ] ──► Crossbar ──► L1/SMEM ──► SM 1 (CTA 1)
+                                             (高延迟 ~200+ cyc，消耗全局 L2 带宽)
+
+Hopper+ Thread Block Cluster DSMEM 通信（GPC 内 SM-to-SM 专用网络直连）:
++-------------------------- Same GPC (Hardware Co-Scheduled) --------------------------+
+|  +-----------------------+    SM-to-SM DSMEM Network     +-----------------------+   |
+|  | SM 0 (Cluster Rank 0) | &lt;===========================&gt; | SM 1 (Cluster Rank 1) |   |
+|  |  Local SMEM (cta)     |   cluster.map_shared_rank()   |  Local SMEM (cta)     |   |
+|  |  mbarrier (local)     |   STAS / TMA Multicast / LD   |  mbarrier (local)     |   |
+|  +-----------------------+   (绕开 L2，更低延迟更高聚合带宽)  +-----------------------+   |
++--------------------------------------------------------------------------------------+
+</code></pre>
+<h4>启动方式与 <code>cluster.map_shared_rank()</code> 核心机制</h4>
+<ol>
+<li><strong>Cluster 启动方式</strong>：
+<ul>
+<li><strong>编译期固定尺寸</strong>：在核函数上标注 <code>__cluster_dims__(X, Y, Z)</code>（如 <code>__cluster_dims__(2, 1, 1)</code>，总块数一般不超过架构保证的便携上限 8，Hopper 最高支持 16 需显式非便携属性 <code>cudaLaunchAttributeNonPortableClusterSizeAllowed</code>）。</li>
+<li><strong>运行期动态尺寸</strong>：通过 <code>cudaLaunchKernelEx</code> 传入 <code>cudaLaunchAttributeClusterDimension</code> 配置。</li>
+</ul>
+</li>
+<li><strong>跨 SM 地址映射 <code>cluster.map_shared_rank(local_smem_ptr, dst_rank)</code></strong>：
+<ul>
+<li>每个 SM 上的共享内存都映射在统一虚拟地址空间的特定窗口内；</li>
+<li><code>cluster.map_shared_rank(smem, dst_rank)</code> 在寄存器中将本地共享内存指针重映射到同一 Cluster 内第 <code>dst_rank</code> 号 CTA 的物理共享内存地址（PTX 中对应 <code>mapa.shared::cluster</code> 指令），随后线程即可直接对该指针执行读、写、原子操作、异步 <code>STAS</code> 或远端 <code>mbarrier</code> 到达！</li>
+</ul>
+</li>
+<li><strong>关键硬件约束（来自 3.2.4.2 节官方表格）</strong>：
+<ul>
+<li>对于 Cluster 内的<strong>远程共享内存（remote shared memory）上的异步屏障</strong>：<strong>允许 <code>arrive</code>（远端通知到达），但严禁 <code>wait</code>（跨 SM 自旋等待远端屏障）！</strong></li>
+<li>正确模式永远是：<strong>生产者向消费者本地的 <code>mbarrier</code> 执行远程 <code>arrive</code>（或在 <code>STAS</code>/TMA 传输完成时由硬件自动 arrive 消费者本地屏障），而消费者始终只在自己本地 SMEM 的 <code>mbarrier</code> 上执行 <code>wait</code></strong>。</li>
+</ul>
+</li>
+</ol>
+<p><strong>工程实战代码：Cluster DSMEM 跨 SM 环形数据交换</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cooperative_groups.h&gt;</span></span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda_runtime.h&gt;</span></span>
+
+<span class="hljs-keyword">namespace</span> cg = cooperative_groups;
+
+<span class="hljs-comment">// 编译期声明 2 个 CTA 组成一个 Cluster，硬件保证同驻一个 GPC</span>
+__global__ <span class="hljs-type">void</span> __cluster_dims__(<span class="hljs-number">2</span>, <span class="hljs-number">1</span>, <span class="hljs-number">1</span>)
+<span class="hljs-built_in">cluster_dsmem_exchange</span>(<span class="hljs-type">const</span> <span class="hljs-type">float</span>* __restrict__ in, <span class="hljs-type">float</span>* __restrict__ out, <span class="hljs-type">int</span> N) {
+    cg::cluster_group cluster = cg::this_cluster();
+    cg::thread_block  block   = cg::this_thread_block();
+
+    <span class="hljs-keyword">extern</span> __shared__ <span class="hljs-type">float</span> smem[]; <span class="hljs-comment">// 每个 CTA 本地共享内存</span>
+
+    <span class="hljs-type">int</span> tid = block.<span class="hljs-built_in">thread_rank</span>();
+    <span class="hljs-type">int</span> gid = blockIdx.x * blockDim.x + tid;
+
+    <span class="hljs-comment">// 1. 每个 CTA 加载自身分片到本地 SMEM</span>
+    smem[tid] = (gid &lt; N) ? in[gid] : <span class="hljs-number">0.0f</span>;
+
+    <span class="hljs-comment">// 2. Cluster 级屏障：保证同簇所有 CTA 的本地 SMEM 均已就绪</span>
+    cluster.<span class="hljs-built_in">sync</span>();
+
+    <span class="hljs-comment">// 3. 将本 CTA 的 smem 指针映射到相邻 CTA 的物理共享内存（经过 SM-to-SM DSMEM 网络）</span>
+    <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> my_rank   = cluster.<span class="hljs-built_in">block_rank</span>();
+    <span class="hljs-type">unsigned</span> <span class="hljs-type">int</span> peer_rank = (my_rank + <span class="hljs-number">1</span>) % cluster.<span class="hljs-built_in">num_blocks</span>();
+    <span class="hljs-type">float</span>* peer_smem       = cluster.<span class="hljs-built_in">map_shared_rank</span>(smem, peer_rank);
+
+    <span class="hljs-comment">// 4. 直接读取远端 CTA 的共享内存，绕开 L2 往返</span>
+    <span class="hljs-type">float</span> sum = smem[tid] + peer_smem[tid];
+
+    <span class="hljs-comment">// 5. 在任何 CTA 退出或覆写 SMEM 前，必须再次 cluster.sync()！</span>
+    <span class="hljs-comment">//    否则若 peer CTA 提前退出，其 SMEM 资源被释放将导致正在进行的 DSMEM 读取出错</span>
+    cluster.<span class="hljs-built_in">sync</span>();
+
+    <span class="hljs-keyword">if</span> (gid &lt; N) {
+        out[gid] = sum;
+    }
+}
+</code></pre>
+<div class="callout"><p><strong>DSMEM 生命周期铁律</strong>：在使用 DSMEM 访问远端 CTA 的共享内存后，<strong>必须在核函数返回前调用 <code>cluster.sync()</code></strong>。因为 CUDA 允许同一个 Cluster 内的 CTA 在各自执行完指令后提前释放退出；若不加尾部 <code>cluster.sync()</code>，远端 CTA 提前退出会回收其共享内存，导致尚未完成跨 SM 读取的 CTA 触发硬件异常或读到垃圾数据。</p>
+</div>
+<hr>
+<h2 id="四高级同步原语与异步执行代理模型proxy-model">四、高级同步原语与异步执行代理模型（Proxy Model）</h2>
+<h3 id="41-作用域原子与-acquire-release-内存序3241">4.1 作用域原子与 Acquire-Release 内存序（3.2.4.1）</h3>
+<p>3.2.4.1 节给出了两个极具代表性的范式：</p>
+<ul>
+<li><strong>计数器模式（<code>memory_order_relaxed</code>）</strong>：只要求单地址读-改-写不可分割，不建立与其他共享变量的先后关系，编译为最轻量的 <code>ATOMS.ADD</code>（共享内存）或 <code>ATOM.CTA.ADD</code>，无多余内存栅栏。</li>
+<li><strong>生产者-消费者标志位模式（<code>release</code> + <code>acquire</code>）</strong>：
+<ul>
+<li>生产者先写 <code>data = 42</code>，再执行 <code>ready.store(true, cuda::memory_order_release)</code> —— 保证 <code>data = 42</code> 绝不会被编译器或硬件重排到 <code>ready = true</code> 之后；</li>
+<li>消费者自旋等待 <code>ready.load(cuda::memory_order_acquire)</code> 为真后读取 <code>data</code> —— 保证 <code>int value = data</code> 绝不会被重排到标志位就绪之前，且能观察到生产者写入的 <code>42</code>。</li>
+</ul>
+</li>
+</ul>
+<h3 id="42-异步线程通用代理与异步代理32231-核心心智模型">4.2 异步线程、通用代理与异步代理（3.2.2.3.1 核心心智模型）</h3>
+<p>从 Ampere 到 Hopper/Blackwell，单条核函数内部的并发不再只有“CUDA 线程”，而是存在由专用硬件单元驱动的<strong>异步线程（async thread）</strong>。3.2.2.3.1 节引入的 <strong>Generic Proxy（通用代理）</strong> 与 <strong>Async Proxy（异步代理）</strong> 概念，是编写无竞态 TMA 与 WGMMA 代码的绝对前提：</p>
+<pre><code class="hljs language-text">                     CUDA Thread (发起者)
+                       /              \
+                      /                \
+         [Generic Proxy 通用代理]      [Async Proxy 异步代理]
+         - 常规 LDG / STG / LDS / STS   - TMA Bulk Async Copy (cp.async.bulk.*)
+         - LDGSTS (cp.async)            - Tensor Core Async MMA (wgmma.mma_async.*, tcgen05.*)
+         - STAS / REDAS
+                      │                                │
+    与同一地址的常规读写顺序保证：           与同一地址的常规读写顺序保证：
+    - 早于发起的常规读写：✓ 自动保序          - 早于发起的常规读写：✗ 不保序！
+    - 晚于发起的常规读写：✗ 需同步完成        - 晚于发起的常规读写：✗ 不保序！
+                                              =&gt; 必须在跨代理切换处显式插入 Proxy Fence！
+                                                 (如 fence.proxy.async.shared::cta)
+</code></pre>
+<p><strong>工程直觉</strong>：可以把 Generic Proxy 理解为“SM 常规 LSU（Load/Store Unit）管辖的访存流水线”，而 Async Proxy 则是“独立于 LSU 的专用硬件引擎（如 TMA 引擎、Hopper WGMMA 队列）”。当普通线程通过 LSU 往共享内存写入了计算结果，随后立即触发 TMA 将该共享内存块写回全局内存时，TMA 引擎并不知道 LSU 的写缓冲是否已真正落入共享内存——<strong>如果不插入 <code>cuda::ptx::fence_proxy_async()</code>，TMA 很可能把尚未更新的旧数据写回全局内存！</strong></p>
+<h3 id="43-异步屏障的时间拆分3242与多级流水线3243-amp-325">4.3 异步屏障的时间拆分（3.2.4.2）与多级流水线（3.2.4.3 &amp; 3.2.5）</h3>
+<p>传统的 <code>__syncthreads()</code> 将“声明数据就绪”与“阻塞等待他人”死锁在同一个时间点上；而 <code>cuda::barrier</code> / <code>mbarrier</code>（CC 8.0+ 硬件加速）将同步拆分为 5 个阶段，把原本浪费在同步等待上的时钟周期释放给独立计算任务：</p>
+<pre><code class="hljs language-text">传统同步 (3 阶段):
+  [写共享数据] ──► [===== block.sync() 线程空等 =====] ──► [读共享数据]
+
+异步屏障时间拆分 (5 阶段):
+  [写共享数据] ──► arrive() ──► [独立计算 compute() 隐藏延迟] ──► wait(token) ──► [读共享数据]
+                    ▲                                              ▲
+         隐式 seq_cst block fence                       仅在尚未全员到达时才短暂阻塞
+         (不阻塞当前线程！)
+</code></pre>
+<p>进一步结合 <strong>3.2.4.3 流水线（Pipelines）</strong> 与 <strong>3.2.5 异步数据拷贝（Async Data Copies）</strong>，我们就能彻底改造传统的 <code>shared[i] = global[i]</code> 拷贝-计算循环：</p>
+<ol>
+<li><strong>传统拷贝的隐形代价</strong>：<code>shared[local_idx] = global_in[global_idx]</code> 实际展开为 <code>LDG R0, [global]</code> + <code>STS [shared], R0</code>。这不仅多占用寄存器中转，还让线程在 <code>STS</code> 前因数据依赖卡死在 <code>LDG</code> 延迟上。</li>
+<li><strong>三种现代硬件异步搬运引擎对比（3.2.5 节汇总）</strong>：</li>
+</ol>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>硬件机制</th>
+<th>最低架构</th>
+<th>所属代理</th>
+<th>支持数据路径</th>
+<th>关键硬件优势与适用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>LDGSTS</code></strong> (<code>cp.async</code>)</td>
+<td>CC 8.0 (Ampere)</td>
+<td>Generic Proxy</td>
+<td><code>global</code> → <code>shared::cta</code></td>
+<td>旁路寄存器文件直接从 L2/HBM 落入 SMEM；适合 4/8/16B 细粒度按线程拷贝，配合 <code>cuda::pipeline</code> 或 <code>__pipeline_wait_prior(N)</code></td>
+</tr>
+<tr>
+<td><strong><code>TMA</code></strong> (<code>cp.async.bulk</code>)</td>
+<td>CC 9.0 (Hopper)</td>
+<td><strong>Async Proxy</strong></td>
+<td><code>global</code> ↔ <code>shared::cta</code>；<code>global</code> → <code>shared::cluster</code>（组播）；<code>shared::cluster</code> → <code>shared::cta</code></td>
+<td>仅需<strong>单线程</strong>发起整块多维张量搬运，硬件自动处理越界补零（Zero-Padding）、Swizzle 抗 Bank Conflict 与 Cluster 组播，用 <code>mbarrier</code> 追踪字节事务数</td>
+</tr>
+<tr>
+<td><strong><code>STAS</code></strong></td>
+<td>CC 9.0 (Hopper)</td>
+<td>Generic Proxy</td>
+<td><code>registers</code> → <code>shared::cluster</code></td>
+<td>寄存器小粒度异步直写远端 CTA 共享内存（DSMEM），支持写入完成自动触发远端 <code>mbarrier</code></td>
+</tr>
+</tbody>
+</table></div>
+<ol start="3">
+<li><strong>多级流水线（Double / Multi-Buffering）执行时序</strong>：</li>
+</ol>
+<p>利用 <code>cuda::pipeline</code> 的四步原语（<code>producer_acquire</code> → <code>memcpy_async</code> → <code>producer_commit</code> → <code>consumer_wait</code> → <code>compute</code> → <code>consumer_release</code>），或底层原语 <code>__pipeline_wait_prior(N)</code>（等待除最近 $N$ 个在途阶段外的最旧阶段完成），可让 $S$ 级（常见 $S=2, 3, 4$）环形共享内存缓冲区同时在途搬运未来批次的数据：</p>
+<pre><code class="hljs language-text">3-Stage Pipeline (S = 3, 共享内存环形缓冲 buf[0], buf[1], buf[2]):
+
+时间轴 ──►   T0          T1          T2          T3          T4
+Async引擎:  [Load B0]   [Load B1]   [Load B2]   [Load B3]   [Load B4]
+SM 计算:      (预填充)    (预填充)   [Comp B0]   [Comp B1]   [Comp B2]
+同步控制:   commit(0)   commit(1)  wait_prior(2) wait_prior(2) wait_prior(2)
+                                   ▲ B0 必已完成，同时 B1/B2 仍在后台搬运！
+</code></pre>
+<hr>
+<h2 id="五深度推导与工程自测题">五、深度推导与工程自测题</h2>
+<details class="problem-details"><summary>自测题 1：SM 占用率上限推导与 <code>__launch_bounds__</code> 溢出代价评估</summary><div class="details-body"><p><strong>题目</strong>：
+某 GPU 的单 SM 硬件规格如下：</p>
+<ul>
+<li>32 位寄存器总量 $R_{\text{SM}} = 65{,}536$（共 4 个 SM 子分区，单线程寄存器按 8 对齐）；</li>
+<li>最大驻留 Warp 数 $W_{\max} = 64$，最大驻留线程块数 $B_{\max} = 32$；</li>
+<li>当前已配置共享内存上限 $S_{\text{SM}} = 100\text{ KB}$。</li>
+</ul>
+<p>现有一个核函数按 <code>blockDim.x = 256</code> 启动，经 <code>--ptxas-options=-v</code> 编译报告：每线程消耗 <strong>72 个寄存器</strong>，每线程块消耗 <strong>24 KB</strong> 共享内存。</p>
+<ol>
+<li>请计算当前核函数单 SM 最多可驻留多少个线程块、理论占用率是多少，并指出瓶颈资源。</li>
+<li>如果工程师添加 <code>__launch_bounds__(256, 4)</code> 强制将单 SM 常驻块数推高到 4 块，单线程寄存器上限将被压制到多少？这会带来什么风险？应该如何验证该改动是否真正提速？</li>
+</ol>
+<p><strong>完整推导与解答</strong>：</p>
+<ol>
+<li>
+<p><strong>基准驻留块数与占用率计算</strong>：</p>
+<ul>
+<li>每块 Warp 数：$W_{\text{blk}} = \lceil 256 / 32 \rceil = 8$ 个 Warp。</li>
+<li><strong>块数上限约束</strong>：$B_1 = B_{\max} = 32$。</li>
+<li><strong>Warp 上限约束</strong>：$B_2 = \lfloor 64 / 8 \rfloor = 8$ 块。</li>
+<li><strong>共享内存约束</strong>：$B_3 = \lfloor 100\text{ KB} / 24\text{ KB} \rfloor = 4$ 块。</li>
+<li><strong>寄存器约束</strong>：单线程 72 个寄存器已是 8 的倍数，因此每块需寄存器 $R_{\text{blk}} = 256 \times 72 = 18{,}432$ 个；按子分区检查（每子分区承载 $8/4 = 2$ 个 Warp = 64 线程，需 $64 \times 72 = 4{,}608$ 寄存器，单子分区有 $16{,}384$ 寄存器），$\lfloor 16{,}384 / 4{,}608 \rfloor = 3$ 块（等价于 $\lfloor 65{,}536 / 18{,}432 \rfloor = 3$ 块）。</li>
+<li>取四者最小值：$B_{\text{SM}} = \min(32, 8, 4, 3) = \mathbf{3}$ 块。</li>
+<li>理论占用率：
+\[
+     \text{Occupancy} = \frac{3 \times 8}{64} = \frac{24}{64} = \mathbf{37.5\%}
+     \]</li>
+<li><strong>瓶颈资源</strong>：<strong>寄存器文件（Registers）</strong>（离 4 块共享内存天花板仅差一档）。</li>
+</ul>
+</li>
+<li>
+<p><strong>加入 <code>__launch_bounds__(256, 4)</code> 后的影响与验证</strong>：</p>
+<ul>
+<li>为在单 SM 容纳 4 块（$4 \times 256 = 1024$ 线程），单线程寄存器上限为：
+\[
+     R_{\text{cap}} = \left\lfloor \frac{65{,}536}{1024} \right\rfloor = \mathbf{64} \text{ 个寄存器/线程}
+     \]</li>
+<li>相比自然需求的 72 个寄存器，编译器必须砍掉 <strong>8 个寄存器/线程</strong>，从而将理论占用率从 37.5% 提升至 $4 \times 8 / 64 = \mathbf{50.0\%}$。</li>
+<li><strong>潜在风险</strong>：若这 8 个寄存器位于外层初始化或可通过低开销重计算消除，则零溢出且延迟隐藏明显改善；但若它们属于高频内层循环的累加器，编译器会生成大量 <code>STL</code>/<code>LDL</code> 溢出到 Local Memory（经由 L1/L2），挤占 L1 带宽并显著拉高每周期停顿（Stall）。</li>
+<li><strong>工程验证步骤</strong>：
+<ol>
+<li>查看 <code>nvcc --ptxas-options=-v</code> 的 <code>spill stores</code> / <code>spill loads</code> 字节数；</li>
+<li>使用 Nsight Compute (<code>ncu</code>) 对比改动前后的 <code>l1tex__t_sectors_pipe_lsu_mem_local_op_ld/st</code>、Warp Stall 原因（<code>Long Scoreboard</code> vs <code>LG Throttle</code>）以及真实端到端 Kernel 执行时间，绝不以“Occupancy 变高”替代实测耗时。</li>
+</ol>
+</li>
+</ul>
+</li>
+</ol>
+</div></details>
+<details class="problem-details"><summary>自测题 2：独立线程调度下的 Warp 归约陷阱与正确修复</summary><div class="details-body"><p><strong>题目</strong>：
+分析以下试图用 Warp Shuffle 对数组前 <code>n</code> 个元素求和的核函数片段，指出它在 <strong>Volta（CC 7.0+）及以上 GPU</strong> 上隐藏的严重 Bug，并给出两种正确修复方案：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">buggy_warp_sum</span><span class="hljs-params">(<span class="hljs-type">const</span> <span class="hljs-type">float</span>* in, <span class="hljs-type">float</span>* out, <span class="hljs-type">int</span> n)</span> </span>{
+    <span class="hljs-type">int</span> tid = blockIdx.x * blockDim.x + threadIdx.x;
+    <span class="hljs-keyword">if</span> (tid &lt; n) {
+        <span class="hljs-type">float</span> val = in[tid];
+        <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> offset = <span class="hljs-number">16</span>; offset &gt; <span class="hljs-number">0</span>; offset &gt;&gt;= <span class="hljs-number">1</span>) {
+            val += __shfl_xor_sync(<span class="hljs-number">0xffffffffu</span>, val, offset);
+        }
+        <span class="hljs-keyword">if</span> ((threadIdx.x &amp; <span class="hljs-number">31</span>) == <span class="hljs-number">0</span>) {
+            <span class="hljs-built_in">atomicAdd</span>(out, val);
+        }
+    }
+}
+</code></pre>
+<p><strong>完整分析与解答</strong>：</p>
+<ol>
+<li>
+<p><strong>Bug 定位</strong>：
+当总元素数 <code>n</code> 不是 32 的整数倍时，最后一个 Warp 中只有满足 <code>tid &lt; n</code> 的前 $k$ 个线程（$1 \le k < 32$）会进入 <code>if (tid &lt; n)</code> 分支，其余 $32 - k$ 个线程直接跳过分支到达核函数末尾。
+然而，分支内部调用了 <code>__shfl_xor_sync(0xffffffffu, val, offset)</code>，其第一个参数 <code>mask = 0xffffffffu</code> 向硬件承诺“<strong>Warp 内全部 32 个线程都会抵达此同步指令并参与交换</strong>”。
+在 CC 7.0+ 的独立线程调度下，硬件会在 <code>SHFL.SYNC</code> 处等待掩码 <code>0xffffffffu</code> 中的所有 32 个线程汇聚；而那 $32 - k$ 个线程永远不会进入该分支，结果将触发<strong>未定义行为（通常是永久死锁挂起，或读到未初始化的垃圾寄存器值）</strong>！</p>
+</li>
+<li>
+<p><strong>修复方案 A（推荐：全 Warp 参与 + 越界补零，保持最优指令效率）</strong>：
+把边界判断缩小到仅保护全局内存读取，确保同一个 Warp 的全部 32 个线程（只要 <code>blockDim.x</code> 是 32 的倍数）始终无发散地执行蝶形归约：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">fixed_warp_sum_fullmask</span><span class="hljs-params">(<span class="hljs-type">const</span> <span class="hljs-type">float</span>* in, <span class="hljs-type">float</span>* out, <span class="hljs-type">int</span> n)</span> </span>{
+    <span class="hljs-type">int</span> tid = blockIdx.x * blockDim.x + threadIdx.x;
+    <span class="hljs-comment">// 越界线程安全赋 0，所有 32 线程共同参与归约</span>
+    <span class="hljs-type">float</span> val = (tid &lt; n) ? in[tid] : <span class="hljs-number">0.0f</span>;
+    <span class="hljs-meta">#<span class="hljs-keyword">pragma</span> unroll</span>
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> offset = <span class="hljs-number">16</span>; offset &gt; <span class="hljs-number">0</span>; offset &gt;&gt;= <span class="hljs-number">1</span>) {
+        val += __shfl_xor_sync(<span class="hljs-number">0xffffffffu</span>, val, offset);
+    }
+    <span class="hljs-keyword">if</span> ((threadIdx.x &amp; <span class="hljs-number">31</span>) == <span class="hljs-number">0</span>) {
+        <span class="hljs-built_in">atomicAdd</span>(out, val);
+    }
+}
+</code></pre>
+</li>
+<li>
+<p><strong>修复方案 B（针对不规则部分活跃 Warp，使用 <code>__activemask()</code> 配合子集归约）</strong>：
+若确实处于无法避免发散的分支内部，必须先用 <code>unsigned mask = __activemask()</code> 获取当前真正活跃的掩码，且<strong>不能</strong>直接对非 2 的幂次连续子集使用 <code>shfl_xor</code> 期望汇聚到 lane 0（因为某个配对 lane 可能不活跃导致读到未定义值）；应改用 <code>cooperative_groups::coalesced_threads()</code> 的 <code>shfl_down</code> 或按 <code>mask</code> 逐位安全归约，并由最低活跃位 <code>__ffs(mask) - 1</code> 写回结果。</p>
+</li>
+</ol>
+</div></details>
+<details class="problem-details"><summary>自测题 3：异步代理内存序与 Cluster 远端屏障的双重 Bug 审计</summary><div class="details-body"><p><strong>题目</strong>：
+以下代码模拟了一个在 Hopper（CC 9.0）上运行的 Cluster 核函数，它先用常规线程往本地共享内存写入张量分片，然后（1）立即通过 TMA 将本地共享内存写回全局内存，同时（2）试图等待相邻 CTA 共享内存上的 <code>mbarrier</code>。请找出其中的<strong>两处致命架构违规</strong>，说明底层硬件成因，并写出修复后的核心逻辑。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// 伪代码片段（存在两处严重 Bug）</span>
+__shared__ <span class="hljs-type">float</span> smem_tile[<span class="hljs-number">1024</span>];
+__shared__ <span class="hljs-type">uint64_t</span> local_bar;
+
+<span class="hljs-comment">// --- Bug 区域 1 ---</span>
+smem_tile[threadIdx.x] = <span class="hljs-built_in">compute_val</span>(threadIdx.x);
+__syncthreads();
+<span class="hljs-keyword">if</span> (threadIdx.x == <span class="hljs-number">0</span>) {
+    <span class="hljs-comment">// 立即发起 TMA 批量异步拷贝: shared::cta -&gt; global</span>
+    <span class="hljs-built_in">tma_store_async</span>(global_dst, smem_tile, <span class="hljs-keyword">sizeof</span>(smem_tile));
+}
+
+<span class="hljs-comment">// --- Bug 区域 2 ---</span>
+<span class="hljs-type">uint64_t</span>* peer_bar = cluster.<span class="hljs-built_in">map_shared_rank</span>(&amp;local_bar, peer_rank);
+<span class="hljs-type">uint64_t</span> token = cuda::ptx::<span class="hljs-built_in">mbarrier_arrive</span>(peer_bar);
+<span class="hljs-keyword">while</span> (!cuda::ptx::<span class="hljs-built_in">mbarrier_try_wait</span>(peer_bar, token)) {} <span class="hljs-comment">// 等待远端屏障</span>
+</code></pre>
+<p><strong>完整审计与修复</strong>：</p>
+<ol>
+<li>
+<p><strong>Bug 1：缺少 Generic Proxy 到 Async Proxy 的代理栅栏（Proxy Fence）</strong></p>
+<ul>
+<li><strong>成因（对应 3.2.2.3.1 节）</strong>：<code>smem_tile[threadIdx.x] = ...</code> 属于 <strong>Generic Proxy</strong> 的常规存储，<code>__syncthreads()</code> 仅同步 Generic Proxy 内各线程的共享内存可见性；而 TMA 拷贝运行在 <strong>Async Proxy</strong> 中。CUDA 明确规定：<strong>Async Proxy 操作不保证与先前的 Generic Proxy 读写维持顺序</strong>。因此 TMA 引擎可能读到尚未对 Async Proxy 可见的陈旧共享内存内容。</li>
+<li><strong>修复</strong>：在 <code>__syncthreads()</code> 之后、发起 TMA 存储之前，必须插入共享内存异步代理栅栏：<pre><code class="hljs language-cpp">smem_tile[threadIdx.x] = <span class="hljs-built_in">compute_val</span>(threadIdx.x);
+<span class="hljs-comment">// 将 Generic Proxy 对 shared::cta 的写入发布给 Async Proxy</span>
+cuda::ptx::<span class="hljs-built_in">fence_proxy_async</span>(cuda::ptx::space_shared);
+__syncthreads();
+<span class="hljs-keyword">if</span> (threadIdx.x == <span class="hljs-number">0</span>) {
+    <span class="hljs-built_in">tma_store_async</span>(global_dst, smem_tile, <span class="hljs-keyword">sizeof</span>(smem_tile));
+}
+</code></pre>
+（注意：<code>fence_proxy_async</code> 在全块线程执行并配合 <code>__syncthreads()</code>，确保所有线程的写入对线程 0 发起的 TMA 操作全部可见。）</li>
+</ul>
+</li>
+<li>
+<p><strong>Bug 2：对 Cluster 远程共享内存中的 <code>mbarrier</code> 执行了 <code>wait</code> 操作</strong></p>
+<ul>
+<li><strong>成因（对应 3.2.4.2 节表格）</strong>：在 Hopper/Blackwell 硬件实现中，Cluster 作用域下的 <code>mbarrier</code> 位于<strong>远程共享内存（remote shared memory）</strong>时，<strong>仅允许 <code>arrive</code>（跨 SM-to-SM 网络发送单向到达报文），严禁执行 <code>wait</code>/<code>try_wait</code></strong>（硬件不支持跨 SM 持续轮询远端 SMEM 屏障状态，这会导致非法指令或硬件报错）。</li>
+<li><strong>修复</strong>：采用“<strong>远端 Arrive + 本地 Wait</strong>”对称协议——当前 CTA 向 <code>peer_bar</code> 发送远程 <code>arrive</code> 通知对方自己已就绪，同时只在自己的 <code>local_bar</code> 上执行 <code>try_wait</code> 等待对方远程 <code>arrive</code> 本 CTA：<pre><code class="hljs language-cpp"><span class="hljs-type">uint64_t</span>* peer_bar = cluster.<span class="hljs-built_in">map_shared_rank</span>(&amp;local_bar, peer_rank);
+<span class="hljs-comment">// 1. 允许：向远端 CTA 的屏障发出到达通知（单向跨 SM 报文）</span>
+cuda::ptx::<span class="hljs-built_in">mbarrier_arrive_expect_tx</span>(peer_bar, <span class="hljs-number">0</span>); <span class="hljs-comment">// 或 mbarrier_arrive(peer_bar)</span>
+<span class="hljs-comment">// 2. 正确：只等待本 CTA 自己本地共享内存中的 local_bar！</span>
+<span class="hljs-comment">//    （假设 local_bar 初始化为期望来自本块与远端 CTA 的到达计数）</span>
+<span class="hljs-type">uint64_t</span> local_token = cuda::ptx::<span class="hljs-built_in">mbarrier_arrive</span>(&amp;local_bar);
+<span class="hljs-keyword">while</span> (!cuda::ptx::<span class="hljs-built_in">mbarrier_try_wait</span>(&amp;local_bar, local_token)) {}
+</code></pre>
+</li>
+</ul>
+</li>
+</ol>
+</div></details>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../03-01-advanced-host-programming/"><span class="pager-dir">← 上一节 (3.1)</span><span class="pager-title">3.1 高级主机 API 与特性</span></a>
+        <a class="pager-card next" href="../03-03-driver-api/"><span class="pager-dir">下一节 (3.3) →</span><span class="pager-title">3.3 CUDA Driver API</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#全局学习地图32-节在-gpu-性能栈中的位置">全局学习地图：3.2 节在 GPU 性能栈中的位置</a></li><li class="toc-h2"><a href="#一simt独立线程调度与-warp-级原语深度剖析">一、SIMT、独立线程调度与 Warp 级原语深度剖析</a></li><li class="toc-h3"><a href="#11-从隐式锁步到独立线程调度volta-cc-70">1.1 从隐式锁步到独立线程调度（Volta CC 7.0+）</a></li><li class="toc-h3"><a href="#12-warp-级原语与蝶形归约shflxorsyncvs-共享内存归约">1.2 Warp 级原语与蝶形归约（__shfl_xor_sync）vs 共享内存归约</a></li><li class="toc-h2"><a href="#二硬件多线程sm-资源切分与-launchbounds-权衡">二、硬件多线程、SM 资源切分与 __launch_bounds__ 权衡</a></li><li class="toc-h3"><a href="#21-warp-划分与-sm-驻留限制的数学公式">2.1 Warp 划分与 SM 驻留限制的数学公式</a></li><li class="toc-h3"><a href="#22-launchbounds-寄存器封顶-vs-寄存器溢出register-spill的真实权衡">2.2 __launch_bounds__ 寄存器封顶 vs 寄存器溢出（Register Spill）的真实权衡</a></li><li class="toc-h3"><a href="#23-l1-与共享内存的统一缓存配比326">2.3 L1 与共享内存的统一缓存配比（3.2.6）</a></li><li class="toc-h2"><a href="#三线程作用域线程块簇cluster与-dsmem-跨-sm-数据通路">三、线程作用域、线程块簇（Cluster）与 DSMEM 跨 SM 数据通路</a></li><li class="toc-h3"><a href="#31-线程作用域与内存一致性点323">3.1 线程作用域与内存一致性点（3.2.3）</a></li><li class="toc-h3"><a href="#32-线程块簇thread-block-cluster与-dsmem-跨-sm-直连数据通路">3.2 线程块簇（Thread Block Cluster）与 DSMEM 跨 SM 直连数据通路</a></li><li class="toc-h2"><a href="#四高级同步原语与异步执行代理模型proxy-model">四、高级同步原语与异步执行代理模型（Proxy Model）</a></li><li class="toc-h3"><a href="#41-作用域原子与-acquire-release-内存序3241">4.1 作用域原子与 Acquire-Release 内存序（3.2.4.1）</a></li><li class="toc-h3"><a href="#42-异步线程通用代理与异步代理32231-核心心智模型">4.2 异步线程、通用代理与异步代理（3.2.2.3.1 核心心智模型）</a></li><li class="toc-h3"><a href="#43-异步屏障的时间拆分3242与多级流水线3243-amp-325">4.3 异步屏障的时间拆分（3.2.4.2）与多级流水线（3.2.4.3 &amp;amp; 3.2.5）</a></li><li class="toc-h2"><a href="#五深度推导与工程自测题">五、深度推导与工程自测题</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../../assets/app.js"></script>
+  <script src="../../assets/widgets.js"></script>
+</body>
+</html>

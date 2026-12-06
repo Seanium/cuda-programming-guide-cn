@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>1.2 CUDA 编程模型（Programming Model） · 交互精学版 · CUDA Programming Guide</title>
+  <meta name="description" content="异构主机/设备模型、SIMT 线程层次、Tile 编程模型与多级内存空间" />
+  <link rel="stylesheet" href="../../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>交互精学版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="./" class="active">交互精学版</a>
+        <a href="../../01-02-programming-model/" class="">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link active" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">1.2 · 交互精学版</div>
+        <h1 class="chapter-title">1.2 CUDA 编程模型（Programming Model）</h1>
+        <p class="chapter-subtitle">异构主机/设备模型、SIMT 线程层次、Tile 编程模型与多级内存空间</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../../01-02-programming-model/">切换至完整译文版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>如果说第 1.1 节回答了“为什么现代计算需要面向吞吐量的 GPU”，那么第 1.2 节就是整个 CUDA 体系的<strong>软硬件契约宪法</strong>。它不依赖任何特定语言语法，而是直接确立了程序表达与物理硅片之间的三条核心边界：第一，逻辑执行层次（<code>Grid → Cluster → Block → Warp → Thread</code>）如何映射到物理芯片拓扑（<code>GPU → GPC → SM → Sub-core → ALU/Tensor Core</code>）；第二，除了经典的 <strong>SIMT 逐线程编程模型</strong>，NVIDIA 全新引入的 <strong>CUDA Tile 块级编程模型</strong>如何重构编译器与程序员的职责分工；第三，从寄存器、共享内存、分布式共享内存到 L2、HBM 与局部性域（Locality Domain）的<strong>多级存储层次</strong>如何决定核函数的可启动性与性能上限。</p>
+<h2 id="一系统全局定位逻辑执行层次与物理硅片的双向映射">一、系统全局定位：逻辑执行层次与物理硅片的双向映射</h2>
+<p>理解 CUDA 编程模型最容易陷入的误区，是将软件抽象层次（Grid、Block、Warp）仅仅当作多维循环下标来记忆，而忽略了每一层背后对应的<strong>物理硬件边界、通信带宽与调度契约</strong>。</p>
+<figure class="book-figure"><img src="../../assets/images/gpu-cpu-system-diagram.png" alt="图 2：异构系统的硬件拓扑抽象。CPU 与系统 DRAM 构成 Host 域，GPU 的多个 GPC（由若干 SM 组成）、共享 L2 缓存与高带宽 HBM 构成 Device 域，两者通过 PCIe 或 NVLink/NVLink-C2C 互连。" loading="lazy" /><figcaption>图 2：异构系统的硬件拓扑抽象。CPU 与系统 DRAM 构成 Host 域，GPU 的多个 GPC（由若干 SM 组成）、共享 L2 缓存与高带宽 HBM 构成 Device 域，两者通过 PCIe 或 NVLink/NVLink-C2C 互连。</figcaption></figure>
+<h3 id="11-逻辑抽象-物理微架构双层映射图解">1.1 逻辑抽象 ↔ 物理微架构双层映射图解</h3>
+<p>从 Blackwell / Hopper 级别的现代 GPU 架构出发，CUDA 的 5 级逻辑执行层次与物理硅片微架构、存储域及同步原语之间存在严格的对应关系：</p>
+<pre><code class="hljs language-text">  逻辑编程抽象层次 (Software Hierarchy)         物理硬件硅片层级 (Physical Silicon)         默认存储与同步边界
+ =======================================       =======================================       ===================================
+  [ Grid ]                                      [ GPU Device / Locality Domain ]              Global Memory (HBM) + 共享 L2
+   └─ 百万级并发工作单元的全局容器                   └─ 整颗 GPU（或多 Die 内的局部性域）             (不同 Block 间默认无同步保证)
+         │                                             │
+         ▼                                             ▼
+  [ Thread Block Cluster ] (sm_90+ 可选)        [ GPC (Graphics Processing Cluster) ]         Distributed Shared Memory (DSMEM)
+   └─ 1D/2D/3D 相邻 Block 组成的协作簇             └─ 一组物理相邻、由 SM-to-SM 网络直连的 SM       cluster.sync() / TMA Multicast
+         │                                             │
+         ▼                                             ▼
+  [ Thread Block (CTA) ]                        [ SM (Streaming Multiprocessor) ]             Unified Data Cache (SMEM + L1)
+   └─ 协同执行与数据复用的基本调度单元               └─ 独立计算核心：64K 寄存器 + 统一数据缓存        __syncthreads() / mbarrier
+         │                                             │
+         ▼                                             ▼
+  [ Warp (32 Threads) ]                         [ SM Sub-core (Processing Block) ]            Warp Shuffle / Uniform Registers
+   └─ 硬件发射与 SIMT 锁步执行粒度                 └─ Warp Scheduler + Dispatch Unit + RF 分区    __syncwarp() / 32-Lane 掩码执行
+         │                                             │
+         ▼                                             ▼
+  [ Thread (Warp Lane 0..31) ]                  [ Execution Units (ALU / Tensor Core) ]       Per-Thread 32-bit Registers
+   └─ 单一标量执行流与私有寄存器状态               └─ INT32 / FP32 / FP64 / SFU / LDST / TC       独立寄存器帧（溢出则入 Local）
+</code></pre>
+<p>下表总结了每一层级在工程设计中必须牢记的<strong>硬件硬约束与调度契约</strong>：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">逻辑层级</th>
+<th style="text-align:left">物理映射目标</th>
+<th style="text-align:left">维度支持</th>
+<th style="text-align:left">驻留与调度保证</th>
+<th style="text-align:left">片上通信与存储作用域</th>
+<th style="text-align:left">典型上限（以 Hopper / Blackwell 为参考）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Grid</strong></td>
+<td style="text-align:left">整颗 GPU（或指定 Locality Domain）</td>
+<td style="text-align:left">1D / 2D / 3D</td>
+<td style="text-align:left">Block 按任意顺序在任意 SM 上串行或并行调度</td>
+<td style="text-align:left">Global Memory (HBM) / L2 Cache</td>
+<td style="text-align:left">Grid 维度高达 $(2^{31}-1, 65535, 65535)$</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Cluster</strong> (<code>sm_90+</code>)</td>
+<td style="text-align:left">单个 GPC 内的多个 SM</td>
+<td style="text-align:left">1D / 2D / 3D</td>
+<td style="text-align:left"><strong>同 Cluster 内所有 Block 保证同时调度</strong>于同一 GPC</td>
+<td style="text-align:left">Distributed Shared Memory (DSMEM)</td>
+<td style="text-align:left">架构相关（便携保证通常 $\le 8$，特定硬件可达 16）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Thread Block (CTA)</strong></td>
+<td style="text-align:left">单个 SM</td>
+<td style="text-align:left">1D / 2D / 3D</td>
+<td style="text-align:left">全生命周期驻留于同一 SM，运行至完成（除极少数 CDP 挂起外）</td>
+<td style="text-align:left">Shared Memory / L1 Cache</td>
+<td style="text-align:left">单 Block 最多 1024 线程；单 SM 最多驻留 32 Blocks</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Warp</strong></td>
+<td style="text-align:left">SM 内的 1 个 Sub-core 调度槽</td>
+<td style="text-align:left">固定 32 线程</td>
+<td style="text-align:left">由 Warp Scheduler 逐周期选取就绪 Warp 发射指令</td>
+<td style="text-align:left">Warp Shuffle 寄存器直传、投票原语</td>
+<td style="text-align:left">每 SM 最多驻留 64 Warps（2048 线程）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Thread</strong></td>
+<td style="text-align:left">Sub-core 内的单条执行通道（Lane）</td>
+<td style="text-align:left">标量（Lane 0–31）</td>
+<td style="text-align:left">拥有独立 PC / 调用栈（Volta+ ITS）与私有寄存器</td>
+<td style="text-align:left">32-bit 私有寄存器文件（每线程最多 255 个）</td>
+<td style="text-align:left">单 SM 共 65,536 个 32-bit 寄存器</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="12-透明可扩展性的基石block-独立性与无序调度">1.2 透明可扩展性的基石：Block 独立性与无序调度</h3>
+<figure class="book-figure"><img src="../../assets/images/grid-of-thread-blocks.png" alt="图 3：线程块网格（Grid of Thread Blocks）。多维索引（1D/2D/3D）用于将逻辑线程直接映射到张量、图像或物理网格坐标。" loading="lazy" /><figcaption>图 3：线程块网格（Grid of Thread Blocks）。多维索引（1D/2D/3D）用于将逻辑线程直接映射到张量、图像或物理网格坐标。</figcaption></figure>
+<figure class="book-figure"><img src="../../assets/images/thread-block-scheduling.png" alt="图 4：网格中的线程块向多个 SM 动态分派。同一份二进制程序无需修改即可在 20 个 SM 的边缘 GPU 与 160 个 SM 的数据中心 GPU 上透明扩展。" loading="lazy" /><figcaption>图 4：网格中的线程块向多个 SM 动态分派。同一份二进制程序无需修改即可在 20 个 SM 的边缘 GPU 与 160 个 SM 的数据中心 GPU 上透明扩展。</figcaption></figure>
+<p>为什么 CUDA 强制规定“普通网格中不同 Thread Block 之间不能存在数据依赖或栅栏同步”？其底层原因在于<strong>硬件死锁风险与跨代扩展性</strong>：</p>
+<ol>
+<li><strong>防死锁</strong>：设某 GPU 有 $N_{\text{SM}}$ 个 SM，每个 SM 受寄存器与共享内存限制最多同时驻留 $B_{\text{active}}$ 个 Block，则全 GPU 同一时刻最多并发执行 $W = N_{\text{SM}} \times B_{\text{active}}$ 个 Block（称为一个 <strong>Wave</strong>）。若网格总块数 $G > W$，且前 $W$ 个正在执行的 Block 陷入自旋等待（spin-wait）尚未被调度的第 $W+1$ 个 Block 写入全局内存标志位，由于 GPU 默认<strong>不抢占换出</strong>正在运行的 Thread Block，整个 GPU 将陷入永久死锁。</li>
+<li><strong>跨代透明扩展</strong>：由于 Block 之间完全独立、可按任意顺序串行或并行执行，同一个核函数在 $N_{\text{SM}}=24$ 的芯片上会分多波次（Multi-wave）依次消化，在 $N_{\text{SM}}=144$ 的芯片上则能瞬间展开 $6\times$ 的硬件并行度，无需改动一行代码。</li>
+</ol>
+<h3 id="13-hopperblackwell-架构破局thread-block-clusters-与-gpc-级协同">1.3 Hopper/Blackwell 架构破局：Thread Block Clusters 与 GPC 级协同</h3>
+<p>在传统两级结构（Grid → Block）下，跨 SM 共享数据必须写回 L2 缓存甚至 HBM，再由其他 SM 重新读取，这在现代大矩阵分块乘法（GEMM）或大卷积核计算中带来了显著的 L2 带宽压力。从计算能力 <code>sm_90</code>（Hopper）起，NVIDIA 在 Grid 与 Block 之间精准插入了 <strong>Thread Block Cluster</strong> 层级：</p>
+<figure class="book-figure"><img src="../../assets/images/grid-of-clusters.png" alt="图 5：线程块簇（Cluster）在不改变 Grid 维度和 Block 全局坐标的前提下，为相邻 Block 叠加了一层簇内局部拓扑。" loading="lazy" /><figcaption>图 5：线程块簇（Cluster）在不改变 Grid 维度和 Block 全局坐标的前提下，为相邻 Block 叠加了一层簇内局部拓扑。</figcaption></figure>
+<figure class="book-figure"><img src="../../assets/images/thread-block-scheduling-with-clusters.png" alt="图 6：Cluster 内的所有 Block 被硬件调度器保证同时派发至单个 GPC 内部的多个 SM 上执行，从而打通 SM-to-SM 专用高速互联与分布式共享内存（DSMEM）。" loading="lazy" /><figcaption>图 6：Cluster 内的所有 Block 被硬件调度器保证同时派发至单个 GPC 内部的多个 SM 上执行，从而打通 SM-to-SM 专用高速互联与分布式共享内存（DSMEM）。</figcaption></figure>
+<ul>
+<li><strong>硬件支撑</strong>：同一 GPC 内的 SM 之间存在专用的 <strong>SM-to-SM 高速片上互联网络</strong>。Cluster 强制要求其成员 Block <strong>共调度（co-scheduled）</strong>在同一 GPC 上，从而允许 SM A 上的线程直接通过访存指令（Load/Store/Atomic）或 TMA Multicast 访问 SM B 上的共享内存——即 <strong>Distributed Shared Memory（DSMEM）</strong>，完全绕开 L2 与 HBM。</li>
+<li><strong>不破坏全局扩展性</strong>：Cluster 内部可以同步和互访，但<strong>不同 Cluster 之间依然保持完全独立、无序调度</strong>，因此大网格依然能跨多 GPC、跨代 GPU 透明扩展。</li>
+</ul>
+<div class="callout"><p><strong>工程洞察 · 局部性域（Locality Domains）的物理背景</strong>：在早期单片（Monolithic）GPU 中，所有 SM 到所有 HBM 控制器的片上距离近似均匀，全卡只有 1 个 Locality Domain。但在超大规模多芯片封装（Multi-Die / Partitioned GPU，例如双 Die 互联的 Blackwell 架构）中，芯片内部存在多个相对独立的 SM 集群与本地 HBM 通道子集，跨 Die 访问需经过片间桥接总线。<strong>非局部化分配（Unlocalized）</strong>会默认将页面条带化（striping）分散到所有域以追求全局均匀带宽；而当负载可以被划分为若干独立子图时，使用 <strong>局部化内存与计算（Locality Domain）</strong>将核函数固定在与数据同域的 SM 上，可彻底消除跨 Die 流量与长尾延迟。</p>
+</div>
+<hr>
+<h2 id="二simt-执行机制线程束分化与硬件资源边界推导">二、SIMT 执行机制、线程束分化与硬件资源边界推导</h2>
+<p>在 SM 内部，指令并不是以单个线程为单位发射的，而是以 <strong>32 个连续线程组成的 Warp</strong> 为基本硬件发射单位。</p>
+<h3 id="21-simd-与-simt-的微架构本质差异">2.1 SIMD 与 SIMT 的微架构本质差异</h3>
+<p>很多初学者会将 GPU 的 32 宽 Warp 等同于 CPU 的 AVX-512（16 路 FP32 SIMD），但两者在编程模型和硬件实现上存在根本分野：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">对比维度</th>
+<th style="text-align:left">CPU SIMD（如 AVX-512 / SVE）</th>
+<th style="text-align:left">GPU SIMT（CUDA Warp）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>控制流模型</strong></td>
+<td style="text-align:left"><strong>单一控制流</strong>：硬件只有 1 个 PC，分支必须由软件显式转为掩码向量指令（Blend/Mask）</td>
+<td style="text-align:left"><strong>每线程独立控制流</strong>：程序员直接写标量 <code>if/else/while</code>；硬件通过活跃掩码（Active Mask）自动处理分支</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>数据宽度耦合</strong></td>
+<td style="text-align:left"><strong>宽度硬编码进指令集/代码</strong>：从 AVX2（256-bit）迁至 AVX-512（512-bit）需重写或重编向量宽代码</td>
+<td style="text-align:left"><strong>标量抽象解耦宽度</strong>：源码按单线程标量逻辑编写，不绑定物理 SIMD 宽度（仅优化层感知 32-lane Warp）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>独立调度演进</strong></td>
+<td style="text-align:left">无单通道独立前进能力</td>
+<td style="text-align:left">Volta（<code>sm_70</code>）起引入<strong>独立线程调度（ITS）</strong>，每线程拥有独立 PC 与调用栈，支持细粒度交错与无锁原语</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>延迟掩盖机制</strong></td>
+<td style="text-align:left">依赖大容量的乱序执行窗口（ROB）、分支预测器与多级大容量缓存</td>
+<td style="text-align:left">依赖<strong>零开销 Warp 上下文切换</strong>：每 SM 驻留数十个 Warp，遇到访存停顿立即在单周期内切换发射另一就绪 Warp</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="22-线程束分化warp-divergence的量化代价">2.2 线程束分化（Warp Divergence）的量化代价</h3>
+<figure class="book-figure"><img src="../../assets/images/active-warp-lanes.png" alt="图 7：当同一个 Warp 内的 32 个线程在条件判断中走向不同路径（例如仅偶数索引线程满足 if 条件）时，硬件会通过执行掩码（Active Mask）关闭非活跃通道，分阶段串行执行各条分支路径。" loading="lazy" /><figcaption>图 7：当同一个 Warp 内的 32 个线程在条件判断中走向不同路径（例如仅偶数索引线程满足 if 条件）时，硬件会通过执行掩码（Active Mask）关闭非活跃通道，分阶段串行执行各条分支路径。</figcaption></figure>
+<p>设一段分支代码包含 $k$ 条互斥路径，每条路径执行时间均为 $T$：</p>
+<ul>
+<li><strong>Warp 内分化（Intra-warp Divergence）</strong>：若同一 Warp 内的 32 个线程分别落入全部 $k$ 条路径（如 <code>switch (threadIdx.x % k)</code>），该 Warp 必须依次串行发射全部 $k$ 条路径，总耗时膨胀为 $k \cdot T$，有效算力利用率降至：
+\[\eta_{\text{div}} = \frac{1}{k}\]</li>
+<li><strong>Warp 间分化（Inter-warp Divergence）</strong>：若分支条件按 Warp 边界对齐（如 <code>if ((threadIdx.x / 32) % 2 == 0)</code>），则偶数 Warp 全部走 <code>if</code> 路径、奇数 Warp 全部走 <code>else</code> 路径。每个 Warp 内部 32 条 Lane 的活跃掩码均为 <code>0xFFFFFFFF</code>，<strong>分化串行代价为 0</strong>！这正是高性能内核中 <strong>Warp Specialization（线程束特化）</strong>（例如让部分 Warp 专职发起 TMA 异步搬运、其余 Warp 专职驱动 Tensor Core 计算）能够保持近乎满载吞吐的微架构原理。</li>
+</ul>
+<h3 id="23-非-32-倍数线程块的通道损耗推导">2.3 非 32 倍数线程块的通道损耗推导</h3>
+<p>由于硬件总是向上取整按 32 线程分配完整 Warp，若单个 Thread Block 指定的总线程数为 $T_{\text{block}}$，则实际占用的 Warp 数量为：</p>
+<p>\[W_{\text{block}} = \left\lceil \frac{T_{\text{block}}}{32} \right\rceil\]</p>
+<p>其中处于永久屏蔽状态的闲置通道（Unused Lanes）占比为：</p>
+<p>\[\rho_{\text{waste}} = \frac{32 \cdot W_{\text{block}} - T_{\text{block}}}{32 \cdot W_{\text{block}}}\]</p>
+<p>例如当 $T_{\text{block}} = 33$ 时，硬件必须分配 $W_{\text{block}} = 2$ 个 Warp（64 个硬件通道），其中 31 个通道永久闲置，导致 $\rho_{\text{waste}} = \frac{31}{64} \approx 48.4\%$ 的寄存器槽位与发射带宽白白浪费。</p>
+<h3 id="24-sm-可启动性launchability与硬件占用率occupancy精确公式">2.4 SM 可启动性（Launchability）与硬件占用率（Occupancy）精确公式</h3>
+<p>在 CUDA 中，SM 上的<strong>寄存器文件</strong>与<strong>统一数据缓存（Shared Memory）</strong>都是严格静态切分给常驻 Thread Block 的（不向外部换出，以保证零周期上下文切换）。设某 SM 的硬件规格为：</p>
+<ul>
+<li>最大常驻线程块数：$B_{\text{max}}$（如 Hopper/Blackwell 为 32）</li>
+<li>最大常驻线程数：$T_{\text{max}}$（通常为 2048，即 64 Warps）</li>
+<li>32-bit 寄存器总量：$R_{\text{SM}}$（通常为 $65{,}536$ 个）</li>
+<li>当前配置的共享内存上限：$S_{\text{SM}}$（如 164 KB 或 228 KB）</li>
+</ul>
+<p>对于一个每线程消耗 $r$ 个 32-bit 寄存器、每块申请 $S_{\text{block}}$ 字节共享内存、包含 $T_{\text{block}}$ 个线程的核函数：</p>
+<ol>
+<li>
+<p><strong>单块可启动性硬条件（Launchability Check）</strong>：
+\[\text{必须同时满足：}\quad T_{\text{block}} \le 1024,\qquad R_{\text{block}} \le R_{\text{SM}},\qquad S_{\text{block}} \le S_{\text{SM}}\]
+其中 $R_{\text{block}}$ 为单块实际占用的寄存器总数。近似估算为 $T_{\text{block}} \cdot r$，而在真实硬件上会先按 <strong>Warp 寄存器分配粒度</strong>（如 Ampere/Hopper 上每 Warp 向上对齐至 256 个寄存器倍数）计算：
+\[R_{\text{block}} = \left\lceil \frac{T_{\text{block}}}{32} \right\rceil \cdot \text{align}_{256}(32 \cdot r)\]
+一旦 $R_{\text{block}} > R_{\text{SM}}$，核函数将直接返回 <code>cudaErrorLaunchOutOfResources</code> 而<strong>无法启动</strong>，必须减少 $T_{\text{block}}$ 或借助 <code>--maxrregcount</code> / <code>__launch_bounds__</code> 限制单线程寄存器用量。</p>
+</li>
+<li>
+<p><strong>单 SM 最大活跃块数与理论占用率（Theoretical Occupancy）</strong>：
+\[B_{\text{active}} = \min\!\left(B_{\text{max}},\ \left\lfloor\frac{T_{\text{max}}}{T_{\text{block}}}\right\rfloor,\ \left\lfloor\frac{R_{\text{SM}}}{R_{\text{block}}}\right\rfloor,\ \left\lfloor\frac{S_{\text{SM}}}{S_{\text{block}}}\right\rfloor\right)\]
+\[\text{Occupancy} = \frac{B_{\text{active}} \cdot \lceil T_{\text{block}} / 32 \rceil}{T_{\text{max}} / 32}\]</p>
+</li>
+</ol>
+<div class="callout"><p><strong>性能警示 · 高 Occupancy 不是目的，掩盖延迟才是目的</strong>：占用率（Occupancy）决定了每个 SM 拥有多少备选 Warp 用来掩盖 HBM 访存（400–600 周期）和指令流水线延迟。但对于计算密集型核函数（如 FP16/FP8 GEMM），给单线程分配更多寄存器（例如 128–255 个寄存器）用于扩大累加器分块（Register Tiling），虽然会把 Occupancy 压低到 25%–50%，却能成倍提升算术强度并减少共享内存读写，最终获得远高于 100% Occupancy 的实测 TFLOPS。</p>
+</div>
+<hr>
+<h2 id="三范式跃迁simt-线程级编程-vs-nvidia-全新-cuda-tile-块级抽象">三、范式跃迁：SIMT 线程级编程 vs NVIDIA 全新 CUDA Tile 块级抽象</h2>
+<p>新版 CUDA Programming Guide 最具里程碑意义的架构更新，是在经典的 SIMT 编程模型之外，正式确立了 <strong>CUDA Tile 编程模型</strong> 作为一等公民（First-Class Model）。</p>
+<h3 id="31-为什么现代-gpu-需要引入-cuda-tile">3.1 为什么现代 GPU 需要引入 CUDA Tile？</h3>
+<p>在 Volta 之前的时代，GPU 的主力计算单元是标量 CUDA Core，将“一个线程负责一个标量元素”映射到硬件上极其自然。然而从 Ampere、Hopper 到 Blackwell，GPU 算力的绝对主力已演变为<strong>面向矩阵块的 Tensor Core</strong>（如 WGMMA / Blackwell <code>tcgen05</code>）和<strong>面向多维张量块的硬件异步搬运引擎 TMA</strong>。在纯 SIMT 模式下驾驭这些块级硬件单元面临三大工程痛点：</p>
+<ol>
+<li><strong>线程-张量映射极度脆弱</strong>：为了满足 Tensor Core 的 fragment 布局、共享内存无 Bank Conflict 的 Swizzle 排布以及异步双缓冲流水线，开发者必须手动编写极其复杂的位运算索引；</li>
+<li><strong>跨代不可移植</strong>：一旦新一代 GPU 改变了 MMA 指令的 Warp 协作粒度（例如从 Warp 级 <code>mma.sync</code> 变为 Warp-Group 级 <code>wgmma</code>，再到 Blackwell 的 CTA/2-CTA 级 <code>tcgen05</code> + Tensor Memory），手写 SIMT 核函数几乎需要推倒重写；</li>
+<li><strong>线程同步与别名分析困难</strong>：可变指针与显式 <code>__syncthreads()</code> 让编译器难以自动重排内存布局和调度指令。</li>
+</ol>
+<p><strong>CUDA Tile 的核心设计哲学</strong>，就是将程序员的抽象视角从 <strong>Thread（线程）</strong> 整体上移一级至 <strong>Thread Block（线程块）</strong>，将操作对象从 <strong>Scalar（标量）</strong> 上移至 <strong>Tile（不可变多维数据块）</strong>。</p>
+<figure class="book-figure"><img src="../../assets/images/tile-simt.png" alt="图 8：SIMT 与 CUDA Tile 两种编程视角的核心对比。左侧 SIMT 由开发者手动掌控每个线程的索引计算与访存；右侧 Tile 由开发者编写块级单控制流代码描述 Tile 变换，由编译器自动完成线程数选择、数据布局映射与底层指令下沉。" loading="lazy" /><figcaption>图 8：SIMT 与 CUDA Tile 两种编程视角的核心对比。左侧 SIMT 由开发者手动掌控每个线程的索引计算与访存；右侧 Tile 由开发者编写块级单控制流代码描述 Tile 变换，由编译器自动完成线程数选择、数据布局映射与底层指令下沉。</figcaption></figure>
+<h3 id="32-simt-与-cuda-tile-全维度工程对照表">3.2 SIMT 与 CUDA Tile 全维度工程对照表</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">对比维度</th>
+<th style="text-align:left">SIMT 编程模型（线程级）</th>
+<th style="text-align:left">CUDA Tile 编程模型（块级）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>代码编写粒度</strong></td>
+<td style="text-align:left"><strong>逐线程（Per-Thread）</strong>：描述单个线程的标量行为</td>
+<td style="text-align:left"><strong>逐块（Per-Block）</strong>：描述整个线程块对 Tile 的集合运算</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>执行配置指定</strong></td>
+<td style="text-align:left">程序员同时指定 <strong>Grid 维度 + Block 线程数</strong></td>
+<td style="text-align:left">程序员<strong>仅指定 Grid 维度</strong>；Block 内线程数由编译器根据 Tile 运算自动推导</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>控制流与分化</strong></td>
+<td style="text-align:left">每线程独立控制流，存在 <strong>Warp Divergence</strong> 风险</td>
+<td style="text-align:left">整个 Block 遵循<strong>单一控制流</strong>；标量逻辑由单线程执行，<strong>无 Warp Divergence 概念</strong></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>核心数据类型</strong></td>
+<td style="text-align:left">原始指针、可变数组（Global / Shared / Local）</td>
+<td style="text-align:left"><strong>Global Arrays（可变全局多维数组）</strong> + <strong>Tiles（块内局部、不可变多维值）</strong></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>物理存储控制</strong></td>
+<td style="text-align:left">程序员显式划分寄存器、<code>__shared__</code> 及 Swizzle 布局</td>
+<td style="text-align:left">Tile <strong>无强制内存表示</strong>；编译器自动将其映射至寄存器、Shared Memory 或其他 SM 资源</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>维度与形状约束</strong></td>
+<td style="text-align:left">运行时任意动态尺寸</td>
+<td style="text-align:left">Tile 的<strong>每个维度必须是 2 的幂</strong>且为<strong>编译期常量（Compile-time Constant）</strong></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>边界越界处理</strong></td>
+<td style="text-align:left">程序员在每个线程内手写 <code>if (row &lt; M &amp;&amp; col &lt; N)</code> 边界检查</td>
+<td style="text-align:left">声明式 <strong>Tile Space</strong>：Load 越界自动填充（如填 0），Store 越界<strong>静默丢弃</strong></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>跨架构可移植性</strong></td>
+<td style="text-align:left">高性能 SIMT 内核高度依赖特定代际的 MMA/SMEM/Warp 细节</td>
+<td style="text-align:left"><strong>源码级跨代可移植</strong>：同一 Tile 核函数可由编译器针对不同代 GPU 重新下沉优化</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>不可替代场景</strong></td>
+<td style="text-align:left">不规则图计算、稀疏索引、自定义 Warp 特化与极细粒度无锁并发</td>
+<td style="text-align:left">稠密张量算子、GEMM、FlashAttention、轴向归约与算子融合（Fused Ops）</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="33-tile-空间数学模型不可变-ssa-语义与编译器下沉流">3.3 Tile 空间数学模型、不可变 SSA 语义与编译器下沉流</h3>
+<figure class="book-figure"><img src="../../assets/images/tile-data-movement.png" alt="图 9：Tile 空间（Tile Space）与声明式数据搬运。二维全局数组 $(M, N)$ 按 Tile 形状 $(t_m, t_n)$ 划分为规则不重叠网格，索引 $(i, j)$ 自动定位分块并在数组边缘完成零填充加载或越界丢弃写回。" loading="lazy" /><figcaption>图 9：Tile 空间（Tile Space）与声明式数据搬运。二维全局数组 $(M, N)$ 按 Tile 形状 $(t_m, t_n)$ 划分为规则不重叠网格，索引 $(i, j)$ 自动定位分块并在数组边缘完成零填充加载或越界丢弃写回。</figcaption></figure>
+<p>Tile 编程模型的两大硬约束——<strong>不可变性（Immutability）</strong>与<strong>编译期 2 的幂维度</strong>——并非随意限制，而是专门为编译器极限优化铺设的数学基础：</p>
+<pre><code class="hljs language-text"> 全局设备内存 (Mutable)                 SM 内部：编译器全权接管物理存储 (Registers / SMEM / Tensor Core)
++----------------------+               +----------------------------------------------------------------+
+|  Global Array A      |  Tile Load    |  Immutable Tile tA (tm, tn)     Immutable Tile tB (tk, tn)     |
+|  Shape: (M, N)       |  index (i, j) |  (SSA 值：无原地写入别名)          (自动广播 / 形状变换)            |
+|  任意维度 (非 2 的幂) | =============&gt;|                 \                      /                        |
+|  边界外自动填 0       |  (硬件 TMA /  |                  ▼                    ▼                         |
++----------------------+   向量合并)    |           [ Built-in Tile Op: MatMul / Reduce / Elemwise ]       |
+                                       |                               │                                |
++----------------------+  Tile Store   |                               ▼                                |
+|  Global Array C      |  index (i, j) |                  Immutable Tile tC (tm, tn)                    |
+|  越界写入静默丢弃     |&lt;============= |           (编译器自动分配生命周期、消除多余屏障)                 |
++----------------------+               +----------------------------------------------------------------+
+</code></pre>
+<ol>
+<li>
+<p><strong>Tile 空间索引与边界填充开销推导</strong>：
+给定形状为 $(M, N)$ 的二维全局数组与编译期 Tile 形状 $(t_m, t_n)$（满足 $t_m = 2^a,\ t_n = 2^b$），其诱导出的 Tile 空间网格维度为：
+\[G_m = \left\lceil \frac{M}{t_m} \right\rceil,\qquad G_n = \left\lceil \frac{N}{t_n} \right\rceil\]
+Tile 空间中索引为 $(i, j)$（$0 \le i < G_m,\ 0 \le j < G_n$）的分块对应原数组的坐标区间：
+\[[i \cdot t_m,\ (i+1) \cdot t_m) \times [j \cdot t_n,\ (j+1) \cdot t_n)\]
+全数组在 Tile 空间中的总覆盖元素数为 $G_m t_m \cdot G_n t_n$，因而边界填充元素的比例为：
+\[\rho_{\text{pad}} = 1 - \frac{M \cdot N}{G_m t_m \cdot G_n t_n}\]
+<strong>为什么强制 $t_m, t_n$ 为编译期 2 的幂？</strong></p>
+<ul>
+<li>地址映射中的除法与取模全部退化为单周期位运算（位移 <code>&gt;&gt;</code> 与掩码 <code>&amp;</code>）；</li>
+<li>天然对齐于 GPU 的 32-thread Warp、32-bank Shared Memory、128-byte 缓存行以及 Tensor Core 的固定矩阵分片（如 $16\times 8$、$64\times 64$、$128\times 128$）；</li>
+<li>编译器可在编译期精确计算每个 Tile 所需的寄存器与共享内存字节数，从而静态决策最优的 Block 线程数与流水线阶段数。</li>
+</ul>
+</li>
+<li>
+<p><strong>不可变性（Immutability）的编译器价值</strong>：
+Tile 在形式上遵循<strong>静态单赋值（SSA）值语义</strong>——每次运算产生新 Tile 而非原地修改旧 Tile，且 Tile 不能作为核函数参数或取地址逃逸。这彻底消除了指针别名（Pointer Aliasing）难题：编译器可以精确分析每个 Tile 的活跃区间（Liveness），将中间 Tile 完全保留在寄存器中完成算子融合（Kernel Fusion），甚至仅在跨线程重排（如 Transpose 或 MatMul）时才自动落入共享内存并插入最精简的同步指令。</p>
+</li>
+<li>
+<p><strong>共存而非替代</strong>：
+Tile 核函数与 SIMT 核函数共享同一套设备显存（Global Memory）与硬件执行模型，选择粒度是<strong>逐核函数（Per-Kernel）</strong>的。现代 AI/HPC 系统往往采用混合模式：用 Tile 核函数高效编写 90% 的稠密张量与融合计算，同时保留 SIMT 核函数处理高度不规则的稀疏采样、自定义调度或极致微架构调优。</p>
+</li>
+</ol>
+<hr>
+<h2 id="四多级内存层次交互图谱与三大核心概念辨析">四、多级内存层次、交互图谱与三大核心概念辨析</h2>
+<p>现代 GPU 的计算吞吐增长速度远超 DRAM 显存带宽增长速度（例如 Blackwell B200 FP8 算力达数千 TFLOPS，而 HBM3e 带宽约 8 TB/s）。因此，能否将数据尽可能留在靠近计算单元的片上存储器中复用，直接决定了核函数是落在 Roofline 的算力天花板还是带宽斜坡上。</p>
+<p>使用下方交互图谱，逐一点击对比 CUDA 6 层内存空间的<strong>硬件作用域、访问延迟量级、带宽特征与典型编程接口</strong>：</p>
+<div data-widget="cuda-memory-hierarchy"></div>
+<h3 id="41-统一数据缓存unified-data-cache与常量缓存的微架构角色">4.1 统一数据缓存（Unified Data Cache）与常量缓存的微架构角色</h3>
+<p>在每个 SM 内部，物理 SRAM 并非完全割裂，而是包含两项极具工程价值的微架构机制：</p>
+<ul>
+<li><strong>L1 Cache 与 Shared Memory 共用统一数据缓存</strong>：两者共享同一块片上高速 SRAM（例如 Hopper/Blackwell 单 SM 共 256 KB 统一缓存，其中最高 228 KB 可配置为共享内存）。对于显式分块复用（如 GEMM Tile）的核函数，应调大 Shared Memory 占比；而对于不规则随机访存、难以手写分块的核函数，则应保留更大比例的 L1 缓存由硬件自动吸收局部性。</li>
+<li><strong>独立 Constant Cache 与核函数参数广播</strong>：每个 SM 拥有独立于 L1 数据缓存的常量缓存。编译器会将核函数参数（<code>__global__ void foo(float* a, int N, ...)</code>）和 <code>__constant__</code> 数据放入常量内存。当同一个 Warp 的 32 个线程读取<strong>同一个常量地址</strong>（例如数组指针基址或维度标量 <code>N</code>）时，常量缓存可在<strong>单周期内完成向全 Warp 32 条通道的硬件广播</strong>，且完全不污染 L1 数据缓存。</li>
+</ul>
+<h3 id="42-扫清术语混淆uva-vs-unified-memory-vs-mapped-memory">4.2 扫清术语混淆：UVA vs Unified Memory vs Mapped Memory</h3>
+<p>这三组概念在 CUDA 工程实践中极易混淆，必须从<strong>虚拟地址映射</strong>与<strong>物理数据驻留/访问路径</strong>两个正交维度清晰区分：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">机制</th>
+<th style="text-align:left">核心定义</th>
+<th style="text-align:left">物理数据位置</th>
+<th style="text-align:left">GPU 访问路径与性能特征</th>
+<th style="text-align:left">典型适用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>统一虚拟地址空间（UVA）</strong></td>
+<td style="text-align:left">CPU 与所有 GPU 共享单一 64 位虚拟地址表，指针值本身唯一标识归属设备</td>
+<td style="text-align:left">固定在分配时指定的某颗 GPU 或 CPU DRAM</td>
+<td style="text-align:left">仅统一“地址语义”，<strong>不自动迁移数据</strong>；用于自动识别 <code>cudaMemcpyDefault</code> 方向与 P2P 访问</td>
+<td style="text-align:left">当前所有 64 位 CUDA 系统默认启用</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>统一内存（Unified Memory）</strong></td>
+<td style="text-align:left">允许同一块内存被 CPU 和 GPU 共同访问，运行时/硬件按需迁移或启用一致性直访</td>
+<td style="text-align:left">动态迁移至活跃访问方的本地 DRAM（或在 Grace Hopper 上硬件一致性直访）</td>
+<td style="text-align:left">首次跨设备访问触发缺页迁移或通过预取（Prefetch）掩盖；迁移完成后享全速本地 HBM 带宽</td>
+<td style="text-align:left">复杂数据结构、超大模型超卖（Oversubscription）、快速原型开发</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>映射内存（Mapped / Zero-Copy Memory）</strong></td>
+<td style="text-align:left">带有特殊页表映射属性的固定（Pinned）主机内存，允许 GPU 核函数直接解引用</td>
+<td style="text-align:left"><strong>始终锁死在 CPU 主机 DRAM</strong>，绝不迁移至 GPU 显存</td>
+<td style="text-align:left">每次访存都必须跨越 PCIe / NVLink 总线；带宽受限于互连且延迟极高，GPU 难以掩盖</td>
+<td style="text-align:left">仅适用于每字节仅读写一次的极小控制标志或集成 GPU（SoC 共享物理内存）</td>
+</tr>
+</tbody>
+</table></div>
+<div class="callout"><p><strong>为什么 GPU 海量线程也掩盖不了 PCIe Mapped Memory 的性能崩塌？</strong>
+依据利特尔法则（Little's Law），硬件需要维持的在途访存并发字节数（Concurrency）为 $C = \text{Bandwidth} \times \text{Latency}$。对于本地 HBM（设带宽 $3\text{ TB/s}$、延迟 $500\text{ ns}$），需要约 $1.5\text{ MB}$ 的在途请求，全卡百余个 SM 的数千个 Warp 恰好能轻松填满。但若通过 PCIe Gen5（单向理论带宽仅 $\sim 64\text{ GB/s}$，往返延迟数微秒）访问 Mapped Memory，不仅<strong>带宽天花板直接暴跌近 50 倍</strong>（成为硬瓶颈，再多 Warp 也无法突破 PCIe 物理带宽上限），而且高延迟会迅速耗尽 SM 的未完成访存槽位（MSHR / Outstanding Load Slots），导致所有 Warp 集体停顿。</p>
+</div>
+<hr>
+<h2 id="五深度推导与工程自测">五、深度推导与工程自测</h2>
+<p>请独立完成以下三道硬件与模型推导题，再展开核对完整解答。</p>
+<details class="problem-details"><summary>自测题 1：SM 寄存器预算、可启动性（Launchability）与占用率（Occupancy）精确推导</summary><div class="details-body"><p><strong>题目</strong>：某 GPU 单个 SM 的硬件规格如下：</p>
+<ul>
+<li>32-bit 寄存器文件总量：$R_{\text{SM}} = 65{,}536$（为简化手算，假设按单线程精确计算，暂不计 Warp 256 粒度取整）</li>
+<li>最大常驻线程数：$T_{\text{max}} = 2{,}048$（64 Warps）</li>
+<li>最大常驻线程块数：$B_{\text{max}} = 32$</li>
+<li>当前配置的 Shared Memory 上限：$S_{\text{SM}} = 164\text{ KB}$（即 $167{,}936\text{ Bytes}$）</li>
+</ul>
+<p>现有某核函数，编译报告显示：每线程使用 $r = 96$ 个 32-bit 寄存器，每个线程块静态申请 $S_{\text{block}} = 24\text{ KB}$ 共享内存。请分别计算当线程块大小 $T_{\text{block}}$ 设为 <strong>1024</strong>、<strong>512</strong> 和 <strong>256</strong> 时：</p>
+<ol>
+<li>该核函数是否满足可启动条件（Launchable）？</li>
+<li>若可启动，每个 SM 最多能同时驻留多少个活跃线程块 $B_{\text{active}}$？对应的理论占用率（Occupancy）是多少？瓶颈资源是什么？</li>
+</ol>
+<hr>
+<p><strong>完整推导解答</strong>：</p>
+<ol>
+<li>
+<p><strong>情形 A：$T_{\text{block}} = 1024$</strong></p>
+<ul>
+<li>单块所需寄存器数：$R_{\text{block}} = 1024 \times 96 = 98{,}304 > R_{\text{SM}} = 65{,}536$。</li>
+<li><strong>结论</strong>：违反单块寄存器上限，<strong>核函数无法启动（Not Launchable）</strong>！运行时将报错 <code>cudaErrorLaunchOutOfResources</code>。必须降低 $T_{\text{block}}$ 或使用 <code>__launch_bounds__</code> 压缩单线程寄存器数（若要启动 1024 线程，单线程寄存器必须 $\le 65{,}536 / 1024 = 64$）。</li>
+</ul>
+</li>
+<li>
+<p><strong>情形 B：$T_{\text{block}} = 512$</strong></p>
+<ul>
+<li>单块所需寄存器数：$R_{\text{block}} = 512 \times 96 = 49{,}152 \le 65{,}536$，<strong>可启动</strong>。</li>
+<li>逐项计算四项资源的活跃块数上限：
+<ul>
+<li>块数上限：$B_{\text{max}} = 32$</li>
+<li>线程上限：$\lfloor 2048 / 512 \rfloor = 4$</li>
+<li>寄存器上限：$\lfloor 65{,}536 / 49{,}152 \rfloor = 1$</li>
+<li>共享内存上限：$\lfloor 164 / 24 \rfloor = 6$</li>
+</ul>
+</li>
+<li>取最小值：$B_{\text{active}} = \min(32, 4, 1, 6) = 1$ 个活跃块/SM。</li>
+<li>理论占用率：$\frac{1 \times 512}{2048} = 25\%$。</li>
+<li><strong>瓶颈资源</strong>：寄存器文件（注意：这里发生了严重的“寄存器阶梯断崖效应”——用了 49,152 个寄存器后剩余 16,384 个寄存器不够放第 2 个块，导致 25% 的寄存器闲置）。</li>
+</ul>
+</li>
+<li>
+<p><strong>情形 C：$T_{\text{block}} = 256$</strong></p>
+<ul>
+<li>单块所需寄存器数：$R_{\text{block}} = 256 \times 96 = 24{,}576 \le 65{,}536$，<strong>可启动</strong>。</li>
+<li>逐项计算四项资源的活跃块数上限：
+<ul>
+<li>块数上限：$B_{\text{max}} = 32$</li>
+<li>线程上限：$\lfloor 2048 / 256 \rfloor = 8$</li>
+<li>寄存器上限：$\lfloor 65{,}536 / 24{,}576 \rfloor = 2$</li>
+<li>共享内存上限：$\lfloor 164 / 24 \rfloor = 6$</li>
+</ul>
+</li>
+<li>取最小值：$B_{\text{active}} = \min(32, 8, 2, 6) = 2$ 个活跃块/SM。</li>
+<li>理论占用率：$\frac{2 \times 256}{2048} = 25\%$（仍是 512 线程，但若将寄存器略微优化至 85 个/线程，则 $256 \times 85 = 21{,}760$，可放 $\lfloor 65{,}536 / 21{,}760 \rfloor = 3$ 块，占用率立刻跃升至 $37.5\%$，且共享内存仍远未达上限）。</li>
+</ul>
+</li>
+</ol>
+<p><strong>工程启示</strong>：当单线程寄存器较高时，<strong>缩小 Thread Block 尺寸（如 512 → 256 或 128）</strong> 往往能减小寄存器整除取底带来的阶梯碎片，更容易在 SM 上塞入更多并发块。</p>
+</div></details>
+<details class="problem-details"><summary>自测题 2：CUDA Tile 空间划分、边界填充开销与不可变 SSA 优势分析</summary><div class="details-body"><p><strong>题目</strong>：某二维全局数组 $A$ 存储 FP16（2 字节）元素，形状为 $(M, N) = (1000, 1500)$。现编写一个 CUDA Tile 核函数对其执行 Tile 加载、变换与写回，选用的 Tile 形状为 $(t_m, t_n) = (64, 128)$。</p>
+<ol>
+<li>验证该 Tile 形状是否合法，并计算诱导出的 Tile 空间网格维度 $(G_m, G_n)$ 与总 Tile 数量。</li>
+<li>计算全网格加载时，因数组边界非 Tile 维度整数倍而触发零填充（Zero-padding）的无效元素数量与占比 $\rho_{\text{pad}}$；单个 Tile 占据多少字节存储？</li>
+<li>为什么 CUDA Tile 模型要求 Tile <strong>不可变（Immutable）</strong> 且 <strong>不能作为核函数参数传递</strong>？如果允许 Tile 可变并在全局可见，会破坏哪些硬件级优化？</li>
+</ol>
+<hr>
+<p><strong>完整推导解答</strong>：</p>
+<ol>
+<li>
+<p><strong>合法性与 Tile 空间网格维度</strong>：</p>
+<ul>
+<li>$t_m = 64 = 2^6$，$t_n = 128 = 2^7$，两者均为编译期可知的 2 的幂，<strong>完全合法</strong>。</li>
+<li>网格维度：
+\[G_m = \left\lceil \frac{1000}{64} \right\rceil = \lceil 15.625 \rceil = 16,\qquad G_n = \left\lceil \frac{1500}{128} \right\rceil = \lceil 11.71875 \rceil = 12\]</li>
+<li>总 Tile 数量：$G_m \times G_n = 16 \times 12 = 192$ 个 Tile。</li>
+</ul>
+</li>
+<li>
+<p><strong>边界填充占比与单 Tile 字节数</strong>：</p>
+<ul>
+<li>原数组有效元素总数：$1000 \times 1500 = 1{,}500{,}000$。</li>
+<li>Tile 空间覆盖总元素数：$(16 \times 64) \times (12 \times 128) = 1024 \times 1536 = 1{,}572{,}864$。</li>
+<li>触发零填充（及 Store 时被静默丢弃）的越界元素数：$1{,}572{,}864 - 1{,}500{,}000 = 72{,}864$。</li>
+<li>填充开销占比：
+\[\rho_{\text{pad}} = \frac{72{,}864}{1{,}572{,}864} \approx 4.63\%\]</li>
+<li>单个 FP16 Tile 所需逻辑存储容量：$64 \times 128 \times 2\text{ B} = 16{,}384\text{ B} = 16\text{ KB}$（若一个 Block 同时活跃 2 个输入 Tile 与 1 个输出 Tile，逻辑数据量约 48 KB，编译器可轻松在 Hopper/Blackwell SM 的寄存器与共享内存间统筹分配，甚至流水线双缓冲）。</li>
+</ul>
+</li>
+<li>
+<p><strong>不可变性与不可跨核传递的编译器架构动因</strong>：</p>
+<ul>
+<li><strong>彻底解耦物理表示</strong>：正因为 Tile 不能作为指针/参数暴露到核函数外部，也不存在外部内存地址，编译器无需将其强行物化（materialize）在连续内存布局中——它可以把一个 Tile 拆散存放在 128 个线程的私有寄存器里，或是以 Swizzle 交错布局存放在 Shared Memory 中，甚至直接保留在 Tensor Core 累加器/Blackwell TMEM 中。</li>
+<li><strong>消除别名分析与自动融合</strong>：不可变 SSA 语义保证任何运算都无副作用地产生新值，编译器可以安全地重排计算图、合并相邻逐元素算子、精确回收已死亡 Tile 的寄存器/SRAM 空间，并自动决定何时需要块内同步，而无需担心程序员通过别名指针造成数据竞争。</li>
+</ul>
+</li>
+</ol>
+</div></details>
+<details class="problem-details"><summary>自测题 3：SIMT 线程束分化对比与非 32 倍数线程块利用率诊断</summary><div class="details-body"><p><strong>题目</strong>：考察以下两段运行在 $T_{\text{block}} = 100$ 个线程的 1D 线程块上的 SIMT 分支伪代码（假设 <code>opA()</code> 与 <code>opB()</code> 执行时间相同，均为 $T$，且内部无额外分支）：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// 版本 1</span>
+<span class="hljs-keyword">if</span> (threadIdx.x % <span class="hljs-number">2</span> == <span class="hljs-number">0</span>) {
+    <span class="hljs-built_in">opA</span>();
+} <span class="hljs-keyword">else</span> {
+    <span class="hljs-built_in">opB</span>();
+}
+
+<span class="hljs-comment">// 版本 2</span>
+<span class="hljs-keyword">if</span> ((threadIdx.x / <span class="hljs-number">32</span>) % <span class="hljs-number">2</span> == <span class="hljs-number">0</span>) {
+    <span class="hljs-built_in">opA</span>();
+} <span class="hljs-keyword">else</span> {
+    <span class="hljs-built_in">opB</span>();
+}
+</code></pre>
+<ol>
+<li>对于 $T_{\text{block}} = 100$，硬件实际为该线程块分配了多少个 Warp？有多少条永久闲置的 Warp Lane？空闲通道比例是多少？</li>
+<li>分别计算版本 1 与版本 2 中，每个 Warp 完成该 <code>if-else</code> 块所需的指令执行时间（以 $T$ 为单位），并结合 Warp 调度器机制解释为何版本 2 的有效吞吐率接近版本 1 的 2 倍。</li>
+<li>如果某开发者试图将整个核函数的输入数组放在主机 CPU 内存中并开启 <strong>Mapped Memory</strong>（零拷贝）以“省去 <code>cudaMemcpy</code> 的拷贝时间”，请从系统瓶颈角度指出该方案在重度访存复用核函数上的致命缺陷。</li>
+</ol>
+<hr>
+<p><strong>完整推导解答</strong>：</p>
+<ol>
+<li>
+<p><strong>非 32 倍数线程块的硬件 Warp 分配</strong>：</p>
+<ul>
+<li>实际分配 Warp 数：$W_{\text{block}} = \lceil 100 / 32 \rceil = 4$ 个 Warp（编号 Warp 0、1、2、3），总计 $4 \times 32 = 128$ 条硬件通道。</li>
+<li>其中 Warp 0、1、2 满载（各 32 线程），Warp 3 仅使用前 $100 - 96 = 4$ 条通道，其余 $32 - 4 = 28$ 条通道在核函数全生命周期内永久被屏蔽闲置。</li>
+<li>闲置通道比例：$\rho_{\text{waste}} = \frac{28}{128} = 21.875\%$。工程中应优先将块大小调整为 32 的整数倍（如 96 或 128）。</li>
+</ul>
+</li>
+<li>
+<p><strong>版本 1（Warp 内分化）vs 版本 2（Warp 间分化）</strong>：</p>
+<ul>
+<li><strong>版本 1</strong>：在每一个 Warp 内部，偶数 Lane（16 线程）满足 <code>if</code>，奇数 Lane（16 线程）走 <code>else</code>。硬件必须先屏蔽奇数 Lane 执行 <code>opA()</code>（耗时 $T$），再翻转掩码屏蔽偶数 Lane 执行 <code>opB()</code>（耗时 $T$）。每个 Warp 总执行时间为 <strong>$2T$</strong>，功能单元有效利用率最高仅 $50\%$。</li>
+<li><strong>版本 2</strong>：<code>threadIdx.x / 32</code> 恰好是每个线程的 <strong>Warp ID</strong>！
+<ul>
+<li>Warp 0（线程 0–31）与 Warp 2（线程 64–95）的所有活跃线程全部进入 <code>opA()</code>，耗时 <strong>$T$</strong>，零分化；</li>
+<li>Warp 1（线程 32–63）与 Warp 3（线程 96–99）的所有活跃线程全部进入 <code>opB()</code>，耗时 <strong>$T$</strong>，零分化。
+每个 Warp 仅执行单一路径，总指令发射量减半，理论算力吞吐达到版本 1 的 <strong>$2\times$</strong>。</li>
+</ul>
+</li>
+</ul>
+</li>
+<li>
+<p><strong>Mapped Memory（零拷贝）在重度访存场景下的致命缺陷</strong>：</p>
+<ul>
+<li>显式 <code>cudaMemcpy</code>（或 Unified Memory 迁移）只需跨越 PCIe 总线<strong>一次</strong>，随后核函数的所有反复读取均以本地 HBM（数 TB/s）和 L2 缓存带宽执行。</li>
+<li>而 Mapped Memory 将数据永久锁死在主机 DRAM 上，核函数每次未命中 GPU 缓存的访存都必须再次跨越 PCIe（仅数十 GB/s）并承担微秒级总线往返延迟。若数据被复用 $R$ 次，Mapped Memory 会将低速 PCIe 流量放大 $R$ 倍，且高延迟会迅速占满 SM 的在途访存队列，使 GPU 算力单元陷入严重饥饿。</li>
+</ul>
+</li>
+</ol>
+</div></details>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../01-01-introduction/"><span class="pager-dir">← 上一节 (1.1)</span><span class="pager-title">1.1 CUDA 简介</span></a>
+        <a class="pager-card next" href="../01-03-cuda-platform/"><span class="pager-dir">下一节 (1.3) →</span><span class="pager-title">1.3 CUDA 平台生态</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#一系统全局定位逻辑执行层次与物理硅片的双向映射">一、系统全局定位：逻辑执行层次与物理硅片的双向映射</a></li><li class="toc-h3"><a href="#11-逻辑抽象-物理微架构双层映射图解">1.1 逻辑抽象 ↔ 物理微架构双层映射图解</a></li><li class="toc-h3"><a href="#12-透明可扩展性的基石block-独立性与无序调度">1.2 透明可扩展性的基石：Block 独立性与无序调度</a></li><li class="toc-h3"><a href="#13-hopperblackwell-架构破局thread-block-clusters-与-gpc-级协同">1.3 Hopper/Blackwell 架构破局：Thread Block Clusters 与 GPC 级协同</a></li><li class="toc-h2"><a href="#二simt-执行机制线程束分化与硬件资源边界推导">二、SIMT 执行机制、线程束分化与硬件资源边界推导</a></li><li class="toc-h3"><a href="#21-simd-与-simt-的微架构本质差异">2.1 SIMD 与 SIMT 的微架构本质差异</a></li><li class="toc-h3"><a href="#22-线程束分化warp-divergence的量化代价">2.2 线程束分化（Warp Divergence）的量化代价</a></li><li class="toc-h3"><a href="#23-非-32-倍数线程块的通道损耗推导">2.3 非 32 倍数线程块的通道损耗推导</a></li><li class="toc-h3"><a href="#24-sm-可启动性launchability与硬件占用率occupancy精确公式">2.4 SM 可启动性（Launchability）与硬件占用率（Occupancy）精确公式</a></li><li class="toc-h2"><a href="#三范式跃迁simt-线程级编程-vs-nvidia-全新-cuda-tile-块级抽象">三、范式跃迁：SIMT 线程级编程 vs NVIDIA 全新 CUDA Tile 块级抽象</a></li><li class="toc-h3"><a href="#31-为什么现代-gpu-需要引入-cuda-tile">3.1 为什么现代 GPU 需要引入 CUDA Tile？</a></li><li class="toc-h3"><a href="#32-simt-与-cuda-tile-全维度工程对照表">3.2 SIMT 与 CUDA Tile 全维度工程对照表</a></li><li class="toc-h3"><a href="#33-tile-空间数学模型不可变-ssa-语义与编译器下沉流">3.3 Tile 空间数学模型、不可变 SSA 语义与编译器下沉流</a></li><li class="toc-h2"><a href="#四多级内存层次交互图谱与三大核心概念辨析">四、多级内存层次、交互图谱与三大核心概念辨析</a></li><li class="toc-h3"><a href="#41-统一数据缓存unified-data-cache与常量缓存的微架构角色">4.1 统一数据缓存（Unified Data Cache）与常量缓存的微架构角色</a></li><li class="toc-h3"><a href="#42-扫清术语混淆uva-vs-unified-memory-vs-mapped-memory">4.2 扫清术语混淆：UVA vs Unified Memory vs Mapped Memory</a></li><li class="toc-h2"><a href="#五深度推导与工程自测">五、深度推导与工程自测</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../../assets/app.js"></script>
+  <script src="../../assets/widgets.js"></script>
+</body>
+</html>

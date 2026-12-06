@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4.15 L2 缓存持久化控制（L2 Cache Control） · 交互精学版 · CUDA Programming Guide</title>
+  <meta name="description" content="cudaAccessPolicyWindow、Persisting vs Streaming 策略与流式吞吐优化" />
+  <link rel="stylesheet" href="../../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>交互精学版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="./" class="active">交互精学版</a>
+        <a href="../../04-15-l2-cache-control/" class="">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link active" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">4.15 · 交互精学版</div>
+        <h1 class="chapter-title">4.15 L2 缓存持久化控制（L2 Cache Control）</h1>
+        <p class="chapter-subtitle">cudaAccessPolicyWindow、Persisting vs Streaming 策略与流式吞吐优化</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../../04-15-l2-cache-control/">切换至完整译文版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>在现代 GPU 架构中，L2 缓存是连接全部 SM（Streaming Multiprocessor）与高带宽显存（HBM）的最后一道片上屏障，其容量从 Volta（V100，6 MB）跃升至 Ampere（A100，40 MB）、Hopper（H100，50 MB），直至 Blackwell（B200，126 MB），片上带宽可达 HBM 带宽的 <strong>3×–4×</strong> 以上，访存延迟则仅为 HBM 的约 <strong>1/2–1/3</strong>。然而，传统硬件缓存替换策略（如基于 SRRIP/LRU 变体的策略）对软件的数据复用语义一无所知——<strong>一个数百 MB 的一次性流式张量（如长上下文 KV Cache 或前向激活写出），在单次遍历中就会把整个 L2 冲刷殆尽，将体量极小但被高频复用的核心权重、路由表或查找表无情逐出</strong>。自计算能力 <code>sm_80</code>（Ampere）起，CUDA 引入了 <strong>L2 缓存持久化控制（L2 Cache Control）</strong>，允许开发者显式划定 L2 预留区（Set-Aside）并向硬件注入 <code>Persisting</code> / <code>Streaming</code> / <code>Normal</code> 驱逐优先级提示，从软件侧根治缓存污染与颠簸问题。</p>
+<h2 id="1-系统栈定位与核心瓶颈为什么需要软件干预-l2">1. 系统栈定位与核心瓶颈：为什么需要软件干预 L2？</h2>
+<p>在 GPU 存储层次结构中，Shared Memory / Register 文件虽快，但生命周期受限于单个 Thread Block（或 Hopper/Blackwell 上的 Thread Block Cluster），无法在<strong>跨 Wave 的 CTA</strong> 或 <strong>相邻的多个 Kernel 启动</strong>之间保留数据。只有片上全局共享的 <strong>L2 Cache</strong> 能够跨越 CTA、跨越 Wave、甚至跨越同一 Stream 内连续发射的多个内核承载热数据。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">架构世代</th>
+<th style="text-align:left">代表型号</th>
+<th style="text-align:left">HBM 峰值带宽</th>
+<th style="text-align:left">L2 缓存总容量 (<code>l2CacheSize</code>)</th>
+<th style="text-align:left">L2 典型聚合带宽</th>
+<th style="text-align:left"><code>persistingL2CacheMaxSize</code> 典型上限*</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Ampere (<code>sm_80</code>)</strong></td>
+<td style="text-align:left">A100 SXM4 (80 GB)</td>
+<td style="text-align:left">2.04 TB/s</td>
+<td style="text-align:left">40 MB</td>
+<td style="text-align:left">~5–6 TB/s</td>
+<td style="text-align:left">~30 MB（约 75%）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Hopper (<code>sm_90</code>)</strong></td>
+<td style="text-align:left">H100 SXM5 (80 GB)</td>
+<td style="text-align:left">3.35 TB/s</td>
+<td style="text-align:left">50 MB</td>
+<td style="text-align:left">~12 TB/s</td>
+<td style="text-align:left">~37.5 MB（约 75%）</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Blackwell (<code>sm_100</code>)</strong></td>
+<td style="text-align:left">B200 SXM (192 GB)</td>
+<td style="text-align:left">8.00 TB/s</td>
+<td style="text-align:left">126 MB</td>
+<td style="text-align:left">&gt;24 TB/s</td>
+<td style="text-align:left">运行时查询 <code>cudaDeviceProp</code>（遵循上限配额）</td>
+</tr>
+</tbody>
+</table></div>
+<p>*&lt;em&gt;注：不同 SKU、驱动版本与功耗档位下的 <code>l2CacheSize</code>、<code>persistingL2CacheMaxSize</code> 与 <code>accessPolicyMaxWindowSize</code> 可能存在差异，生产代码必须通过 <code>cudaGetDeviceProperties()</code> 在运行时动态查询，严禁硬编码。</em></p>
+<p>CUDA 提供了两种互补的 L2 策略注入接口：</p>
+<ol>
+<li><strong>CUDA Runtime API（CUDA 11.0+）</strong>：通过 <code>cudaDeviceSetLimit</code> 划分设备级 L2 预留配额，再通过 <code>cudaStreamSetAttribute</code> 或 <code>cudaGraphKernelNodeSetAttribute</code> 将连续地址窗口 <code>cudaAccessPolicyWindow</code> 绑定到 Stream 或 CUDA Graph 节点。<strong>最大优势是零内核侵入</strong>——无需修改 cuBLAS、FlashAttention 或第三方闭源 Kernel 的源码即可为其输入/输出张量施加 L2 驻留策略。</li>
+<li><strong>libcu++ <code>cuda::annotated_ptr</code>（CUDA 11.5+）</strong>：在设备端内核代码中对单个指针注解 <code>cuda::access_property::persisting</code>、<code>streaming</code> 或 <code>normal</code>，由编译器生成对应的 PTX 缓存驱逐策略指令（如 <code>createpolicy</code> + <code>ld.global.L2::evict_last</code> / <code>evict_first</code>）。<strong>最大优势是指针级细粒度控制</strong>——可突破单个 Stream/Node 只能绑定一个连续地址窗口的限制，在同一个 Kernel 内同时保护多个不连续的热张量，并将多个冷张量分别标记为流式。</li>
+</ol>
+<h2 id="2-硬件架构解析l2-set-aside-分区与地址窗口分类器">2. 硬件架构解析：L2 Set-Aside 分区与地址窗口分类器</h2>
+<p>理解 L2 Cache Control 的第一步，是建立准确的微架构心智模型：<strong>L2 预留区（Set-Aside）并非从物理 SRAM 上切出一块连续地址，而是跨所有 L2 Slice/Partition 的逻辑替换优先级配额（Replacement-Priority Quota）</strong>。</p>
+<pre><code class="hljs language-text">+======================================================================================+
+|                        GPU Global Memory Access (from all SMs)                       |
++===========================================+==========================================+
+                                            |
+                                            v
+                  +---------------------------------------------------+
+                  |   Hardware Access Policy Window Matcher (per CTA) |
+                  |   Check: base_ptr &lt;= addr &lt; base_ptr + num_bytes  |
+                  +------------------+---------------------+----------+
+                                     |                     |
+                        [Inside Window]              [Outside Window]
+                                     |                     |
+                                     v                     v
+                  +----------------------------------+   Default: Normal
+                  | Pseudo-Random / Hash Classifier  |   (or annotated_ptr
+                  |   prob = hitRatio   -&gt; hitProp   |    PTX evict hint)
+                  |   prob = 1-hitRatio -&gt; missProp  |
+                  +---------+---------------+--------+
+                            |               |
+           (e.g. Persisting)|               |(e.g. Streaming)
+                            v               v
++======================================================================================+
+|                     Unified On-Chip L2 Cache (l2CacheSize, e.g. 50 MB)               |
++------------------------------------------------+-------------------------------------+
+|     Persisting Set-Aside Partition             |    Normal / Shared Remainder        |
+|  Size = cudaLimitPersistingL2CacheSize         |  Size = l2CacheSize - SetAside      |
+|  (&lt;= prop.persistingL2CacheMaxSize, e.g. 37.5M)|  (e.g. 12.5 MB on H100)             |
+|                                                |                                     |
+|  * Persisting lines: HIGHEST retention         |  * Normal lines: standard SRRIP/LRU |
+|    (evict_last; pinned across waves/kernels)   |  * Streaming lines: LOWEST priority |
+|  * Normal/Streaming: CAN borrow idle space,    |    (evict_first; immediately victim |
+|    but IMMEDIATELY evicted by Persisting       |     so cold scans never flush hot)  |
++------------------------------------------------+-------------------------------------+
+                                            |
+                                            v  (L2 Miss / Writeback)
+                          HBM3 / HBM3e DRAM (3.35 TB/s ~ 8.0 TB/s)
+</code></pre>
+<p>该硬件架构图揭示了三条极其关键的工程事实：</p>
+<ol>
+<li><strong>弹性借用机制（Opportunistic Borrowing）</strong>：当 <code>Persisting</code> 数据没有填满预留区时，未使用的预留容量并不会被白白浪费，普通访存与流式访存依然可以借用；一旦新的 <code>Persisting</code> 访存到达，硬件会优先驱逐借用该区域的非持久化缓存行，确保持久化数据获得配额保障。</li>
+<li><strong>窗口匹配发生在地址译码阶段</strong>：当内核运行在配置了 <code>accessPolicyWindow</code> 的 Stream 或 Graph Node 上时，硬件对每一次落在 <code>[base_ptr, base_ptr + num_bytes)</code> 内的全局内存访问，以近似 <code>hitRatio</code> 的概率赋予 <code>hitProp</code>，其余 <code>1 - hitRatio</code> 的概率赋予 <code>missProp</code>。该映射由硬件基于地址哈希/伪随机分布完成——<strong>对于同一个地址，在同一硬件配置和窗口参数下其归类是一致的</strong>，从而保证被选中的那部分子集能够在多轮迭代中持续命中 L2。</li>
+<li><strong>跨分区对称生效</strong>：在 Hopper/Blackwell 的双分区（Dual-Partition）或多 Slice L2 架构中，地址交错（Address Interleaving）将连续张量均匀散列到所有 L2 Partition 上；每个 L2 Partition 按相同比例执行预留配额与驱逐策略，因此窗口字节数与预留上限在宏观容量上可直接按全局字节数建模。</li>
+</ol>
+<h2 id="3-核心数学推导hitratio-最优定容公式与抗颠簸机理">3. 核心数学推导：<code>hitRatio</code> 最优定容公式与抗颠簸机理</h2>
+<p>官方指南中最容易被工程团队误用的参数正是 <code>hitRatio</code>。许多开发者直觉地认为：“既然我的热缓冲区非常重要，那 <code>hitRatio</code> 应该无脑设为 <code>1.0</code>。”——<strong>当热缓冲区大小超过 L2 预留容量时，<code>hitRatio = 1.0</code> 反而会引发灾难性的缓存颠簸（Thrashing），导致持久化收益归零甚至负优化！</strong></p>
+<h3 id="31-单流超容场景的精确推导">3.1 单流超容场景的精确推导</h3>
+<p>设：</p>
+<ul>
+<li>$C_{\text{persist}}$ 为通过 <code>cudaDeviceSetLimit(cudaLimitPersistingL2CacheSize, ...)</code> 设定的 L2 预留容量（字节）；</li>
+<li>$W = \min(\text{num\_bytes},\; \text{accessPolicyMaxWindowSize})$ 为热缓冲区的窗口大小（字节）；</li>
+<li>$r = \text{hitRatio} \in [0, 1]$，且配置 <code>hitProp = cudaAccessPropertyPersisting</code>、<code>missProp = cudaAccessPropertyStreaming</code>；</li>
+<li>内核对该缓冲区执行 $T$ 轮重复遍历（$T \gg 1$，例如跨多个迭代、多个微批次或同一 Stream 内连续发射的 $T$ 个 Kernel）。</li>
+</ul>
+<p>进入持久化预留区的期望工作集容量为：</p>
+<p>\[
+V_{\text{persist}}(r) = r \cdot W
+\]</p>
+<p>分两种情形分析稳态性能：</p>
+<h4>情形 A：热缓冲区完全装得下（$W \le C_{\text{persist}}$）</h4>
+<p>令 $r^* = 1.0$，则 $V_{\text{persist}} = W \le C_{\text{persist}}$。第 $1$ 轮产生 $W$ 字节的冷启动缺失（Compulsory Misses），后续 $T - 1$ 轮全部命中 L2 预留区。总 HBM 访存量为：</p>
+<p>\[
+\text{Traffic}_{\text{HBM}}(T) = W \quad (\text{而非 } T \cdot W)
+\]</p>
+<p>稳态 L2 命中率趋近 $100\%$。</p>
+<h4>情形 B：热缓冲区超出 L2 预留容量（$W > C_{\text{persist}}$）</h4>
+<p>对比两种 <code>hitRatio</code> 取值策略：</p>
+<ol>
+<li>
+<p><strong>错误策略：$r = 1.0$（全量尝试持久化）</strong>
+硬件试图将全部 $W$ 字节塞入容量仅为 $C_{\text{persist}} < W$ 的预留区。当执行顺序或循环扫描时，每加载一个新的缓存行，LRU/伪 LRU 策略就会将最早加载的那个持久化缓存行逐出——而该行恰恰是下一轮最先被访问的数据（经典的 <strong>Cyclic Thrashing / Belady 退化现象</strong>）。结果：</p>
+<ul>
+<li>稳态 L2 命中率跌至 $\approx 0\%$；</li>
+<li>$T$ 轮遍历的总 HBM 流量仍高达 $\text{Traffic}_{\text{HBM}}^{\text{thrash}}(T) \approx T \cdot W$；</li>
+<li>更糟糕的是，大量无意义的持久化行驱逐/替换还增加了 L2 标签目录压力，并可能挤压其他正常访问。</li>
+</ul>
+</li>
+<li>
+<p><strong>最优策略：将持久化工作集严格钉死在预留容量内</strong>
+要求 $V_{\text{persist}}(r) = r \cdot W \le C_{\text{persist}}$，由此推导出理论最优的 <code>hitRatio</code> 上界：</p>
+</li>
+</ol>
+<p>\[
+r^* = \min\!\left(1.0,\; \frac{C_{\text{persist}}}{W}\right) = \min\!\left(1.0,\; \frac{\text{L2\_persist\_size}}{\text{num\_bytes}}\right)
+\]</p>
+<p>在此配置下：</p>
+<ul>
+<li>硬件将窗口内约 $r^* \cdot W = C_{\text{persist}}$ 字节的子集标记为 <code>Persisting</code>，这些数据在第 $1$ 轮加载后<strong>在全部 $T$ 轮中稳定常驻 L2 预留区，不再发生自驱逐</strong>；</li>
+<li>剩余 $(1 - r^*) W = W - C_{\text{persist}}$ 字节被标记为 <code>missProp = Streaming</code>，走优先驱逐通道流式通过 L2，绝不干扰已被锁定的 $C_{\text{persist}}$ 字节热子集。</li>
+</ul>
+<p>因此，$T$ 轮遍历的总 HBM 流量降至：</p>
+<p>\[
+\text{Traffic}_{\text{HBM}}^{\text{opt}}(T) = \underbrace{C_{\text{persist}}}_{\text{仅第 1 轮冷加载}} + \underbrace{T \cdot (W - C_{\text{persist}})}_{\text{其余部分每轮流式读取}} = T \cdot W - (T - 1) C_{\text{persist}}
+\]</p>
+<p>随着轮数 $T$ 增大，HBM 流量相对基准的节省比例收敛至：</p>
+<p>\[
+\lim_{T \to \infty} \frac{\text{Traffic}_{\text{HBM}}^{\text{thrash}}(T) - \text{Traffic}_{\text{HBM}}^{\text{opt}}(T)}{\text{Traffic}_{\text{HBM}}^{\text{thrash}}(T)} = \frac{C_{\text{persist}}}{W} = r^*
+\]</p>
+<p>若忽略启动延迟，内存受限（Memory-Bound）内核的有效聚合带宽 $B_{\text{eff}}$ 可按两级串行时间加权调和平均推导（设 L2 有效带宽为 $B_{\text{L2}}$，HBM 有效带宽为 $B_{\text{HBM}}$）：</p>
+<p>\[
+B_{\text{eff}}(r^*) = \frac{1}{\dfrac{r^*}{B_{\text{L2}}} + \dfrac{1 - r^*}{B_{\text{HBM}}}}
+\]</p>
+<p>例如在 H100 上（$B_{\text{HBM}} = 3.35\text{ TB/s}$，$B_{\text{L2}} \approx 12\text{ TB/s}$），即使热表达到 $W = 60\text{ MB}$（超过 $C_{\text{persist}} = 37.5\text{ MB}$），通过设定 $r^* = 37.5 / 60 = 0.625$，有效带宽也能从 $3.35\text{ TB/s}$ 跃升至：</p>
+<p>\[
+B_{\text{eff}} = \frac{1}{\frac{0.625}{12} + \frac{0.375}{3.35}} \approx \frac{1}{0.0521 + 0.1119} \approx 6.10\text{ TB/s} \quad (\text{+82\% 吞吐提升})
+\]</p>
+<div class="callout"><p><strong>工程安全系数（Safety Margin）经验法则：</strong>
+由于 L2 是组相联缓存（Set-Associative），且硬件哈希分类存在统计方差，在生产中若严格按 $r = C_{\text{persist}} / W$ 满打满算，局部 L2 Set 仍可能出现轻微的冲突缺失（Conflict Misses）。工程上通常乘以一个安全折减系数 $\alpha \in [0.85, 0.95]$：
+\[
+r_{\text{prod}} = \min\!\left(1.0,\; \alpha \cdot \frac{C_{\text{persist}}}{W}\right)
+\]
+并在 Nsight Compute（<code>ncu</code>）中直接观测 <code>lts__t_sector_hit_rate.pct</code>（L2 命中率）与 <code>dram__bytes_read.sum</code>（HBM 实际读流量）对 $\alpha$ 做微调扫参。</p>
+</div>
+<h3 id="32-多流并发场景的配额约束推导">3.2 多流并发场景的配额约束推导</h3>
+<p>当 $K$ 个 CUDA Stream 并发执行，各自配置了窗口大小 $W_k$ 与命中比例 $r_k$ 时，由于所有并发内核<strong>共享同一份设备级 L2 预留容量 $C_{\text{persist}}$</strong>，避免跨流互相驱逐的充要容量约束为：</p>
+<p>\[
+\sum_{k=1}^{K} r_k \cdot W_k \le \alpha \cdot C_{\text{persist}}
+\]</p>
+<p>若根据各流的复用频率（Reuse Count $T_k$）分配配额权重 $\beta_k \ge 0$（满足 $\sum_{k=1}^{K} \beta_k \le \alpha$），则每个流的最优 <code>hitRatio</code> 为：</p>
+<p>\[
+r_k^* = \min\!\left(1.0,\; \frac{\beta_k \cdot C_{\text{persist}}}{W_k}\right)
+\]</p>
+<p>特别地，官方第 4.15.2 节给出的例子（$C_{\text{persist}} = 16\text{ KB}$，两个并发流各有 $W_1 = W_2 = 16\text{ KB}$），正是 $\beta_1 = \beta_2 = 0.5 \implies r_1 = r_2 = 0.5$ 的特例。</p>
+<h2 id="4-攻守兼备为何必须将巨型流式张量标记为-streaming">4. 攻守兼备：为何必须将巨型流式张量标记为 <code>Streaming</code>？</h2>
+<p>L2 缓存优化存在“一正一反”两个独立杠杆，仅靠单边往往无法发挥全部潜力：</p>
+<ol>
+<li><strong>正向锁定（Positive Protection）</strong>：将高频复用的小权重、路由矩阵、查找表设为 <code>cudaAccessPropertyPersisting</code>，赋予其在预留区内的最高留存优先级（<code>evict_last</code>）。</li>
+<li><strong>反向驱逐提示（Negative Eviction Hint）</strong>：将只读一次或只写一次的巨型张量（如长序列 KV Cache 扫描、大型输入/输出激活矩阵、全量梯度规约流）显式设为 <code>cudaAccessPropertyStreaming</code>，赋予其最高驱逐优先级（<code>evict_first</code>）。</li>
+</ol>
+<h3 id="为什么仅仅设置-normal-不够必须用-streaming">为什么仅仅设置 <code>Normal</code> 不够，必须用 <code>Streaming</code>？</h3>
+<p>在现代 GPU 的 L2 替换状态机（如基于 Re-Reference Prediction Value, RRPV 的硬件策略）中：</p>
+<ul>
+<li><strong><code>Normal</code> 访存</strong>：新分配的缓存行会被赋予中等留存权重。当一个 512 MB 的 KV Cache 以 <code>Normal</code> 属性流过 50 MB L2 时，它会迅速占满<strong>全部非预留区域</strong>（甚至驱逐尚未标记为 <code>Persisting</code> 但仍有短周期复用价值的其他数据，如相邻层激活、Tile 边界重叠数据、PagedAttention Block Table、Quantization Scales 等），造成严重的<strong>缓存污染（Cache Pollution）</strong>。</li>
+<li><strong><code>Streaming</code> 访存</strong>：硬件为新加载的缓存行直接打上最低留存标记（即刻可驱逐 / <code>evict_first</code>）。当巨型流式数组连续读取下一个缓存行时，<strong>它会优先驱逐自己刚刚读过的旧流式缓存行</strong>，从而把整个流式工作集压缩在极小的瞬态 L2 窗口内，把绝大部分 L2 空间留给 <code>Normal</code> 和 <code>Persisting</code> 数据。</li>
+</ul>
+<h3 id="单窗口局限与-cudaannotatedptr-协同模式">单窗口局限与 <code>cuda::annotated_ptr</code> 协同模式</h3>
+<p><code>cudaAccessPolicyWindow</code> 有一个重要硬件约束：<strong>每个 CUDA Stream 或 CUDA Graph Kernel Node 在同一时刻只能激活一个连续地址范围的访问策略窗口</strong>。在真实的深度学习内核中，往往同时存在多个指针（例如：1 个热权重指针 <code>W_hot</code> + 1 个小缩放因子指针 <code>scales</code> + 2 个巨型流式输入/输出指针 <code>KV_cache</code>、<code>Out</code>）。此时应采用两种工程模式协同：</p>
+<ul>
+<li><strong>模式 1（Memory Pool 聚合 + 单窗口）</strong>：在显存分配阶段将多个小热张量（如 Router 权重 + Shared Expert 权重 + RoPE 表）打包到同一段连续显存块中，用单个 <code>cudaAccessPolicyWindow</code> 统一覆盖（<code>hitProp = Persisting</code>，<code>missProp = Streaming</code>）。</li>
+<li><strong>模式 2（Stream Window + <code>libcu++</code> <code>cuda::annotated_ptr</code> 组合）</strong>：对无法修改的库内核继续用 Stream 级 <code>accessPolicyWindow</code>；对自研融合内核（如 FlashDecoding / MoE Dispatch / Fused GEMV），使用 <code>cuda::annotated_ptr</code> 为不同指针精确标注 <code>persisting</code> 与 <code>streaming</code>：</li>
+</ul>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/annotated_ptr&gt;</span></span>
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">fused_decode_step</span><span class="hljs-params">(
+    <span class="hljs-type">const</span> half* __restrict__ hot_weights_raw,   <span class="hljs-comment">// 小体量高频复用权重 -&gt; Persisting</span>
+    <span class="hljs-type">const</span> half* __restrict__ kv_cache_raw,      <span class="hljs-comment">// 百 MB 级单次扫描 KV Cache -&gt; Streaming</span>
+    half*       __restrict__ out_raw,           <span class="hljs-comment">// 单次写出缓冲 -&gt; Streaming</span>
+    <span class="hljs-type">int</span> num_kv_elems, <span class="hljs-type">int</span> hidden_dim)</span>
+</span>{
+    cuda::annotated_ptr&lt;<span class="hljs-type">const</span> half, cuda::access_property::persisting&gt; hot_w{hot_weights_raw};
+    cuda::annotated_ptr&lt;<span class="hljs-type">const</span> half, cuda::access_property::streaming&gt;  kv_ptr{kv_cache_raw};
+    cuda::annotated_ptr&lt;half,       cuda::access_property::streaming&gt;  out_ptr{out_raw};
+
+    <span class="hljs-comment">// 编译器将为 hot_w 生成 evict_last 策略，为 kv_ptr / out_ptr 生成 evict_first 策略</span>
+    <span class="hljs-comment">// 即使 kv_cache 扫描数百 MB，也不会将 hot_w 或其他 Normal 复用表逐出 L2</span>
+}
+</code></pre>
+<h2 id="5-完整-api-语义生命周期规范与重置陷阱">5. 完整 API 语义、生命周期规范与重置陷阱</h2>
+<h3 id="51-三种访问属性与三种重置方式全景对照">5.1 三种访问属性与三种重置方式全景对照</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">枚举 / API</th>
+<th style="text-align:left">硬件驱逐优先级语义</th>
+<th style="text-align:left">典型适用场景</th>
+<th style="text-align:left">潜在风险与工程注意</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><code>cudaAccessPropertyPersisting</code></td>
+<td style="text-align:left">优先保留在 L2 预留区（<code>evict_last</code>）</td>
+<td style="text-align:left">高频复用的小权重、Router、热 Embedding、查找表、迭代求解矩阵</td>
+<td style="text-align:left">用完不重置会导致 <strong>Persistence-After-Use</strong> 泄漏</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>cudaAccessPropertyStreaming</code></td>
+<td style="text-align:left">优先驱逐（<code>evict_first</code>）</td>
+<td style="text-align:left">单次扫描的长上下文 KV Cache、激活写出、超过预留容量的窗口 <code>missProp</code></td>
+<td style="text-align:left">若误标在存在跨 CTA 复用的张量上，会导致 L2 命中率骤降</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>cudaAccessPropertyNormal</code></td>
+<td style="text-align:left">清除先前 <code>Persisting</code> 标记，恢复默认替换优先级</td>
+<td style="text-align:left"><strong>精准重置</strong>某段历史持久化区域，避免波及其他并发 Stream</td>
+<td style="text-align:left">需要随后续访问该区域的内核或显式窗口更新生效</td>
+</tr>
+<tr>
+<td style="text-align:left"><code>cudaCtxResetPersistingL2Cache()</code></td>
+<td style="text-align:left">将<strong>整个 CUDA Context</strong> 内所有 L2 持久化缓存行重置为正常状态</td>
+<td style="text-align:left">阶段切换（如推理阶段切回训练或切入全量密集 GEMM）时彻底清空残留标签</td>
+<td style="text-align:left"><strong>Context 全局生效</strong>！若其他并发 Stream 正依赖 L2 持久化，会误清其标签</td>
+</tr>
+<tr>
+<td style="text-align:left">自动衰减（Automatic Reset）</td>
+<td style="text-align:left">长期未触及的持久化行最终由硬件回收</td>
+<td style="text-align:left"><strong>禁止依赖</strong></td>
+<td style="text-align:left">回收耗时不确定，极易引起尾延迟抖动与基准测试不可复现</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="52-标准四阶段工程生命周期含官方核心代码范式">5.2 标准四阶段工程生命周期（含官方核心代码范式）</h3>
+<p>所有生产级 L2 持久化控制都必须严格遵循 <strong>“查询并预留 → 绑定窗口 → 多轮复用 → 关闭窗口并重置”</strong> 四步闭环：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// 1. 查询设备属性并按上限设置 L2 预留配额</span>
+cudaDeviceProp prop;
+<span class="hljs-built_in">cudaGetDeviceProperties</span>(&amp;prop, device_id);
+<span class="hljs-type">size_t</span> persist_size = std::<span class="hljs-built_in">min</span>&lt;<span class="hljs-type">size_t</span>&gt;(
+    <span class="hljs-keyword">static_cast</span>&lt;<span class="hljs-type">size_t</span>&gt;(prop.l2CacheSize * <span class="hljs-number">0.75</span>),
+    <span class="hljs-keyword">static_cast</span>&lt;<span class="hljs-type">size_t</span>&gt;(prop.persistingL2CacheMaxSize));
+<span class="hljs-built_in">cudaDeviceSetLimit</span>(cudaLimitPersistingL2CacheSize, persist_size);
+
+<span class="hljs-comment">// 2. 计算合法窗口大小与防颠簸 hitRatio</span>
+<span class="hljs-type">size_t</span> window_size = std::<span class="hljs-built_in">min</span>&lt;<span class="hljs-type">size_t</span>&gt;(prop.accessPolicyMaxWindowSize, num_bytes);
+<span class="hljs-type">float</span>  hit_ratio   = std::<span class="hljs-built_in">min</span>&lt;<span class="hljs-type">float</span>&gt;(<span class="hljs-number">1.0f</span>, <span class="hljs-number">0.90f</span> * <span class="hljs-keyword">static_cast</span>&lt;<span class="hljs-type">float</span>&gt;(persist_size) / <span class="hljs-keyword">static_cast</span>&lt;<span class="hljs-type">float</span>&gt;(window_size));
+
+cudaStreamAttrValue attr{};
+attr.accessPolicyWindow.base_ptr  = <span class="hljs-keyword">reinterpret_cast</span>&lt;<span class="hljs-type">void</span>*&gt;(hot_ptr);
+attr.accessPolicyWindow.num_bytes = window_size;
+attr.accessPolicyWindow.hitRatio  = hit_ratio;
+attr.accessPolicyWindow.hitProp   = cudaAccessPropertyPersisting;
+attr.accessPolicyWindow.missProp  = cudaAccessPropertyStreaming;
+<span class="hljs-built_in">cudaStreamSetAttribute</span>(stream, cudaStreamAttributeAccessPolicyWindow, &amp;attr);
+
+<span class="hljs-comment">// 3. 在同一 Stream 中多次复用 hot_ptr（跨 Kernel 同样生效）</span>
+<span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> step = <span class="hljs-number">0</span>; step &lt; num_steps; ++step) {
+    kernel_A&lt;&lt;&lt;grid, block, <span class="hljs-number">0</span>, stream&gt;&gt;&gt;(hot_ptr, stream_in);
+}
+kernel_B&lt;&lt;&lt;grid, block, <span class="hljs-number">0</span>, stream&gt;&gt;&gt;(hot_ptr, stream_out);
+
+<span class="hljs-comment">// 4. 必须关闭窗口并重置持久化状态，把完整 L2 还给后续密集计算</span>
+attr.accessPolicyWindow.num_bytes = <span class="hljs-number">0</span>;
+<span class="hljs-built_in">cudaStreamSetAttribute</span>(stream, cudaStreamAttributeAccessPolicyWindow, &amp;attr);
+<span class="hljs-built_in">cudaCtxResetPersistingL2Cache</span>();
+
+<span class="hljs-comment">// 后续大型 GEMM / Attention 内核恢复完整 L2 容量</span>
+dense_gemm_kernel&lt;&lt;&lt;grid, block, <span class="hljs-number">0</span>, stream&gt;&gt;&gt;(large_A, large_B, large_C);
+</code></pre>
+<div class="callout"><p><strong>三大高频生产陷阱（Deployment &amp; Correctness Pitfalls）：</strong></p>
+<ol>
+<li><strong>MIG 与 MPS 部署差异</strong>：在 <strong>MIG（Multi-Instance GPU）</strong> 模式下，L2 Set-Aside 功能被硬件/驱动<strong>完全禁用</strong>；在 <strong>MPS（Multi-Process Service）</strong> 模式下，运行时调用 <code>cudaDeviceSetLimit(cudaLimitPersistingL2CacheSize, ...)</code> 无法生效，必须在启动 MPS Control Daemon 之前通过环境变量 <code>CUDA_DEVICE_DEFAULT_PERSISTING_L2_CACHE_PERCENTAGE_LIMIT</code>（例如设为 <code>50</code> 或 <code>75</code>）静态指定全局百分比。</li>
+<li><strong><code>accessPolicyMaxWindowSize</code> 越界报错</strong>：若直接将超过 <code>prop.accessPolicyMaxWindowSize</code>（许多架构上为 128 MB）的 <code>num_bytes</code> 传入 <code>cudaStreamSetAttribute</code>，API 会直接返回 <code>cudaErrorInvalidValue</code>。务必先执行 <code>std::min(prop.accessPolicyMaxWindowSize, num_bytes)</code> 截断！</li>
+<li><strong><code>cudaCtxResetPersistingL2Cache()</code> 的同步与作用域陷阱</strong>：该函数是<strong>主机端立即执行的上下文级操作</strong>，并非按流排队（Stream-Ordered）。如果在异步启动的持久化内核尚未执行完毕时就立刻在主机端调用 <code>cudaCtxResetPersistingL2Cache()</code>，可能提前清掉正在执行的内核的持久化状态；此外在多流并发场景下会波及其他正在使用 L2 预留区的流。若需流有序的局部重置，应在目标 Stream 上将原窗口属性改设为 <code>hitProp = cudaAccessPropertyNormal</code>、<code>missProp = cudaAccessPropertyNormal</code> 并执行收尾访问，或在确认同步点（如 <code>cudaStreamSynchronize</code> / Graph 依赖边）后再调用 <code>cudaCtxResetPersistingL2Cache()</code>。</li>
+</ol></div>
+<h2 id="6-前沿-ai-infra-实战h10050-mb-l2与-b200126-mb-l2的-l2-驻留案例">6. 前沿 AI Infra 实战：H100（50 MB L2）与 B200（126 MB L2）的 L2 驻留案例</h2>
+<p>在 LLM 推理与大规模推荐系统中，L2 Cache Control 已成为压榨微秒级尾延迟（TTFT / TPOT）的关键底层手段。以下结合 <strong>H100（50 MB L2，典型最大预留 ~37.5 MB）</strong> 与 <strong>B200（126 MB L2，支持更大规模片上热驻留）</strong> 剖析两类最具代表性的工业级用例。</p>
+<h3 id="61-场景一llm-decode-阶段投机解码草稿模型lora-适配器与长上下文-kv-保护">6.1 场景一：LLM Decode 阶段（投机解码草稿模型、LoRA 适配器与长上下文 KV 保护）</h3>
+<p>LLM 自回归 Decode 阶段是典型的<strong>访存受限（Memory-Bound）</strong>负载（低 Batch 下算术强度远低于 GPU Roofline 拐点），核心瓶颈不在 Tensor Core 算力而在 HBM 读带宽：</p>
+<ol>
+<li><strong>投机解码（Speculative Decoding / EAGLE / Medusa）草稿权重 L2 Pinning</strong>：
+<ul>
+<li>每一轮验证周期内，小体量 Draft Model（或 EAGLE 轻量级预测头，FP8/INT4 量化后权重体量通常仅 <strong>20–35 MB</strong>）需要连续自回归执行 $K = 4\text{–}8$ 步前向推理。</li>
+<li><strong>H100 实践</strong>：将 30 MB 的 Draft 权重连续排布并绑定到 <code>cudaLimitPersistingL2CacheSize = 37.5 MB</code> 的 L2 预留区（<code>hitRatio = 1.0</code>），结合 CUDA Graph（<code>cudaGraphKernelNodeSetAttribute</code>）发射全部 $K$ 步 Draft 内核。第 1 步冷加载后，第 $2 \sim K$ 步权重直接命中 12 TB/s 的片上 L2，Draft 阶段延迟可降低 <strong>2×–2.8×</strong>。</li>
+<li><strong>B200 进阶</strong>：凭借 126 MB 超大 L2，可将更大参数量的 FP4/FP8 Draft 模型（例如 60–90 MB 级别）或多组高频共享投影权重整块常驻片上，使 $K$ 步投机草稿几乎完全脱离 HBM 带宽墙。</li>
+</ul>
+</li>
+<li><strong>多租户 LoRA 适配器与高频辅助表驻留 + 128K KV Cache 流式隔离</strong>：
+<ul>
+<li>在长上下文 Decode（如 64K–128K Token，单请求 KV Cache 达数 GB）中，FlashDecoding / PagedAttention 内核每步只扫描一次 KV Cache，但会在成百上千个 CTA / Split-K 分区之间反复读取<strong>热 LoRA 矩阵（$A, B$ 仅数 MB）、RMSNorm 权重、RoPE $\cos/\sin$ 频率表、FP4/INT4 反量化查找表（LUT）及 Block Table</strong>。</li>
+<li>若不做 L2 控制，几百 MB 的 KV Cache 扫描会瞬间冲垮 L2，把上述几 MB 的高频小表全部踢回 HBM。</li>
+<li><strong>优化策略</strong>：将高频辅助表与热 LoRA 权重标记为 <code>Persisting</code>（通过 <code>accessPolicyWindow</code> 打包覆盖），同时将 KV Cache 指针通过 <code>cuda::annotated_ptr&lt;..., cuda::access_property::streaming&gt;</code> 标记为 <code>Streaming</code>，在不增加任何硬件开销的前提下彻底消除缓存污染。</li>
+</ul>
+</li>
+</ol>
+<h3 id="62-场景二moe混合专家路由共享专家与-dlrm-热-embedding-子表">6.2 场景二：MoE（混合专家）路由/共享专家与 DLRM 热 Embedding 子表</h3>
+<ol>
+<li><strong>MoE Router（门控矩阵）与 Shared Experts（共享专家）驻留</strong>：
+<ul>
+<li>在 DeepSeek-V3 / Qwen-MoE 等细粒度 MoE 架构中，存在鲜明的“热/冷分层”特征：
+<ul>
+<li><strong>极热小张量</strong>：门控路由权重 $W_{\text{gate}} \in \mathbb{R}^{d \times E}$（例如 $d=7168, E=256$，BF16 仅约 $3.5\text{ MB}$）、<strong>共享专家（Shared Experts）</strong>权重（每个 Token 必经，例如 FP8 压缩后 20–40 MB）、以及 FP8 分块量化缩放因子（Block Scales）。</li>
+<li><strong>巨型稀疏冷张量</strong>：众多 Routed Experts 权重与跨卡 All-to-All Dispatch 缓冲。</li>
+</ul>
+</li>
+<li><strong>H100 / B200 实践</strong>：在多微批次流水线（Micro-batch Pipelining）或连续 Decode 步中，将当前层及下一层预取的 Router + Shared Expert 权重以及高频访问的 Token 路由索引表钉入 L2 Persisting 区域（H100 上可稳定容纳 ~30–35 MB，B200 上可轻松容纳完整多层 Shared Experts 与 Scales），并将 Routed Experts 的一次性权重读取设为 <code>Streaming</code>，避免稀疏专家权重把共享专家与路由缩放因子挤出 L2。</li>
+</ul>
+</li>
+<li><strong>推荐系统 / DLRM 幂律（Zipfian）热 Embedding 子表驻留</strong>：
+<ul>
+<li>工业界推荐模型（DLRM）的 Embedding 表动辄数十 GB，但词表访问高度符合 Zipf 分布：排名前 $1\%\text{–}5\%$ 的高频 ID（例如热门商品/高频用户特征）贡献了 $60\%\text{–}85\%$ 的查表请求。</li>
+<li><strong>工程落地</strong>：离线或周期性按访问频次重排 Embedding 行，将最热的 $W_{\text{hot}}$ 字节（如 H100 上取 32–36 MB，B200 上取 80–90 MB）连续放置在表的起始地址 <code>[emb_base, emb_base + W_hot)</code>，将该前缀绑定到 <code>accessPolicyWindow</code>（<code>hitProp = Persisting</code>，<code>missProp = Streaming</code>）。由于无需改动稀疏查表内核逻辑即可把占大头的随机小粒度（32B/64B）HBM 访存转化为 L2 命中，端到端 Embedding Lookup 吞吐常可提升 <strong>1.5×–3×</strong>。</li>
+</ul>
+</li>
+</ol>
+<div class="callout"><p><strong>性能验证闭环（Nsight Compute 黄金指标）：</strong>
+部署 L2 持久化策略后，切忌凭直觉拍板，应使用 <code>ncu</code> 对比开启前后的三项核心硬件计数器：</p>
+<ul>
+<li><code>lts__t_sector_hit_rate.pct</code>：L2 总体扇区命中率是否显著上升；</li>
+<li><code>dram__bytes_read.sum</code> / <code>dram__bytes_write.sum</code>：实际 HBM 读/写流量是否按理论预期下降；</li>
+<li><code>gpu__time_duration.sum</code>：内核实际执行时间（以及后续相邻非持久化内核的时间！确认没有因忘记 Reset 导致下游 Kernel 变慢）。</li>
+</ul></div>
+<h2 id="7-深度工程自测与实战推导">7. 深度工程自测与实战推导</h2>
+<details class="problem-details"><summary>实战推导题 1：H100 上超容热权重缓冲区的 hitRatio 最优计算与 HBM 带宽收益分析</summary><div class="details-body"><p><strong>题目背景</strong></p>
+<p>在一台 NVIDIA H100 SXM5（通过 <code>cudaGetDeviceProperties</code> 测得 <code>l2CacheSize = 50 MB</code>、<code>persistingL2CacheMaxSize = 37.5 MB</code>、<code>accessPolicyMaxWindowSize = 128 MB</code>，HBM3 实测有效带宽 $B_{\text{HBM}} = 3.35\text{ TB/s}$，L2 实测有效带宽 $B_{\text{L2}} = 12.0\text{ TB/s}$）上，一个 CUDA Graph 内的自定义推理内核需要反复顺序遍历一块 $W = 60\text{ MB}$ 的量化热查找表（连续 $T = 16$ 轮），每轮均为纯访存受限。</p>
+<ol>
+<li>如果开发者直接将 <code>hitRatio</code> 设为 <code>1.0</code>，估算 16 轮遍历的总 HBM 读取量与稳态带宽；</li>
+<li>推导使 L2 不发生循环颠簸的理论最优 <code>hitRatio</code> $r^*$，并给出考虑 $0.90$ 冲突安全系数的工程取值 $r_{\text{prod}}$；</li>
+<li>计算采用 $r^*$ 时 16 轮的总 HBM 读取量、HBM 流量降幅以及理论有效带宽 $B_{\text{eff}}$；</li>
+<li>写出该 CUDA Graph Kernel Node 配置属性的关键 C++ 代码片段。</li>
+</ol>
+<hr>
+<p><strong>参考解答</strong></p>
+<p><strong>1. <code>hitRatio = 1.0</code> 时的颠簸分析</strong></p>
+<p>由于 $W = 60\text{ MB} > C_{\text{persist}} = 37.5\text{ MB}$，强行将 <code>hitRatio = 1.0</code> 会使 60 MB 全部竞争 37.5 MB 的预留区。在顺序循环遍历下，每轮加载新块都会将最早加载（且下一轮最先需要）的块驱逐出 L2，发生严重 Cyclic Thrashing：</p>
+<ul>
+<li>稳态 L2 命中率 $\approx 0\%$；</li>
+<li>16 轮总 HBM 读取量：
+\[
+\text{Traffic}_{\text{thrash}}(16) \approx 16 \times 60\text{ MB} = 960\text{ MB}
+\]</li>
+<li>稳态有效带宽被锁死在 HBM 带宽上限 $B_{\text{HBM}} \approx 3.35\text{ TB/s}$。</li>
+</ul>
+<p><strong>2. 最优 <code>hitRatio</code> 推导</strong></p>
+<p>首先确认窗口不越界：$W = 60\text{ MB} \le \text{accessPolicyMaxWindowSize} = 128\text{ MB}$，完整窗口可用。
+要求持久化子集不超过 L2 预留上限：</p>
+<p>\[
+r^* = \min\!\left(1.0,\; \frac{C_{\text{persist}}}{W}\right) = \frac{37.5\text{ MB}}{60\text{ MB}} = 0.625
+\]</p>
+<p>引入安全系数 $\alpha = 0.90$ 以吸收 L2 组相联冲突与哈希方差，工程推荐值为：</p>
+<p>\[
+r_{\text{prod}} = 0.90 \times 0.625 = 0.5625
+\]</p>
+<p><strong>3. 总 HBM 流量降幅与有效带宽计算（按理论值 $r^* = 0.625$）</strong></p>
+<ul>
+<li>被锁定的 $37.5\text{ MB}$ 仅在第 1 轮从 HBM 加载一次，其余 $60 - 37.5 = 22.5\text{ MB}$ 设为 <code>missProp = Streaming</code>，每轮流式读取：</li>
+</ul>
+<p>\[
+\text{Traffic}_{\text{opt}}(16) = 37.5 + 16 \times 22.5 = 37.5 + 360 = 397.5\text{ MB}
+\]</p>
+<ul>
+<li>HBM 总读流量相比 <code>hitRatio = 1.0</code> 减少了：</li>
+</ul>
+<p>\[
+\frac{960 - 397.5}{960} = \frac{562.5}{960} \approx 58.6\%
+\]</p>
+<ul>
+<li>稳态有效访存带宽（忽略第 1 轮冷启动开销）：</li>
+</ul>
+<p>\[
+B_{\text{eff}} = \frac{1}{\dfrac{0.625}{12.0} + \dfrac{0.375}{3.35}} = \frac{1}{0.05208 + 0.11194} \approx 6.10\text{ TB/s}
+\]</p>
+<p>相比 <code>hitRatio = 1.0</code>（$3.35\text{ TB/s}$），实现了 <strong>$1.82\times$ 的有效带宽加速</strong>（若取安全值 $r_{\text{prod}} = 0.5625$，稳态带宽仍达 $\approx 5.63\text{ TB/s}$，加速 $1.68\times$ 且无抖动）。</p>
+<p><strong>4. CUDA Graph Kernel Node 配置代码</strong></p>
+<pre><code class="hljs language-cpp">cudaDeviceProp prop;
+<span class="hljs-built_in">cudaGetDeviceProperties</span>(&amp;prop, device_id);
+<span class="hljs-type">size_t</span> persist_bytes = std::<span class="hljs-built_in">min</span>&lt;<span class="hljs-type">size_t</span>&gt;(
+    <span class="hljs-keyword">static_cast</span>&lt;<span class="hljs-type">size_t</span>&gt;(prop.l2CacheSize * <span class="hljs-number">0.75</span>),
+    <span class="hljs-keyword">static_cast</span>&lt;<span class="hljs-type">size_t</span>&gt;(prop.persistingL2CacheMaxSize));
+<span class="hljs-built_in">cudaDeviceSetLimit</span>(cudaLimitPersistingL2CacheSize, persist_bytes);
+
+<span class="hljs-type">size_t</span> window_bytes = std::<span class="hljs-built_in">min</span>&lt;<span class="hljs-type">size_t</span>&gt;(prop.accessPolicyMaxWindowSize, <span class="hljs-number">60ULL</span> * <span class="hljs-number">1024</span> * <span class="hljs-number">1024</span>);
+<span class="hljs-type">float</span>  hit_ratio    = std::<span class="hljs-built_in">min</span>&lt;<span class="hljs-type">float</span>&gt;(<span class="hljs-number">1.0f</span>, <span class="hljs-number">0.90f</span> * <span class="hljs-keyword">static_cast</span>&lt;<span class="hljs-type">float</span>&gt;(persist_bytes) / <span class="hljs-keyword">static_cast</span>&lt;<span class="hljs-type">float</span>&gt;(window_bytes));
+
+cudaKernelNodeAttrValue node_attr{};
+node_attr.accessPolicyWindow.base_ptr  = <span class="hljs-keyword">reinterpret_cast</span>&lt;<span class="hljs-type">void</span>*&gt;(hot_lut_ptr);
+node_attr.accessPolicyWindow.num_bytes = window_bytes;
+node_attr.accessPolicyWindow.hitRatio  = hit_ratio;
+node_attr.accessPolicyWindow.hitProp   = cudaAccessPropertyPersisting;
+node_attr.accessPolicyWindow.missProp  = cudaAccessPropertyStreaming;
+
+<span class="hljs-built_in">cudaGraphKernelNodeSetAttribute</span>(
+    kernel_node, cudaKernelNodeAttributeAccessPolicyWindow, &amp;node_attr);
+</code></pre>
+</div></details>
+<details class="problem-details"><summary>实战推导题 2：多流并发 MoE 推理的 L2 预留配额分配与重置陷阱排查</summary><div class="details-body"><p><strong>题目背景</strong></p>
+<p>在一台配备 126 MB L2 缓存的 Blackwell GPU 上（假设运行时查询得到 <code>persistingL2CacheMaxSize = 94.5 MB</code>、<code>accessPolicyMaxWindowSize = 128 MB</code>，并已成功将 <code>cudaLimitPersistingL2CacheSize</code> 设为 $C_{\text{persist}} = 90\text{ MB}$），系统有两个并发执行的 CUDA Stream：</p>
+<ul>
+<li><strong>Stream A</strong>：运行 MoE Router + Shared Expert 内核，热权重连续缓冲区 $W_A = 48\text{ MB}$（每轮微批次必读，优先级权重 $\beta_A = 0.55$）；</li>
+<li><strong>Stream B</strong>：运行热 Embedding 查表内核，高频子表窗口 $W_B = 72\text{ MB}$（剩余配额给 Stream B）。</li>
+</ul>
+<p>在 Stream A 结束后，Stream B 仍在继续执行，而新启动的 <strong>Stream C</strong> 将对大规模稠密矩阵执行 GEMM（需要尽量多的正常 L2 空间）。</p>
+<p>请回答：</p>
+<ol>
+<li>若考虑总安全系数 $\alpha = 0.90$，计算 Stream A 与 Stream B 互不驱逐的 <code>hitRatio</code> 分配方案 $(r_A, r_B)$；</li>
+<li>某工程师在 Stream A 结束后立刻在主机端调用了 <code>cudaCtxResetPersistingL2Cache()</code>，这会引发哪两个严重问题？应当如何正确修改？</li>
+<li>当该服务被迁移到多租户 <strong>MPS</strong> 集群部署时，运维发现 <code>cudaDeviceSetLimit</code> 报无效或未生效，应该如何解决？</li>
+</ol>
+<hr>
+<p><strong>参考解答</strong></p>
+<p><strong>1. 多流并发 L2 预留配额与 <code>hitRatio</code> 分配</strong></p>
+<p>总安全可用持久化容量为：</p>
+<p>\[
+C_{\text{safe}} = \alpha \cdot C_{\text{persist}} = 0.90 \times 90\text{ MB} = 81\text{ MB}
+\]</p>
+<ul>
+<li><strong>Stream A 配额</strong>：按重要性权重 $\beta_A$ 分配（需满足 $\beta_A + \beta_B \le \alpha = 0.90$），若给 Stream A 预留 $48\text{ MB}$（使其 48 MB Shared Expert + Router 100% 完整常驻，占用比例 $\beta_A = 48 / 90 \approx 0.533$）：
+\[
+  r_A = \min\!\left(1.0,\; \frac{48\text{ MB}}{48\text{ MB}}\right) = 1.0
+  \]</li>
+<li><strong>Stream B 剩余可用安全配额</strong>：$81 - 48 = 33\text{ MB}$，因此：
+\[
+  r_B = \min\!\left(1.0,\; \frac{33\text{ MB}}{72\text{ MB}}\right) \approx 0.458
+  \]</li>
+</ul>
+<p>验证总持久化占用量：</p>
+<p>\[
+r_A W_A + r_B W_B = 1.0 \times 48 + 0.458 \times 72 \approx 81.0\text{ MB} \le 0.90 \times 90\text{ MB}
+\]</p>
+<p>此时 Stream A 的全部共享专家权重与 Stream B 的 33 MB 核心热 Embedding 能够和平共处，不会互相逐出；Stream B 其余 $(1 - 0.458) \times 72 \approx 39\text{ MB}$ 通过 <code>missProp = cudaAccessPropertyStreaming</code> 流式通过。</p>
+<p><strong>2. 主机端立即调用 <code>cudaCtxResetPersistingL2Cache()</code> 的两大陷阱与修复</strong></p>
+<ul>
+<li><strong>陷阱一（异步竞态）</strong>：<code>cudaCtxResetPersistingL2Cache()</code> 不是 Stream-Ordered 操作。若仅在主机端把 Stream A 的内核提交完就立即调用它，此时 Stream A 的内核可能才刚开始在 GPU 上执行，导致 Stream A 自己的持久化标签被过早清空。</li>
+<li><strong>陷阱二（跨流误伤）</strong>：<code>cudaCtxResetPersistingL2Cache()</code> 作用于<strong>整个 CUDA Context</strong>，会一并清空仍在运行的 <strong>Stream B</strong> 在 L2 中的持久化热 Embedding 缓存行，导致 Stream B 吞吐暴跌。</li>
+</ul>
+<p><strong>正确修复方案</strong>：</p>
+<ol>
+<li>先将 Stream A 的访问窗口禁用或改为定向 <code>cudaAccessPropertyNormal</code>（若需立刻释放 <code>W_A</code> 的持久化属性而不影响 Stream B，可在 Stream A 中将 <code>[base_A, base_A + W_A)</code> 的 <code>hitProp</code>/<code>missProp</code> 设为 <code>cudaAccessPropertyNormal</code> 后再通过收尾内核触及或关闭窗口 <code>num_bytes = 0</code>）；</li>
+<li><strong>仅当 Stream A 与 Stream B 均通过同步事件确认完成后</strong>，在切入全局全量稠密 GEMM（Stream C）之前，再调用 <code>cudaCtxResetPersistingL2Cache()</code> 彻底回收全部持久化配额。</li>
+</ol>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Stream A 释放自身窗口而不波及并发的 Stream B</span>
+cudaStreamAttrValue reset_attr{};
+reset_attr.accessPolicyWindow.base_ptr  = <span class="hljs-keyword">reinterpret_cast</span>&lt;<span class="hljs-type">void</span>*&gt;(moe_shared_ptr);
+reset_attr.accessPolicyWindow.num_bytes = <span class="hljs-number">48ULL</span> * <span class="hljs-number">1024</span> * <span class="hljs-number">1024</span>;
+reset_attr.accessPolicyWindow.hitRatio  = <span class="hljs-number">1.0f</span>;
+reset_attr.accessPolicyWindow.hitProp   = cudaAccessPropertyNormal;
+reset_attr.accessPolicyWindow.missProp  = cudaAccessPropertyNormal;
+<span class="hljs-built_in">cudaStreamSetAttribute</span>(streamA, cudaStreamAttributeAccessPolicyWindow, &amp;reset_attr);
+<span class="hljs-comment">// ...（可选：若有轻量收尾读/写该区域后，立即置 num_bytes = 0 关闭窗口）</span>
+reset_attr.accessPolicyWindow.num_bytes = <span class="hljs-number">0</span>;
+<span class="hljs-built_in">cudaStreamSetAttribute</span>(streamA, cudaStreamAttributeAccessPolicyWindow, &amp;reset_attr);
+</code></pre>
+<p><strong>3. MPS 多进程环境下的正确配置方式</strong></p>
+<p>在 <strong>MPS（Multi-Process Service）</strong> 模式下，单个客户端进程无权通过 <code>cudaDeviceSetLimit(cudaLimitPersistingL2CacheSize, ...)</code> 修改跨进程共享的 GPU 级 L2 预留大小。必须在<strong>启动 MPS 控制守护进程（<code>nvidia-cuda-mps-control -d</code>）之前</strong>，在服务端环境变量中统一配置默认百分比，例如：</p>
+<pre><code class="hljs language-bash"><span class="hljs-built_in">export</span> CUDA_DEVICE_DEFAULT_PERSISTING_L2_CACHE_PERCENTAGE_LIMIT=75
+nvidia-cuda-mps-control -d
+</code></pre>
+<p>此外，如果集群改用 <strong>MIG（Multi-Instance GPU）</strong> 切分，需在服务启动时检测环境并做好优雅降级，因为 MIG 模式下 L2 预留功能处于硬件禁用状态。</p>
+</div></details>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../04-14-cluster-launch-control/"><span class="pager-dir">← 上一节 (4.14)</span><span class="pager-title">4.14 Cluster Launch Control</span></a>
+        <a class="pager-card next" href="../04-16-memory-sync-domains/"><span class="pager-dir">下一节 (4.16) →</span><span class="pager-title">4.16 内存同步域</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#1-系统栈定位与核心瓶颈为什么需要软件干预-l2">1. 系统栈定位与核心瓶颈：为什么需要软件干预 L2？</a></li><li class="toc-h2"><a href="#2-硬件架构解析l2-set-aside-分区与地址窗口分类器">2. 硬件架构解析：L2 Set-Aside 分区与地址窗口分类器</a></li><li class="toc-h2"><a href="#3-核心数学推导hitratio-最优定容公式与抗颠簸机理">3. 核心数学推导：hitRatio 最优定容公式与抗颠簸机理</a></li><li class="toc-h3"><a href="#31-单流超容场景的精确推导">3.1 单流超容场景的精确推导</a></li><li class="toc-h3"><a href="#32-多流并发场景的配额约束推导">3.2 多流并发场景的配额约束推导</a></li><li class="toc-h2"><a href="#4-攻守兼备为何必须将巨型流式张量标记为-streaming">4. 攻守兼备：为何必须将巨型流式张量标记为 Streaming？</a></li><li class="toc-h3"><a href="#为什么仅仅设置-normal-不够必须用-streaming">为什么仅仅设置 Normal 不够，必须用 Streaming？</a></li><li class="toc-h3"><a href="#单窗口局限与-cudaannotatedptr-协同模式">单窗口局限与 cuda::annotated_ptr 协同模式</a></li><li class="toc-h2"><a href="#5-完整-api-语义生命周期规范与重置陷阱">5. 完整 API 语义、生命周期规范与重置陷阱</a></li><li class="toc-h3"><a href="#51-三种访问属性与三种重置方式全景对照">5.1 三种访问属性与三种重置方式全景对照</a></li><li class="toc-h3"><a href="#52-标准四阶段工程生命周期含官方核心代码范式">5.2 标准四阶段工程生命周期（含官方核心代码范式）</a></li><li class="toc-h2"><a href="#6-前沿-ai-infra-实战h10050-mb-l2与-b200126-mb-l2的-l2-驻留案例">6. 前沿 AI Infra 实战：H100（50 MB L2）与 B200（126 MB L2）的 L2 驻留案例</a></li><li class="toc-h3"><a href="#61-场景一llm-decode-阶段投机解码草稿模型lora-适配器与长上下文-kv-保护">6.1 场景一：LLM Decode 阶段（投机解码草稿模型、LoRA 适配器与长上下文 KV 保护）</a></li><li class="toc-h3"><a href="#62-场景二moe混合专家路由共享专家与-dlrm-热-embedding-子表">6.2 场景二：MoE（混合专家）路由/共享专家与 DLRM 热 Embedding 子表</a></li><li class="toc-h2"><a href="#7-深度工程自测与实战推导">7. 深度工程自测与实战推导</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../../assets/app.js"></script>
+  <script src="../../assets/widgets.js"></script>
+</body>
+</html>

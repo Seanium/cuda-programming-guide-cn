@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>5.8 CUDA C++ 内存一致性模型（Memory Model） · 交互精学版 · CUDA Programming Guide</title>
+  <meta name="description" content="弱序内存模型、Scoped Synchronization、Happens-Before 偏序与 Data-Race-Free 契约" />
+  <link rel="stylesheet" href="../../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>交互精学版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="./" class="active">交互精学版</a>
+        <a href="../../05-08-cuda-cpp-memory-model/" class="">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link active" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">5.8 · 交互精学版</div>
+        <h1 class="chapter-title">5.8 CUDA C++ 内存一致性模型（Memory Model）</h1>
+        <p class="chapter-subtitle">弱序内存模型、Scoped Synchronization、Happens-Before 偏序与 Data-Race-Free 契约</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../../05-08-cuda-cpp-memory-model/">切换至完整译文版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>标准 C++ 内存模型建立在多核 CPU 的硬件假设之上：所有处理器核心共享统一的硬件缓存一致性域（MESI/MOESI），任意两个线程间同步的物理代价近似均匀。然而，这一假设在现代 GPU 上彻底失效。一颗 Hopper 或 Blackwell GPU 拥有超过百个流式多处理器（SM）、数十万并发驻留线程，并且可通过 NVLink / PCIe 互连至多卡与主机 CPU。<strong>为了将片上晶体管与带宽留给计算单元与张量核，GPU 有意放弃了跨 SM 的私有 L1 缓存硬件一致性</strong>。本精学指南从 GPU 非一致性存储微架构出发，系统拆解 CUDA 5.8 节的<strong>作用域弱内存模型（Scoped Weak Memory Model）</strong>、形式化公理推导、经典石蕊测试（MP / SB）、<code>volatile</code> 陷阱以及 Hopper/Blackwell 异步双代理栅栏（<code>fence.proxy.async</code>），帮助你在写跨 CTA 无锁算法、持久化核函数与 TMA/WGMMA 流水线时做到形式化正确且性能最优。</p>
+<h2 id="一物理根源为什么-gpu-必须引入-thread-scope">一、物理根源：为什么 GPU 必须引入 Thread Scope？</h2>
+<p>在多核 x86/ARM CPU 上，核心 A 的私有 L1 缓存写入一个缓存行前，硬件嗅探/目录协议（Snooping / Directory Protocol）会自动使核心 B 私有 L1 中的同名副本失效；因此 CPU 程序员几乎无需关心“缓存一致性边界在哪里”。</p>
+<p>而在 GPU 上，<strong>每个 SM 的 L1 数据缓存与共享内存（Unified L1 / SMEM）对其他 SM 是完全不可见的（Non-Coherent）</strong>：</p>
+<ul>
+<li>若 SM 0 上的一条普通存储指令执行 <code>x = 42</code>，该写入通常先滞留在 SM 0 的私有 L1 缓存（Write-Back / Write-Through 策略取决于架构与修饰符）或 LSU 写缓冲中；</li>
+<li>与此同时，SM 1 的私有 L1 缓存里可能仍然缓存着旧的 <code>x == 0</code>，且没有任何硬件总线广播会主动通知 SM 1 将其失效。</li>
+<li>只有当 SM 0 显式将写入刷出到<strong>单卡共享一致性汇聚点（Point of Coherency, PoC）——统一 L2 缓存</strong>，且 SM 1 显式绕过或失效自身的私有 L1 行从 L2 重新加载时，跨 SM 的内存可见性才能成立。</li>
+</ul>
+<p>如果 CUDA 像标准 C++ 一样默认把所有同步原语都编译为全系统作用域（<code>thread_scope_system</code>），那么哪怕只是同一个 SM 内两个 Warp 之间的原子计数，都要把写缓冲刷穿 L2 甚至穿透 PCIe/NVLink 总线，性能将瞬间崩溃。<strong>CUDA 线程作用域（Thread Scope）的本质，就是让程序员把同步的物理传播半径精确钉死在所需的最小一致性点上。</strong></p>
+<div data-widget="cuda-memory-hierarchy"></div>
+<h3 id="cuda-线程作用域层级与物理一致性点poc映射图">CUDA 线程作用域层级与物理一致性点（PoC）映射图</h3>
+<pre><code class="hljs language-text">+=========================================================================================+
+|                        thread_scope_system  (PTX: .sys)                                 |
+|   物理一致性点: 系统内存 / NVLink / PCIe / NVLink-C2C Root Complex (~600–2000+ cycles)   |
+|   覆盖范围: Host CPU 线程 + 所有 Peer GPU 线程 + 同 GPU 不同 Memory Sync Domain 核函数     |
+|                                                                                         |
+|  +-----------------------------------------------------------------------------------+  |
+|  |                     thread_scope_device  (PTX: .gpu)                              |  |
+|  |  物理一致性点: Unified L2 Cache PoC (~200–300 cycles)                              |  |
+|  |  硬件动作: Release 排空/写穿 SM L1 至 L2；Acquire 失效 SM L1 副本并直读 L2          |  |
+|  |  覆盖范围: 同 GPU 且同 Memory Synchronization Domain 内全部 CTA                     |  |
+|  |                                                                                   |  |
+|  |  +-----------------------------------------------------------------------------+  |  |
+|  |  |                thread_scope_cluster  (PTX: .cluster, CC 9.0+)               |  |  |
+|  |  | 物理一致性点: GPC SM-to-SM 互连网络 / Distributed Shared Memory (DSMEM)      |  |  |
+|  |  | 硬件动作: 仅对簇内 CTA 间 DSMEM 与簇级栅栏定序，不触发全卡 L2 排空            |  |  |
+|  |  |                                                                             |  |  |
+|  |  |  +-----------------------------------+   +-------------------------------+  |  |  |
+|  |  |  |  thread_scope_block  (PTX: .cta)  |   | thread_scope_block (PTX: .cta)|  |  |  |
+|  |  |  |  SM-0 Unified L1 / SMEM (~25 cyc) |&lt;-&gt;| SM-1 Unified L1 / SMEM        |  |  |  |
+|  |  |  |  +-----------------------------+  |   |  (DSMEM / Cluster 互连)        |  |  |  |
+|  |  |  |  | thread_scope_thread         |  |   +-------------------------------+  |  |  |
+|  |  |  |  | 线程私有寄存器 / LSU 局部序  |  |                                      |  |  |
+|  |  |  |  +-----------------------------+  |                                      |  |  |
+|  |  |  +-----------------------------------+                                      |  |  |
+|  |  +-----------------------------------------------------------------------------+  |  |
+|  +-----------------------------------------------------------------------------------+  |
++=========================================================================================+
+</code></pre>
+<h3 id="作用域到硬件微架构开销与原子性前提对照表">作用域到硬件微架构开销与原子性前提对照表</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>线程作用域</th>
+<th>PTX 限定符</th>
+<th>物理一致性汇聚点（PoC）</th>
+<th>Acquire / Release 微架构动作</th>
+<th>典型延迟量级</th>
+<th>硬件原子性前提（5.8.3 节）与同步域约束</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>thread_scope_thread</code></td>
+<td>无跨线程修饰</td>
+<td>当前线程 LSU / 寄存器</td>
+<td>仅维持单线程程序序，零片上缓存刷新</td>
+<td>$1\text{–}4\text{ cycles}$</td>
+<td>恒成立（仅对自身可见，常见于单线程信号/屏障局部状态）</td>
+</tr>
+<tr>
+<td><code>thread_scope_block</code></td>
+<td><code>.cta</code></td>
+<td>所属 SM 的 Unified L1 / SMEM</td>
+<td>仅约束本 SM 内 LSU / SMEM 管线定序；<strong>不刷出 L1 到 L2</strong></td>
+<td>$\sim 20\text{–}35\text{ cycles}$</td>
+<td>恒成立（同 SM 共享物理 L1 与 SMEM）</td>
+</tr>
+<tr>
+<td><code>thread_scope_cluster</code></td>
+<td><code>.cluster</code></td>
+<td>GPC 内 SM 互连与 DSMEM（CC 9.0+）</td>
+<td>排空并排序发往同 Cluster 内远程 SMEM 的写事务；不刷出全卡全局内存</td>
+<td>$\sim 60\text{–}120\text{ cycles}$</td>
+<td>需 CC 9.0+ 且参与线程同属一个 Launch Cluster</td>
+</tr>
+<tr>
+<td><code>thread_scope_device</code></td>
+<td><code>.gpu</code></td>
+<td>GPU 统一 L2 Cache PoC</td>
+<td>Release：等待本 SM 在途全局写到达 L2；Acquire：失效/绕过本 SM L1 脏/陈旧行并从 L2 读取</td>
+<td>$\sim 200\text{–}350\text{ cycles}$</td>
+<td>要求同 GPU 且<strong>同 Memory Synchronization Domain</strong>（CC 9.0+ 默认物理域 0）</td>
+</tr>
+<tr>
+<td><code>thread_scope_system</code></td>
+<td><code>.sys</code></td>
+<td>主机内存控制器 / PCIe / NVLink / C2C</td>
+<td>排空本 GPU L1/L2 在途远端事务至系统一致性点，并穿透至主机/对端 GPU</td>
+<td>$\sim 600\text{–}2500+\text{ cycles}$</td>
+<td>必须满足 5.8.3 节硬件能力查询：<code>pageableMemoryAccess</code>、<code>concurrentManagedAccess</code>、<code>hostNativeAtomicSupported</code> 或 P2P <code>NativeAtomicSupported == 1</code></td>
+</tr>
+</tbody>
+</table></div>
+<div class="callout"><p><strong>工程铁律一：作用域必须双向对称包含，而非“取较宽的一方”</strong>
+初学者最容易产生的误判是：“生产者用 <code>block</code> 作用域，消费者用 <code>device</code> 作用域，合起来应该能同步”。这在形式化模型与物理硬件上<strong>双双错误</strong>：</p>
+<ol>
+<li><strong>形式化层面</strong>：根据 5.8.4 节对 <code>intro.races</code> §21 与 <code>atomics.fences</code> §2–4 的修订，同步关系的建立要求<strong>每一个参与操作（$A, B, X, Y$）所指定的作用域都必须包含执行其他所有操作的线程</strong>。不满足对称包含时，两个操作不构成<strong>道德强（Morally Strong）</strong>关系，直接退化为<strong>数据竞争（Undefined Behavior）</strong>。</li>
+<li><strong>物理层面</strong>：若生产者 SM 0 仅使用 <code>thread_scope_block</code> 执行 Release Store，硬件只会保证该写入在 SM 0 内部有序，根本不会触发将普通数据 <code>x</code> 从 SM 0 的非一致性私有 L1 写穿至 L2 的动作。消费者 SM 1 即使把自己的 L1 全部失效去读 L2，读到的依然是尚未更新的陈旧值！</li>
+</ol>
+</div>
+<h2 id="二形式化公理体系与内存序推导">二、形式化公理体系与内存序推导</h2>
+<p>要准确判断复杂并发核函数（如多生产者队列、混合 Fence + Relaxed Atomic、以及跨 GPU/CPU 级联同步）是否存在隐藏的数据竞争，必须掌握 PTX / CUDA C++ 内存一致性模型的数学关系链。</p>
+<h3 id="1-五大核心偏序关系与道德强morally-strong判定">1. 五大核心偏序关系与“道德强（Morally Strong）”判定</h3>
+<p>设程序中所有内存操作构成集合 $\mathcal{O}$，每个操作 $e \in \mathcal{O}$ 具备属性：执行线程 $\text{th}(e)$、访存地址 $\text{addr}(e)$、内存代理 $\text{proxy}(e)$、强弱强度 $\text{str}(e) \in \{\text{weak}, \text{strong}\}$ 以及作用域包含的线程集合 $\text{scope}(e)$。</p>
+<ol>
+<li>
+<p><strong>程序序（Program Order / Sequenced-Before, $\xrightarrow{\text{po}}$）</strong>：
+同一线程内的操作按指令逻辑流严格排序：$a \xrightarrow{\text{po}} b$。</p>
+</li>
+<li>
+<p><strong>道德强关系（Morally Strong, $\sim_{\text{ms}}$）</strong>：
+作用于同一地址（$\text{addr}(a) = \text{addr}(b)$）的两个操作 $a, b$ 满足道德强关系，当且仅当：
+\[
+   a \sim_{\text{ms}} b \iff \text{str}(a) = \text{strong} \;\land\; \text{str}(b) = \text{strong} \;\land\; \text{proxy}(a) = \text{proxy}(b) \;\land\; \text{th}(b) \in \text{scope}(a) \;\land\; \text{th}(a) \in \text{scope}(b)
+   \]
+（若 $\text{proxy}(a) \neq \text{proxy}(b)$，则必须经过匹配的代理栅栏桥接；详见第四节）。</p>
+</li>
+<li>
+<p><strong>一致性序（Coherence Order, $\xrightarrow{\text{co}}$）</strong>：
+对于任意单个地址 $M$，所有写入 $M$ 的操作之间存在一个严格全序 $\xrightarrow{\text{co}}$。对同一地址的道德强读写必须满足四条一致性公理：</p>
+<ul>
+<li><strong>CoWW</strong>：同线程先后两次写 $W_1 \xrightarrow{\text{po}} W_2 \implies W_1 \xrightarrow{\text{co}} W_2$。</li>
+<li><strong>CoWR</strong>：同线程先写后读 $W \xrightarrow{\text{po}} R \implies R$ 只能读到 $W$ 或 $\xrightarrow{\text{co}}$ 上晚于 $W$ 的写入。</li>
+<li><strong>CoRW</strong>：同线程先读后写 $R \xrightarrow{\text{po}} W \implies R$ 读到的写入 $W'$ 必满足 $W' \xrightarrow{\text{co}} W$。</li>
+<li><strong>CoRR</strong>：同线程连续两次读 $R_1 \xrightarrow{\text{po}} R_2$，分别读自 $W_1, W_2$，则不可能出现 $W_2 \xrightarrow{\text{co}} W_1$（禁止单地址读序回退）。</li>
+</ul>
+</li>
+<li>
+<p><strong>同步于关系（Synchronizes-With, $\xrightarrow{\text{sw}}$）与 5.8.4 节四大配对模式</strong>：
+设 $X \xrightarrow{\text{rf}} Y$ 表示读操作 $Y$ 读到了写操作 $X$（或以 $X$ 为首的 Release Sequence 中某 RMW 写操作）写入的值，且 $X \sim_{\text{ms}} Y$。则 5.8.4 节修订的 ISO C++ <code>atomics.fences</code> §2–4 精确对应以下四种建立 $A \xrightarrow{\text{sw}} B$ 的方式：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>同步配对模式</th>
+<th>生产者侧序列</th>
+<th>消费者侧序列</th>
+<th>作用域包含充要条件（5.8.4 节）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Atomic-Rel → Atomic-Acq</strong></td>
+<td>$A = \text{st.release}(M)$</td>
+<td>$B = \text{ld.acquire}(M)$，且 $A \xrightarrow{\text{rf}} B$</td>
+<td>$\text{scope}(A) \ni \text{th}(B) \;\land\; \text{scope}(B) \ni \text{th}(A)$</td>
+</tr>
+<tr>
+<td><strong>Fence-Rel → Fence-Acq</strong></td>
+<td>$A = \text{fence.rel} \xrightarrow{\text{po}} X = \text{st.relaxed}(M)$</td>
+<td>$Y = \text{ld.relaxed}(M) \xrightarrow{\text{po}} B = \text{fence.acq}$，且 $X \xrightarrow{\text{rf}} Y$</td>
+<td>$\{A, B, X, Y\}$ 中每个操作的作用域均包含另外所有操作的线程</td>
+</tr>
+<tr>
+<td><strong>Fence-Rel → Atomic-Acq</strong></td>
+<td>$A = \text{fence.rel} \xrightarrow{\text{po}} X = \text{st.relaxed}(M)$</td>
+<td>$B = \text{ld.acquire}(M)$，且 $X \xrightarrow{\text{rf}} B$</td>
+<td>$\{A, B, X\}$ 中每个操作的作用域均包含另外所有操作的线程</td>
+</tr>
+<tr>
+<td><strong>Atomic-Rel → Fence-Acq</strong></td>
+<td>$A = \text{st.release}(M)$</td>
+<td>$X = \text{ld.relaxed}(M) \xrightarrow{\text{po}} B = \text{fence.acq}$，且 $A \xrightarrow{\text{rf}} X$</td>
+<td>$\{A, B, X\}$ 中每个操作的作用域均包含另外所有操作的线程</td>
+</tr>
+</tbody>
+</table></div>
+</li>
+<li>
+<p><strong>因果序 / 先行发生（Causality Order / Happens-Before, $\xrightarrow{\text{hb}}$）与累积性（Cumulativity）</strong>：
+\[
+   \xrightarrow{\text{hb}} \;=\; \left(\xrightarrow{\text{po}} \cup \xrightarrow{\text{sw}}\right)^+
+   \]
+当非原子（弱）写操作 $W(x)$ 与弱读操作 $R(x)$ 满足 $W(x) \xrightarrow{\text{hb}} R(x)$，且不存在中介写 $W'(x)$ 满足 $W(x) \xrightarrow{\text{hb}} W'(x) \xrightarrow{\text{hb}} R(x)$ 时，系统保证无数据竞争且 $R(x)$ 必然读到 $W(x)$ 的值。</p>
+</li>
+</ol>
+<h3 id="2-推导非多副本原子性non-multi-copy-atomicity与累积性cumulativity">2. 推导：非多副本原子性（Non-Multi-Copy-Atomicity）与累积性（Cumulativity）</h3>
+<p>考察跨异构作用域的三线程级联同步场景（亦见 4.16 节）：</p>
+<ul>
+<li><strong>SM 线程 $T_1$</strong>：<code>x = 1;</code> $\xrightarrow{\text{po}}$ <code>a.store(1, release, device);</code></li>
+<li><strong>SM 线程 $T_2$</strong>：<code>while (a.load(acquire, device) != 1);</code> $\xrightarrow{\text{po}}$ <code>b.store(1, release, system);</code></li>
+<li><strong>CPU 线程 $T_3$</strong>：<code>while (b.load(acquire, system) != 1);</code> $\xrightarrow{\text{po}}$ <code>assert(x == 1);</code></li>
+</ul>
+<p>推导链如下：
+\[
+W_{T_1}(x) \xrightarrow{\text{po}} \text{Rel}_{T_1}^{\text{dev}}(a) \xrightarrow{\text{sw}} \text{Acq}_{T_2}^{\text{dev}}(a) \xrightarrow{\text{po}} \text{Rel}_{T_2}^{\text{sys}}(b) \xrightarrow{\text{sw}} \text{Acq}_{T_3}^{\text{sys}}(b) \xrightarrow{\text{po}} R_{T_3}(x)
+\]
+由此推出 $W_{T_1}(x) \xrightarrow{\text{hb}} R_{T_3}(x)$，断言 <code>x == 1</code> <strong>必定成立</strong>！</p>
+<p>关键硬件推论在于：<strong>$T_1$ 只执行了 <code>device</code> 作用域的 Release，并未把 <code>x</code> 刷出到主机系统内存；因此 $T_2$ 执行 <code>system</code> 作用域 Release 时，GPU 硬件必须保证把“所有已经对 $T_2$ 可见的来自其他 SM 的 L2 写入（即 $T_1$ 写的 <code>x</code>）”一并刷出到系统一致性点</strong>。这就是<strong>累积性（Cumulativity）</strong>。</p>
+<p>也正因为硬件在运行时不知道哪些在途写是被 <code>sw</code> 因果依赖的，GPU 必须保守地等待同域内所有在途写事务完成——这就是 Hopper（CC 9.0）引入<strong>内存同步域（Memory Synchronization Domains）</strong>的根本原因：把 NCCL 远端通信核函数隔离到物理域 1，本地计算核函数放在物理域 0，代价是 5.8.1.1 节特别加注的那条规则——<strong><code>thread_scope_device</code> 仅覆盖同一 GPU 且同一同步域内的线程</strong>，跨同步域同步必须升级为 <code>thread_scope_system</code>。</p>
+<h3 id="3-cudamemoryorder-到-ptx-指令与微架构开销全览">3. <code>cuda::memory_order</code> 到 PTX 指令与微架构开销全览</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th><code>cuda::memory_order</code></th>
+<th>Load 对应 PTX</th>
+<th>Store 对应 PTX</th>
+<th>RMW 对应 PTX</th>
+<th>禁止的重排类型</th>
+<th>典型微架构代价</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>relaxed</code></td>
+<td><code>ld.relaxed.&lt;sc&gt;</code></td>
+<td><code>st.relaxed.&lt;sc&gt;</code></td>
+<td><code>atom.relaxed.&lt;sc&gt;</code></td>
+<td>仅保证单地址原子性，<strong>不阻止</strong>与其他地址读写重排</td>
+<td>低（仅目标地址绕过非一致性 L1 至目标 PoC，不排空周边 LSU 队列）</td>
+</tr>
+<tr>
+<td><code>acquire</code></td>
+<td><code>ld.acquire.&lt;sc&gt;</code></td>
+<td>—</td>
+<td><code>atom.acquire.&lt;sc&gt;</code></td>
+<td>禁止后续读写重排到该 Load 之前（<strong>Load-Load / Load-Store</strong>）</td>
+<td>中（加载完成后失效本 SM L1 中可能陈旧的共享地址副本，阻塞后续 Load 发射）</td>
+</tr>
+<tr>
+<td><code>release</code></td>
+<td>—</td>
+<td><code>st.release.&lt;sc&gt;</code></td>
+<td><code>atom.release.&lt;sc&gt;</code></td>
+<td>禁止先前读写重排到该 Store 之后（<strong>Load-Store / Store-Store</strong>）</td>
+<td>中高（等待本 SM 先前所有在途普通写入排空至目标 PoC，再提交标志位写）</td>
+</tr>
+<tr>
+<td><code>acq_rel</code></td>
+<td>—</td>
+<td>—</td>
+<td><code>atom.acq_rel.&lt;sc&gt;</code></td>
+<td>同时禁止先写后移与后读前移，但<strong>仍允许 Store-Load 重排</strong></td>
+<td>中高（组合 Release 排空与 Acquire 失效）</td>
+</tr>
+<tr>
+<td><code>seq_cst</code></td>
+<td><code>fence.sc.&lt;sc&gt;; ld.relaxed.&lt;sc&gt;; fence.acq_rel.&lt;sc&gt;</code>（或等价降级序列）</td>
+<td><code>fence.sc.&lt;sc&gt;; st.relaxed.&lt;sc&gt;</code></td>
+<td><code>fence.sc.&lt;sc&gt;; atom.acq_rel.&lt;sc&gt;</code></td>
+<td>全局全序，<strong>强制禁止 Store-Load 重排</strong></td>
+<td><strong>极高</strong>（注入 <code>fence.sc.&lt;sc&gt;</code>，强制串行化 Store Buffer 与跨 SM 全局栅栏顺序）</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="三经典石蕊测试litmus-tests与-volatile-陷阱剖析">三、经典石蕊测试（Litmus Tests）与 <code>volatile</code> 陷阱剖析</h2>
+<h3 id="1-石蕊测试一message-passingmp三种失败路径的微架构透视">1. 石蕊测试一：Message Passing（MP）——三种失败路径的微架构透视</h3>
+<p>回顾 5.8.5 节的跨线程块消息传递：初始 <code>x = 0, f = 0</code>，Thread 0 of Block 0（运行在 SM 0）向 Thread 0 of Block 1（运行在 SM 1）传递数据 <code>x = 42</code>：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Block 0 (SM 0) —— Producer                 // Block 1 (SM 1) —— Consumer</span>
+x = <span class="hljs-number">42</span>;                                       <span class="hljs-keyword">while</span> (flag.<span class="hljs-built_in">load</span>(cuda::memory_order_acquire) != <span class="hljs-number">1</span>) {}
+flag.<span class="hljs-built_in">store</span>(<span class="hljs-number">1</span>, cuda::memory_order_release);    <span class="hljs-built_in">assert</span>(x == <span class="hljs-number">42</span>);
+</code></pre>
+<p>如果把上述同步弱化或配置错误，硬件究竟会在哪个环节出错？</p>
+<ul>
+<li><strong>失败路径 A：使用 <code>memory_order_relaxed</code>（即使两者都是 <code>thread_scope_device</code>）</strong>
+<ul>
+<li><strong>写侧重排</strong>：<code>x = 42</code> 是普通写（进入 SM 0 私有 L1 或写合并缓冲），而 <code>flag.store(1, relaxed, device)</code> 直通 L2。由于没有 Release 栅栏等待 <code>x</code> 排空，L2 先收到 <code>f = 1</code>，随后才收到 <code>x = 42</code>。</li>
+<li><strong>读侧重排与 L1 命中陈旧行</strong>：SM 1 在循环等待 <code>f</code> 期间或更早阶段，可能已将 <code>x = 0</code> 缓存进 SM 1 私有 L1；或编译器/硬件在没有 Acquire 屏障约束下，将 <code>r = x</code> 投机提前到 <code>flag.load</code> 之前发射，导致即使看到 <code>f == 1</code>，仍读出 <code>x == 0</code>。</li>
+</ul>
+</li>
+<li><strong>失败路径 B：不对称作用域（Block 0 用 <code>thread_scope_block</code>，Block 1 用 <code>thread_scope_device</code>）</strong>
+<ul>
+<li>这正是 5.8.5 节官方反例。Block 0 编译出 <code>st.release.cta</code>，SM 0 的硬件仅在本 SM 内保证 <code>x</code> 与 <code>f</code> 的顺序，<strong>不向 L2 刷出 <code>x</code>，也不保证 <code>f</code> 立即跨 SM 写穿</strong>。</li>
+<li>在形式化语义下，<code>scope(store) = Block 0</code> 不包含 <code>Block 1</code>，违反道德强条件，构成未定义行为；在物理执行上，SM 1 可能永久自旋死锁（读不到 <code>f = 1</code>），或者偶发看到被 L1 逐出的 <code>f = 1</code> 却从 L2/L1 读到陈旧的 <code>x = 0</code>。</li>
+</ul>
+</li>
+<li><strong>正确路径：双向 <code>thread_scope_device</code> + <code>release</code> / <code>acquire</code></strong>
+<ol>
+<li>SM 0 执行 <code>st.release.gpu</code>：先将 <code>x = 42</code> 刷出并确认到达 L2 PoC，再将 <code>f = 1</code> 写入 L2 PoC。</li>
+<li>SM 1 执行 <code>ld.acquire.gpu</code>：绕过 SM 1 私有 L1 直读 L2，读到 <code>f == 1</code> 后，使 SM 1 私有 L1 中潜在陈旧的缓存行失效，并禁止 <code>assert(x == 42)</code> 的加载提前发射。</li>
+<li>随后的 <code>x</code> 加载未命中 L1，穿透至 L2 PoC，必然观测到 <code>x == 42</code>。</li>
+</ol>
+</li>
+</ul>
+<h3 id="2-石蕊测试二store-bufferingsb为什么-acqrel-无法替代-seqcst">2. 石蕊测试二：Store Buffering（SB）——为什么 <code>acq_rel</code> 无法替代 <code>seq_cst</code>？</h3>
+<p>考虑双线程互斥算法（如 Dekker / Peterson 锁）的核心骨架——<strong>Store Buffering（SB）</strong>测试。初始 <code>x = 0, y = 0</code>，Thread 0（Block 0 / SM 0）与 Thread 1（Block 1 / SM 1）并发执行：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Initially: cuda::atomic&lt;int, cuda::thread_scope_device&gt; x{0}, y{0};</span>
+
+<span class="hljs-comment">// Thread 0 (Block 0, SM 0)                      // Thread 1 (Block 1, SM 1)</span>
+x.<span class="hljs-built_in">store</span>(<span class="hljs-number">1</span>, cuda::memory_order_release);          y.<span class="hljs-built_in">store</span>(<span class="hljs-number">1</span>, cuda::memory_order_release);
+<span class="hljs-type">int</span> r1 = y.<span class="hljs-built_in">load</span>(cuda::memory_order_acquire);     <span class="hljs-type">int</span> r2 = x.<span class="hljs-built_in">load</span>(cuda::memory_order_acquire);
+
+<span class="hljs-comment">// 问：执行结束后，是否可能出现 (r1 == 0 &amp;&amp; r2 == 0)？</span>
+</code></pre>
+<p><strong>结论：在 <code>release</code> / <code>acquire</code> 语义下，<code>(r1 == 0 &amp;&amp; r2 == 0)</code> 是完全合法且在真实 GPU 上可复现的结果！</strong></p>
+<p><strong>形式化与微架构双维度证明</strong>：</p>
+<ol>
+<li><strong>语义边界</strong>：<code>release</code> 只禁止<strong>此前</strong>读写移到 Store <strong>之后</strong>；<code>acquire</code> 只禁止<strong>此后</strong>读写移到 Load <strong>之前</strong>。它们对“<strong>Store 之后紧跟 Load（Store-Load 顺序）</strong>”没有任何禁止重排的约束！<pre><code class="hljs language-text">[先前读写] ──X──&gt; st.release(x, 1)  &lt;==== 允许互相越过! ====&gt;  ld.acquire(y) ──X──&gt; [后续读写]
+</code></pre>
+</li>
+<li><strong>微架构执行轨迹</strong>：
+<ul>
+<li>SM 0 发出 <code>st.release.gpu(x, 1)</code>，该写请求进入 SM 0 发往 L2 的在途网络队列（NoC / Write Buffer），尚未抵达 L2 PoC；</li>
+<li>SM 0 无需等待 <code>x</code> 在 L2 落地，即可直接发射不同地址的 <code>ld.acquire.gpu(y)</code> 读 L2，读回初始值 <code>r1 = 0</code>；</li>
+<li>对称地，SM 1 的 <code>st.release.gpu(y, 1)</code> 仍在途时，其 <code>ld.acquire.gpu(x)</code> 先一步抵达 L2，读回 <code>r2 = 0</code>；</li>
+<li>随后两个写请求才先后落地 L2，最终状态 <code>x = 1, y = 1</code>，却观测到 <code>r1 == 0 &amp;&amp; r2 == 0</code>！</li>
+</ul>
+</li>
+<li><strong>修复方案</strong>：必须将两侧的 Store 与 Load（或插入显式栅栏）升级为 <strong><code>cuda::memory_order_seq_cst</code></strong>（编译为在 Store 与 Load 之间插入 <code>fence.sc.gpu</code>）。<code>fence.sc.gpu</code> 强制每个 SM 必须等待其先前的写操作在 L2 PoC 全局落地并排定全序之后，才能发射后续 Load，从而在数学上排除 <code>(r1 == 0 &amp;&amp; r2 == 0)</code> 的环路。</li>
+</ol>
+<h3 id="3-为什么-volatile-绝对不能用于跨-cta-同步">3. 为什么 <code>volatile</code> 绝对不能用于跨 CTA 同步？</h3>
+<p>在早期 CUDA 代码（尤其是 Kepler/Pascal 时代的教学代码）中，常能看到用 <code>volatile int* flag</code> 配合 <code>__threadfence()</code> 甚至裸写 <code>volatile</code> 来实现跨线程块同步。在现代 CUDA C++ 内存模型（5.3.10.4.3 节与 5.8 节）下，<strong>裸 <code>volatile</code> 用于跨 CTA 同步既错误又低效</strong>：</p>
+<ol>
+<li><strong>零内存序保证（缺少 Release / Acquire）</strong>：
+<ul>
+<li><code>volatile</code> 仅阻止编译器把该变量缓存到寄存器或删除死循环加载，并在 PTX 中生成 <code>ld.volatile</code> / <code>st.volatile</code>。</li>
+<li>它<strong>不构成任何屏障</strong>！针对非 <code>volatile</code> 数据载荷 <code>data[i]</code> 的普通读写可以任意越过 <code>volatile</code> 标志位被编译器或硬件重排，依然会出现“读到 <code>flag == 1</code> 却读到脏/旧 <code>data</code>”的 MP 失败。</li>
+</ul>
+</li>
+<li><strong>非原子且构成数据竞争（UB）</strong>：
+<ul>
+<li>C++ / CUDA C++ 明确规定 <code>volatile</code> 读写不是原子操作；对超过单指令宽度的对象或跨线程并发读写 <code>volatile</code> 对象，直接违反 <code>intro.races</code> §21，触发未定义行为。</li>
+<li>此外，<code>volatile</code> 不保证硬件访存次数与指令数严格一致，因此甚至不能用于 MMIO（MMIO 必须使用 <code>ld/st.relaxed.mmio.sys</code>）。</li>
+</ul>
+</li>
+<li><strong>性能反不如 <code>cuda::atomic</code></strong>：
+<ul>
+<li>PTX 中 <code>ld.volatile</code> / <code>st.volatile</code> 往往按系统作用域（<code>.sys</code>）级别强制绕过 L1 甚至更深层缓存，在自旋轮询时对 L2/互连总线产生不必要的惩罚；而 <code>cuda::atomic_ref&lt;int, cuda::thread_scope_device&gt;</code> 既提供严格的形式化 <code>release</code>/<code>acquire</code> 语义，又把一致性代价精准限制在单卡 L2（<code>.gpu</code>）乃至单 SM（<code>.cta</code>）。</li>
+</ul>
+</li>
+</ol>
+<div class="callout"><p><strong>工程铁律二：彻底淘汰 <code>volatile</code> 与老式 <code>__threadfence()</code> 组合</strong>
+老式写法 <code>atomicExch(flag, 1)</code> + <code>__threadfence()</code> 存在两大缺陷：</p>
+<ol>
+<li><code>__threadfence()</code> 本质上等价于 <code>cuda::atomic_thread_fence(cuda::memory_order_seq_cst, cuda::thread_scope_device)</code>，其强 <code>seq_cst</code> 语义在绝大多数仅需单向 MP（<code>release</code>/<code>acquire</code>）的场景中白白付出了 Store-Load 串行化开销；</li>
+<li><code>atomicAdd(flag, 0)</code> 自旋读取会在 L2 原子单元上执行完整的 RMW 读-改-写，高并发下引发严重的 L2 Bank 争用（Atomic Serialization）。
+<strong>现代标准写法</strong>：一律使用 <code>cuda::atomic</code> / <code>cuda::atomic_ref</code> 配合精确的作用域与 <code>memory_order_release</code> / <code>memory_order_acquire</code>；需要细粒度无锁自旋时，用只读 <code>flag.load(cuda::memory_order_acquire)</code> 替代 <code>atomicAdd(flag, 0)</code>。</li>
+</ol>
+</div>
+<h2 id="四hopper-blackwell-异步代理一致性proxy-ordering">四、Hopper / Blackwell 异步代理一致性（Proxy Ordering）</h2>
+<p>传统 CUDA 核函数里，所有线程都通过 SM 的加载/存储单元（LSU）访问内存，属于同一个<strong>通用代理（Generic Proxy）</strong>。但在 Hopper（CC 9.0）与 Blackwell（CC 10.0+）上，高性能算子广泛依赖 <strong>TMA（Tensor Memory Accelerator）</strong> 与 <strong>异步张量核（WGMMA / <code>tcgen05</code>）</strong>——这些专用硬件引擎拥有独立的 DMA 与张量访存数据通路，在 PTX 内存模型中被称为<strong>异步代理（Async Proxy）</strong>。</p>
+<pre><code class="hljs language-text">                        SM 线程执行流 (Program Order)
+                                     │
+         ┌───────────────────────────┴───────────────────────────┐
+         ▼                                                       ▼
++--------------------------+                            +--------------------------+
+|   Generic Proxy (LSU)    |                            |  Async Proxy (TMA/MMA)   |
+|  - 普通 LD / ST          |                            |  - cp.async.bulk.* (TMA) |
+|  - cuda::atomic / RMW    |   ❌ __syncthreads() 无法   |  - wgmma.mma_async.*     |
+|  - cp.async (LDGSTS)     |      跨代理建立定序！       |  - tcgen05.mma / ld / st |
++------------+-------------+                            +-------------+------------+
+             │                                                        │
+             │   ✅ 必须插入: fence.proxy.async.&lt;space&gt;                │
+             │      (cuda::ptx::fence_proxy_async)                    │
+             ▼                                                        ▼
++----------------------------------------------------------------------------------+
+|                  物理存储体 (Shared Memory / DSMEM / Global L2)                   |
++----------------------------------------------------------------------------------+
+</code></pre>
+<h3 id="跨代理编程必须遵守的四条定序规则">跨代理编程必须遵守的四条定序规则</h3>
+<ol>
+<li><strong>Generic 写 → Async 读（必须插 <code>fence.proxy.async</code>）</strong>：
+<ul>
+<li><strong>典型场景 1（TMA Store）</strong>：Warp 线程先用普通存储把计算结果写入共享内存 <code>smem_tile</code>，随后由单个线程发射 TMA <code>cp.async.bulk.global.shared::cta</code> 把 <code>smem_tile</code> 写回全局内存。</li>
+<li><strong>必须执行</strong>：写入 <code>smem_tile</code> 后，先执行 <code>cuda::ptx::fence_proxy_async(cuda::ptx::space_shared)</code>（对应 PTX <code>fence.proxy.async.shared::cta;</code>），再执行 <code>__syncthreads()</code>，最后由领衔线程发射 TMA Store。否则 TMA 引擎极有可能读到尚未提交进 SMEM 的陈旧字节。</li>
+<li><strong>典型场景 2（WGMMA 读 SMEM 矩阵 $A$/$B$）</strong>：若矩阵 $A$ 是由线程通过普通存储（而非 TMA Load）写入共享内存的，在发射 <code>wgmma.mma_async</code> 之前，同样必须执行 <code>fence.proxy.async.shared::cta</code>！</li>
+</ul>
+</li>
+<li><strong>Generic 写 → Async 写同一地址（必须插 <code>fence.proxy.async</code>）</strong>：
+<ul>
+<li>例如 4.6 节细粒度同步中，若生产者先用普通存储把全局内存初始化为哨兵值，再用 TMA Bulk Store 写出计算结果，两者属于不同代理，即使中间有 <code>__syncthreads()</code> 或通用代理 <code>atomic_thread_fence</code>，硬件仍可能重排两次写入（导致旧的普通哨兵写晚于 TMA 有效结果落地，覆盖数据引发永久死锁）。必须在普通写之后执行 <code>cuda::ptx::fence_proxy_async(cuda::ptx::space_global)</code>。</li>
+</ul>
+</li>
+<li><strong>Async 写 → Generic 读（视异步完成原语而定）</strong>：
+<ul>
+<li><strong>TMA Load 到 SMEM</strong>：TMA 通过更新 <code>mbarrier</code> 的字节计数器通知完成；根据 PTX 规范，观测到绑定了该 TMA 的 <code>mbarrier</code> 阶段完成（<code>mbarrier.try_wait.parity.acquire.cta</code>），<strong>自动蕴含</strong> Async Proxy 到 Generic Proxy 的可见性，后续线程可直接用普通 LD 读取 SMEM，无需额外 <code>fence.proxy.async</code>。</li>
+<li><strong>TMA Store 到 GMEM</strong>：使用 <code>cp.async.bulk.commit_group</code> + <code>cp.async.bulk.wait_group</code>（<code>bulk_group</code>）等待完成后，仅保证源 SMEM 可安全重用；若需让另一个 CTA 通过通用代理看到 TMA 写出的全局内存结果，还需在等待完成或释放标志位前建立相应的跨代理/跨 CTA 可见性。</li>
+<li><strong>Fabric Proxy（4.19 节）</strong>：与 <code>cp.async.bulk</code> 不同，等待 Fabric Put 的 <code>mbarrier</code> 完成<strong>并不</strong>自动建立 Fabric Proxy 到 Generic Proxy 的顺序，消费指针前必须显式成对执行 <code>fence_proxy_generic_fabric_alias(sem_release)</code> 与 <code>fence_proxy_generic_fabric_alias(sem_acquire)</code>。</li>
+</ul>
+</li>
+<li><strong>虚拟别名与 TensorMap 描述符代理</strong>：
+<ul>
+<li>在同一核函数内通过 <code>cuMemMap</code> 创建的两个不同虚拟地址（Virtual Alias）先后读写同一物理页时，必须插入 <code>cuda::ptx::fence_proxy_alias()</code>（<code>fence.proxy.alias</code>）。</li>
+<li>在设备端动态修改全局内存中的 <code>CUtensorMap</code> 描述符后供 TMA 使用，必须通过 <code>fence.proxy.tensormap::generic.release.&lt;scope&gt;</code> 与 <code>.acquire.&lt;scope&gt;</code> 刷新 TensorMap 代理缓存。</li>
+</ul>
+</li>
+</ol>
+<div class="callout"><p><strong>工程铁律三：代理栅栏的“单向性”与开销控制</strong>
+<code>fence.proxy.async.shared::cta</code> 只需在<strong>Generic 写转交 Async 读/写</strong>的边界处执行一次（且作用于 <code>shared::cta</code> 时仅影响片上 SMEM 路径，开销极低，仅数个周期）。切忌在不明就里时滥用 <code>fence.proxy.async</code>（不带 <code>.shared::cta</code> 修饰的通用版本默认覆盖全局内存，开销显著高于 <code>.shared::cta</code>），更不要误以为 <code>__syncthreads()</code> 或 <code>atomic_thread_fence</code> 可以替代代理栅栏。</p>
+</div>
+<h2 id="五深度推导与工程排错实战自测思考题">五、深度推导与工程排错实战（自测思考题）</h2>
+<details class="problem-details"><summary>自测题 1：MP 石蕊测试中的双层作用域陷阱（Cross-CTA 与 Memory Sync Domain）</summary><div class="details-body"><p><strong>题目：</strong> 工程师为 Hopper（CC 9.0）编写了一个持久化的跨线程块流水线核函数，并同时在另一个流上运行 NCCL 通信核函数。下方给出两段看似正确、实则触发未定义行为（UB）或偶发数据损坏的代码，请结合 5.8.1.1 节、5.8.4 节 <code>atomics.fences</code> §2–4 及 GPU L1/L2 硬件路径给出精确诊断与修复方案。</p>
+<p><strong>片段 1（Fence + Atomic 混用作用域失配）：</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// 全局内存初始化: int payload = 0; cuda::atomic&lt;int, cuda::thread_scope_device&gt; ready{0};</span>
+
+<span class="hljs-comment">// Block 0, Thread 0 (SM 0)</span>
+payload = <span class="hljs-number">2026</span>;
+cuda::<span class="hljs-built_in">atomic_thread_fence</span>(cuda::memory_order_release, cuda::thread_scope_block);
+ready.<span class="hljs-built_in">store</span>(<span class="hljs-number">1</span>, cuda::memory_order_relaxed);
+
+<span class="hljs-comment">// Block 1, Thread 0 (SM 1)</span>
+<span class="hljs-keyword">while</span> (ready.<span class="hljs-built_in">load</span>(cuda::memory_order_relaxed) != <span class="hljs-number">1</span>) {}
+cuda::<span class="hljs-built_in">atomic_thread_fence</span>(cuda::memory_order_acquire, cuda::thread_scope_device);
+<span class="hljs-built_in">assert</span>(payload == <span class="hljs-number">2026</span>);
+</code></pre>
+<p><strong>片段 2（Hopper 跨同步域核函数交接）：</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// Kernel A 运行在默认同步域 (Physical Domain 0)</span>
+<span class="hljs-comment">// Kernel B 配置了 cudaLaunchMemSyncDomainRemote (Physical Domain 1)</span>
+<span class="hljs-comment">// 两者通过全局内存中同一个 cuda::atomic&lt;int, cuda::thread_scope_device&gt; flag 同步</span>
+<span class="hljs-comment">// Kernel A:</span>
+data[tid] = <span class="hljs-built_in">compute</span>(tid);
+flag.<span class="hljs-built_in">store</span>(<span class="hljs-number">1</span>, cuda::memory_order_release);
+
+<span class="hljs-comment">// Kernel B:</span>
+<span class="hljs-keyword">while</span> (flag.<span class="hljs-built_in">load</span>(cuda::memory_order_acquire) != <span class="hljs-number">1</span>) {}
+<span class="hljs-type">float</span> val = data[tid];
+</code></pre>
+<hr>
+<p><strong>解答与完整推导：</strong></p>
+<ol>
+<li>
+<p><strong>片段 1 诊断：违反 5.8.4 节 <code>atomics.fences</code> §2 全部四操作作用域对称包含公理</strong></p>
+<ul>
+<li>考察建立 <code>synchronizes-with</code> 所需的四个操作：$A$（生产者 Release Fence）、$X$（<code>ready.store</code>）、$Y$（<code>ready.load</code>）、$B$（消费者 Acquire Fence）。</li>
+<li>虽然 $X, Y, B$ 均声明为 <code>thread_scope_device</code>（包含 Block 0 与 Block 1），但操作 $A$ 的作用域为 <code>cuda::thread_scope_block</code>，仅包含 Block 0 的线程，<strong>不包含执行 $Y$ 和 $B$ 的 Block 1 线程</strong>！</li>
+<li>根据 5.8.4 节修订后的 <code>atomics.fences</code> §2：“每个操作（$A$、$B$、$X$ 与 $Y$）所指定的作用域都包含执行其余每个操作的线程”。因此 $A$ 与 $B$ <strong>无法建立 <code>synchronizes-with</code> 关系</strong>，进而 <code>payload = 2026</code> 与 <code>assert(payload == 2026)</code> 之间不存在 <code>happens-before</code>，构成<strong>数据竞争（UB）</strong>。</li>
+<li><strong>物理硬件表现</strong>：$A$ 编译为 <code>fence.release.cta</code>，仅在 SM 0 内部定序，不会将 <code>payload = 2026</code> 从 SM 0 私有 L1 排空至 L2 PoC；随后的 <code>ready.store(1, relaxed, device)</code> 直接穿透至 L2 被 SM 1 读到，SM 1 从 L2 读出陈旧的 <code>payload == 0</code>。</li>
+<li><strong>修复</strong>：将生产者侧 Fence 升级为 <code>cuda::atomic_thread_fence(cuda::memory_order_release, cuda::thread_scope_device)</code>，或直接合并为单条 <code>ready.store(1, cuda::memory_order_release)</code>（语义更简洁，且减少一次独立 Fence 指令）。</li>
+</ul>
+</li>
+<li>
+<p><strong>片段 2 诊断：违反 5.8.1.1 节 <code>thread_scope_device</code> 的同步域边界定义</strong></p>
+<ul>
+<li>5.8.1.1 节明确规定：<code>cuda::thread_scope_device</code> 仅关联<strong>同一 CUDA 设备且处于同一内存同步域（Memory Synchronization Domain）</strong>内的 GPU 线程。</li>
+<li>Kernel A 位于物理域 0，Kernel B 位于物理域 1；硬件为不同物理域分别标记写事务与栅栏 ID，域 0 的 <code>.gpu</code> 栅栏与域 1 的 <code>.gpu</code> 栅栏彼此隔离，互不包含对方线程。因此 <code>flag</code> 上的设备作用域操作不再构成道德强关系，跨同步域同步失效，引发数据竞争。</li>
+<li><strong>修复</strong>：要么将两者映射到同一物理同步域（通过 <code>cudaLaunchAttributeMemSyncDomainMap</code>），要么按 4.16.2 节规定，将跨同步域同步的 <code>flag</code> 升级为 <code>cuda::atomic&lt;int, cuda::thread_scope_system&gt;</code>（<code>.sys</code> 作用域强制覆盖全卡所有同步域以满足累积性）。</li>
+</ul>
+</li>
+</ol>
+</div></details>
+<details class="problem-details"><summary>自测题 2：Hopper TMA + WGMMA 流水线中的 Async-Proxy Fence 隐蔽 Bug</summary><div class="details-body"><p><strong>题目：</strong> 下面是一段 Hopper（<code>sm_90a</code>）核函数代码，Block 内所有线程协同把输入矩阵反量化（Dequantize）并写入共享内存 <code>smem_A</code>，然后由 Warp 0 的 Lane 0 使用 TMA Bulk Store 将其回写到全局内存，同时计算 Warp 启动 <code>wgmma.mma_async</code> 消费 <code>smem_A</code>。运行 Nsight Compute 检查时偶发数值错乱，请指出根本缺陷并写出零冗余的正确代码。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__shared__ <span class="hljs-title">alignas</span><span class="hljs-params">(<span class="hljs-number">128</span>)</span> __nv_bfloat16 smem_A[64][64]</span>;
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">dequant_and_store_bug</span><span class="hljs-params">(<span class="hljs-type">const</span> <span class="hljs-type">int8_t</span>* __restrict__ q_in,
+                                      __nv_bfloat16* __restrict__ g_out,
+                                      <span class="hljs-type">float</span> scale)</span> </span>{
+    <span class="hljs-comment">// 1. 全 Block 线程通过 Generic Proxy 执行普通存储写入 SMEM</span>
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> idx = threadIdx.x; idx &lt; <span class="hljs-number">64</span> * <span class="hljs-number">64</span>; idx += blockDim.x) {
+        smem_A[idx / <span class="hljs-number">64</span>][idx % <span class="hljs-number">64</span>] = __float2bfloat16(<span class="hljs-built_in">float</span>(q_in[idx]) * scale);
+    }
+
+    <span class="hljs-comment">// 2. 尝试用常规块同步保证 SMEM 可见性</span>
+    __syncthreads();
+
+    <span class="hljs-comment">// 3. Lane 0 通过 Async Proxy (TMA) 把 smem_A 写回全局内存</span>
+    <span class="hljs-keyword">if</span> (threadIdx.x == <span class="hljs-number">0</span>) {
+        cuda::ptx::<span class="hljs-built_in">cp_async_bulk</span>(
+            cuda::ptx::space_global,
+            cuda::ptx::space_shared,
+            g_out, &amp;smem_A[<span class="hljs-number">0</span>][<span class="hljs-number">0</span>], <span class="hljs-keyword">sizeof</span>(smem_A));
+        cuda::ptx::<span class="hljs-built_in">cp_async_bulk_commit_group</span>();
+        cuda::ptx::<span class="hljs-built_in">cp_async_bulk_wait_group_read</span>(cuda::ptx::<span class="hljs-type">n32_t</span>&lt;<span class="hljs-number">0</span>&gt;{});
+    }
+}
+</code></pre>
+<hr>
+<p><strong>解答与完整推导：</strong></p>
+<ol>
+<li>
+<p><strong>根本原因：缺失 Generic Proxy → Async Proxy 的片上代理栅栏</strong></p>
+<ul>
+<li>第 1 步对 <code>smem_A</code> 的写入经由 SM 的 <strong>Generic Proxy（LSU）</strong> 执行；</li>
+<li>第 3 步的 <code>cp_async_bulk</code>（TMA 引擎）经由 <strong>Async Proxy</strong> 读取 <code>smem_A</code>；</li>
+<li><code>__syncthreads()</code>（<code>bar.sync 0</code>）仅在 <strong>Generic Proxy</strong> 内建立 CTA 线程间的 <code>happens-before</code> 关系，<strong>不保证</strong> Generic Proxy 写入共享内存的数据已经对异步代理（TMA / WGMMA）可见！硬件上，TMA 引擎读取共享内存时可能绕过或早于通用代理写队列的最终提交，读到未初始化或上一轮迭代残留的脏数据。</li>
+</ul>
+</li>
+<li>
+<p><strong>为什么必须在 <code>__syncthreads()</code> 之前（还是之后）插 <code>fence_proxy_async</code>？</strong></p>
+<ul>
+<li>根据 PTX 代理排序公理，<strong>写方与读方之间必须存在 <code>Generic Write</code> $\xrightarrow{\text{po}}$ <code>fence.proxy.async.shared::cta</code> $\xrightarrow{\text{hb}}$ <code>Async Read</code> 的因果链</strong>。</li>
+<li><strong>方案 A（推荐，全线程在同步前执行）</strong>：每个写入 <code>smem_A</code> 的线程在 <code>__syncthreads()</code> 之前执行 <code>cuda::ptx::fence_proxy_async(cuda::ptx::space_shared)</code>，再通过 <code>__syncthreads()</code> 汇聚到 Thread 0；</li>
+<li><strong>方案 B（同样合法，且仅由单线程执行一次）</strong>：所有线程先 <code>__syncthreads()</code>，把全 Block 的 Generic Proxy 写入汇合到 Thread 0 的 Generic Proxy 视角，然后由 <code>threadIdx.x == 0</code> 在发射 TMA 之前执行一次 <code>cuda::ptx::fence_proxy_async(cuda::ptx::space_shared)</code>（注意：若还有其他 Warp 执行 <code>wgmma.mma_async</code>，则需让那些消费 Warp 也看到该代理栅栏，因此全员在同步前调用或紧随同步后由异步消费者调用更清晰）。</li>
+</ul>
+</li>
+<li>
+<p><strong>正确且零冗余的修复代码</strong>：</p>
+</li>
+</ol>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">dequant_and_store_fixed</span><span class="hljs-params">(<span class="hljs-type">const</span> <span class="hljs-type">int8_t</span>* __restrict__ q_in,
+                                        __nv_bfloat16* __restrict__ g_out,
+                                        <span class="hljs-type">float</span> scale)</span> </span>{
+    <span class="hljs-comment">// 1. Generic Proxy 写入共享内存</span>
+    <span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> idx = threadIdx.x; idx &lt; <span class="hljs-number">64</span> * <span class="hljs-number">64</span>; idx += blockDim.x) {
+        smem_A[idx / <span class="hljs-number">64</span>][idx % <span class="hljs-number">64</span>] = __float2bfloat16(<span class="hljs-built_in">float</span>(q_in[idx]) * scale);
+    }
+
+    <span class="hljs-comment">// 2. 仅作用于 shared::cta 的低开销异步代理栅栏（桥接 Generic -&gt; Async Proxy）</span>
+    cuda::ptx::<span class="hljs-built_in">fence_proxy_async</span>(cuda::ptx::space_shared);
+
+    <span class="hljs-comment">// 3. 块内同步，确保全部线程的写入与代理栅栏对 Thread 0 (及 WGMMA Warps) 先行发生</span>
+    __syncthreads();
+
+    <span class="hljs-comment">// 4. Async Proxy (TMA) 安全读取 smem_A</span>
+    <span class="hljs-keyword">if</span> (threadIdx.x == <span class="hljs-number">0</span>) {
+        cuda::ptx::<span class="hljs-built_in">cp_async_bulk</span>(
+            cuda::ptx::space_global,
+            cuda::ptx::space_shared,
+            g_out, &amp;smem_A[<span class="hljs-number">0</span>][<span class="hljs-number">0</span>], <span class="hljs-keyword">sizeof</span>(smem_A));
+        cuda::ptx::<span class="hljs-built_in">cp_async_bulk_commit_group</span>();
+        cuda::ptx::<span class="hljs-built_in">cp_async_bulk_wait_group_read</span>(cuda::ptx::<span class="hljs-type">n32_t</span>&lt;<span class="hljs-number">0</span>&gt;{});
+    }
+}
+</code></pre>
+<blockquote>
+<p><strong>注意</strong>：<code>cp_async_bulk_wait_group_read(n32_t&lt;0&gt;{})</code> 返回后，仅代表 TMA 已经读完 <code>smem_A</code>（允许下一轮循环重用 <code>smem_A</code>），此时数据可能仍在发往全局内存 L2 的途中；若要跨 CTA 通知消费者读取 <code>g_out</code>，需先确保写到达 L2（例如改用 <code>mbarrier</code> 跟踪或按目标协议同步）再发布设备级 Release 信号。</p>
+</blockquote>
+</div></details>
+<details class="problem-details"><summary>自测题 3：<code>seq_cst</code> vs <code>acq_rel</code> 的微架构性能定量对比与选型准则</summary><div class="details-body"><p><strong>题目：</strong> 在一个 Split-K GEMM 的跨 CTA 归约阶段，共有 $N = 128$ 个 CTA 向同一片输出 Tile 累加结果后通过一个全局计数器 <code>done_cnt</code> 判断谁是最后一个完成的 CTA（由最后一个 CTA 执行后处理 Epilogue）。开发者顺手直接使用了 <code>cuda::atomic&lt;int, cuda::thread_scope_device&gt;</code> 的默认内存序 <code>done_cnt.fetch_add(1)</code>（即 <code>memory_order_seq_cst</code>）。请定量分析：</p>
+<ol>
+<li>默认 <code>seq_cst</code> 相比精确的 <code>acq_rel</code> 会多发射什么 PTX/微架构操作？</li>
+<li>在单次 Tile 归约耗时 $T_{\text{tile}} = 2400\text{ cycles}$ 的高并发负载下，估算该误用带来的额外尾延迟与吞吐损失；</li>
+<li>给出该 Split-K 归约的最优内存序实现，并总结工程中<strong>何时必须用 <code>seq_cst</code>、何时应用 <code>acq_rel</code>、何时仅需 <code>relaxed</code></strong>。</li>
+</ol>
+<hr>
+<p><strong>解答与完整分析：</strong></p>
+<ol>
+<li>
+<p><strong>指令级与微架构差异分析</strong>：</p>
+<ul>
+<li>使用默认的 <code>done_cnt.fetch_add(1)</code> 等价于 <code>fetch_add(1, cuda::memory_order_seq_cst)</code>。</li>
+<li>在 PTX 层面，PTX 指令集本身没有 <code>atom.sc</code> 修饰符，编译器必须将其降级为：<pre><code class="hljs">fence.sc.gpu;                    // 强制全卡顺序一致性栅栏（排空所有在途写 + 阻断 Store-Load 重排）
+atom.acq_rel.gpu.global.add.s32  %r0, [%rd0], 1;
+</code></pre>
+</li>
+<li>相比之下，<code>done_cnt.fetch_add(1, cuda::memory_order_acq_rel)</code> 仅生成单条 <code>atom.acq_rel.gpu.global.add.s32</code>（甚至在非最后 CTA 仅需发布数据、只有最后 CTA 需要消费数据时，可拆分为 <code>fetch_add(1, release)</code> + 仅在 <code>old == N - 1</code> 分支内执行 <code>atomic_thread_fence(acquire, device)</code>！）。</li>
+<li><code>fence.sc.gpu</code> 的额外代价在于：不仅要等待本 SM 先前的 Tile 写入到达 L2，还会参与全 GPU 范围的 <code>sc</code> 全局排序点争用，强迫所有并发执行 <code>fence.sc.gpu</code> 的 SM 串行排空写缓冲并禁止后续独立指令（如下一个 Tile 的预取加载）越过该栅栏。</li>
+</ul>
+</li>
+<li>
+<p><strong>定量延迟与吞吐估算</strong>：</p>
+<ul>
+<li>单次 <code>atom.acq_rel.gpu</code> 经 L2 往返并完成本 SM 写入排空约耗时 $T_{\text{acq\_rel}} \approx 250\text{–}350\text{ cycles}$。</li>
+<li>额外注入 <code>fence.sc.gpu</code> 时，在 128 个 CTA 几乎同时抵达归约尾声的高争用场景下，额外全局栅栏同步与后续 Tile 预取被阻断导致的停顿约增加 $\Delta T_{\text{sc}} \approx 180\text{–}400\text{ cycles}$（若误用 <code>std::atomic</code> 默认的 <code>thread_scope_system</code>，即 <code>fence.sc.sys</code>，单次开销会暴涨至 $1000\text{–}2500+\text{ cycles}$！）。</li>
+<li>相对开销占比：
+\[
+     \frac{\Delta T_{\text{sc}}}{T_{\text{tile}}} \approx \frac{250 \sim 400}{2400} \approx 10.4\% \sim 16.7\%
+     \]
+对于极短的 Decode 小核函数（$T_{\text{tile}} < 1500\text{ cycles}$），这一单一默认参数的误用就可能直接吃掉 <strong>15%–25%</strong> 的端到端性能。</li>
+</ul>
+</li>
+<li>
+<p><strong>Split-K 归约的最优写法与选型决策树</strong>：
+由于前 $N-1$ 个 CTA 只负责<strong>释放（Release）</strong>各自 Partial Sum 写入，只有第 $N$ 个（最后一个）CTA 需要<strong>获取（Acquire）</strong>其他 $N-1$ 个 CTA 的写入去跑 Epilogue，最优写法甚至不需要所有 CTA 都付出 <code>acquire</code> 的 L1 失效开销：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// 1. 各 CTA 将 Partial Sum 写入全局 workspace（普通写或 relaxed 归约写）</span>
+<span class="hljs-built_in">write_partial_sum</span>(workspace, tile_id, blockIdx.z);
+__syncthreads();
+
+<span class="hljs-keyword">if</span> (threadIdx.x == <span class="hljs-number">0</span>) {
+    <span class="hljs-comment">// 2. 仅用 Release 发布本 CTA 的 Partial Sum；前 N-1 个 CTA 无需失效自身 L1</span>
+    <span class="hljs-type">int</span> prev = done_cnt[tile_id].<span class="hljs-built_in">fetch_add</span>(<span class="hljs-number">1</span>, cuda::memory_order_release);
+    <span class="hljs-keyword">if</span> (prev == gridDim.z - <span class="hljs-number">1</span>) {
+        <span class="hljs-comment">// 3. 仅最后一个 CTA 执行 Acquire Fence，与前 N-1 个 Release 建立 sw（经 Release Sequence 传递！）</span>
+        cuda::<span class="hljs-built_in">atomic_thread_fence</span>(cuda::memory_order_acquire, cuda::thread_scope_device);
+        is_last_cta = <span class="hljs-number">1</span>; <span class="hljs-comment">// 写入 SMEM 广播给本 CTA 其他线程</span>
+    }
+}
+__syncthreads();
+<span class="hljs-keyword">if</span> (is_last_cta) {
+    <span class="hljs-built_in">run_epilogue_reduce</span>(workspace, out, tile_id);
+}
+</code></pre>
+<blockquote>
+<p><strong>形式化验证</strong>：由于所有 <code>fetch_add(1, release)</code> 都是对同一原子对象 <code>done_cnt[tile_id]</code> 的连续 RMW 操作，根据 C++ / CUDA 释放序列（Release Sequence）规则，最后一个 CTA 的 <code>fetch_add</code> 读到了第 $N-1$ 个 CTA 的写入（进而链式覆盖第 $1 \sim N-1$ 个全部写入），再经由 <code>atomic_thread_fence(acquire, device)</code>，对前 $N-1$ 个 CTA 的<strong>每一个</strong> <code>Release</code> 都严格建立了 <code>synchronizes-with</code> 关系！</p>
+</blockquote>
+<p><strong>CUDA 内存序选型决策树</strong>：</p>
+<ul>
+<li><strong><code>relaxed</code></strong>：仅需单地址原子性、不保护任何附带数据载荷（如统计计数器、直方图 <code>atomicAdd</code>、动态任务窃取队列的纯索引递增）。</li>
+<li><strong><code>release</code> / <code>acquire</code> / <code>acq_rel</code></strong>：覆盖 <strong>95% 以上的 GPU 并发同步场景</strong>——所有生产者-消费者（MP）、Tile 标志位交接、引用计数归零销毁、Split-K 归约、自旋锁加锁（<code>acquire</code>）与解锁（<code>release</code>）。</li>
+<li><strong><code>seq_cst</code></strong>：<strong>仅</strong>当算法正确性严格依赖“跨多个不同地址的 Store-Load 不可重排（如 SB / Dekker / Peterson 互斥算法、无锁双端队列 Work-Stealing Deque 的 <code>pop</code> 与 <code>steal</code> 竞争）”时才显式使用。</li>
+</ul>
+</li>
+</ol>
+</div></details>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../05-07-device-callable-apis/"><span class="pager-dir">← 上一节 (5.7)</span><span class="pager-title">5.7 设备端 API 与内建函数</span></a>
+        <a class="pager-card next" href="../05-09-cuda-cpp-execution-model/"><span class="pager-dir">下一节 (5.9) →</span><span class="pager-title">5.9 CUDA C++ 执行模型</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#一物理根源为什么-gpu-必须引入-thread-scope">一、物理根源：为什么 GPU 必须引入 Thread Scope？</a></li><li class="toc-h3"><a href="#cuda-线程作用域层级与物理一致性点poc映射图">CUDA 线程作用域层级与物理一致性点（PoC）映射图</a></li><li class="toc-h3"><a href="#作用域到硬件微架构开销与原子性前提对照表">作用域到硬件微架构开销与原子性前提对照表</a></li><li class="toc-h2"><a href="#二形式化公理体系与内存序推导">二、形式化公理体系与内存序推导</a></li><li class="toc-h3"><a href="#1-五大核心偏序关系与道德强morally-strong判定">1. 五大核心偏序关系与“道德强（Morally Strong）”判定</a></li><li class="toc-h3"><a href="#2-推导非多副本原子性non-multi-copy-atomicity与累积性cumulativity">2. 推导：非多副本原子性（Non-Multi-Copy-Atomicity）与累积性（Cumulativity）</a></li><li class="toc-h3"><a href="#3-cudamemoryorder-到-ptx-指令与微架构开销全览">3. cuda::memory_order 到 PTX 指令与微架构开销全览</a></li><li class="toc-h2"><a href="#三经典石蕊测试litmus-tests与-volatile-陷阱剖析">三、经典石蕊测试（Litmus Tests）与 volatile 陷阱剖析</a></li><li class="toc-h3"><a href="#1-石蕊测试一message-passingmp三种失败路径的微架构透视">1. 石蕊测试一：Message Passing（MP）——三种失败路径的微架构透视</a></li><li class="toc-h3"><a href="#2-石蕊测试二store-bufferingsb为什么-acqrel-无法替代-seqcst">2. 石蕊测试二：Store Buffering（SB）——为什么 acq_rel 无法替代 seq_cst？</a></li><li class="toc-h3"><a href="#3-为什么-volatile-绝对不能用于跨-cta-同步">3. 为什么 volatile 绝对不能用于跨 CTA 同步？</a></li><li class="toc-h2"><a href="#四hopper-blackwell-异步代理一致性proxy-ordering">四、Hopper / Blackwell 异步代理一致性（Proxy Ordering）</a></li><li class="toc-h3"><a href="#跨代理编程必须遵守的四条定序规则">跨代理编程必须遵守的四条定序规则</a></li><li class="toc-h2"><a href="#五深度推导与工程排错实战自测思考题">五、深度推导与工程排错实战（自测思考题）</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../../assets/app.js"></script>
+  <script src="../../assets/widgets.js"></script>
+</body>
+</html>

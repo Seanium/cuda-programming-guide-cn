@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2.7 NVCC：NVIDIA CUDA 编译器（NVCC） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="主机/设备分离编译、PTX 虚拟 ISA、SASS/Fatbin、JIT 兼容性与架构标志" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/02-07-nvcc/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link active" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">2.7 · 完整译文版</div>
+        <h1 class="chapter-title">2.7 NVCC：NVIDIA CUDA 编译器（NVCC）</h1>
+        <p class="chapter-subtitle">主机/设备分离编译、PTX 虚拟 ISA、SASS/Fatbin、JIT 兼容性与架构标志</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/02-07-nvcc/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>NVIDIA CUDA 编译器 <code>nvcc</code> 是 NVIDIA 提供的官方工具链，用于编译 CUDA C/C++ 以及 PTX 代码。该工具链隶属于 CUDA Toolkit，由编译器、链接器以及 PTX/Cubin 汇编器等多个底层工具组成。顶层驱动程序 <code>nvcc</code> 负责协调整个编译流程，在各个编译阶段自动调用对应的内部工具。</p>
+<p><code>nvcc</code> 驱动的是 CUDA 代码的<strong>离线编译（Offline Compilation）</strong>，与之相对的是由 CUDA 运行时编译器 <code>nvrtc</code> 驱动的<strong>在线编译（Online Compilation）</strong>或<strong>即时编译（Just-in-Time, JIT）</strong>。</p>
+<p>本章介绍构建 CUDA 应用程序时最常用、最关键的 <code>nvcc</code> 用法与核心细节；关于 <code>nvcc</code> 的完整参考手册，请参阅官方 <code>nvcc</code> 文档。</p>
+<h2 id="271-cuda-源文件与头文件">2.7.1 CUDA 源文件与头文件</h2>
+<p>使用 <code>nvcc</code> 编译的源文件可以同时包含在 CPU 上执行的<strong>主机代码（Host Code）</strong>以及在 GPU 上执行的<strong>设备代码（Device Code）</strong>。<code>nvcc</code> 接受标准的 C/C++ 源文件扩展名 <code>.c</code>、<code>.cpp</code>、<code>.cc</code>、<code>.cxx</code> 用于纯主机代码，接受 <code>.cu</code> 用于包含设备代码或混合主/设备代码的源文件。包含设备代码的头文件通常采用 <code>.cuh</code> 扩展名，以区别于纯主机代码头文件 <code>.h</code>、<code>.hpp</code>、<code>.hh</code>、<code>.hxx</code> 等。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>文件扩展名</th>
+<th>说明</th>
+<th>包含内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>.c</code></td>
+<td>C 源文件</td>
+<td>纯主机代码（Host-only code）</td>
+</tr>
+<tr>
+<td><code>.cpp</code>, <code>.cc</code>, <code>.cxx</code></td>
+<td>C++ 源文件</td>
+<td>纯主机代码（Host-only code）</td>
+</tr>
+<tr>
+<td><code>.h</code>, <code>.hpp</code>, <code>.hh</code>, <code>.hxx</code></td>
+<td>C/C++ 头文件</td>
+<td>设备代码、主机代码，或主机/设备混合代码</td>
+</tr>
+<tr>
+<td><code>.cu</code></td>
+<td>CUDA 源文件</td>
+<td>设备代码、主机代码，或主机/设备混合代码</td>
+</tr>
+<tr>
+<td><code>.cuh</code></td>
+<td>CUDA 头文件</td>
+<td>设备代码、主机代码，或主机/设备混合代码</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="272-nvcc-编译工作流">2.7.2 NVCC 编译工作流</h2>
+<p>在初始阶段，<code>nvcc</code> 会调用前端工具（如 <code>cudafe++</code>）将设备代码与主机代码分离，并分别派发给 GPU 编译器和主机编译器进行编译。为编译主机代码，<code>nvcc</code> 要求系统中已安装受支持版本的主机编译器；CUDA Toolkit 针对 Linux 与 Windows 平台均定义了明确的主机编译器支持策略。仅包含主机代码的源文件既可以使用 <code>nvcc</code> 编译，也可以直接使用主机编译器编译；生成的目标文件（Object Files）可在链接阶段与 <code>nvcc</code> 生成的包含 GPU 代码的目标文件合并链接。</p>
+<p>在设备端路径中，GPU 编译器（如 <code>cicc</code>）负责将 C/C++ 设备代码编译为 <strong>PTX 汇编代码（Parallel Thread Execution）</strong>。对于命令行中指定的每一个虚拟指令集架构（Virtual Architecture，例如 <code>compute_90</code>），GPU 编译器都会分别执行一次编译。随后，生成的各份 PTX 代码会被送入 PTX 优化汇编器 <code>ptxas</code>，编译为面向具体目标硬件 ISA（SASS 机器码）的 <strong>Cubin</strong> 二进制文件。目标硬件 ISA 通过其流多处理器版本号（SM 版本，例如 <code>sm_90</code>）进行标识。借助 Fatbin 打包工具（<code>fatbinary</code>），开发者可以将多个不同虚拟架构的 PTX 与多个真实硬件架构的 Cubin 同时嵌入单个应用程序或库的 <strong>Fatbinary</strong> 容器中，从而让同一个二进制文件支持多种虚拟架构与真实目标 GPU 硬件，并在保留 PTX 时由驱动在运行期执行 JIT 编译以实现面向未来架构的前向兼容。</p>
+<p>上述所有工具的调度与协同均由 <code>nvcc</code> 自动完成。可以使用 <code>-v</code> 选项打印完整的编译工作流及各阶段的工具调用命令；使用 <code>-keep</code> 选项可将编译过程中生成的全部中间文件保留在当前目录中，或通过 <code>--keep-dir</code> 指定保存目录。</p>
+<p>以下 <code>example.cu</code> 示例演示了一个典型的 CUDA 源文件编译流程：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// ----- example.cu -----</span>
+<span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;stdio.h&gt;</span></span>
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">kernel</span><span class="hljs-params">()</span> </span>{
+    <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Hello from kernel\n&quot;</span>);
+}
+
+<span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">kernel_launcher</span><span class="hljs-params">()</span> </span>{
+    kernel&lt;&lt;&lt;<span class="hljs-number">1</span>, <span class="hljs-number">1</span>&gt;&gt;&gt;();
+    <span class="hljs-built_in">cudaDeviceSynchronize</span>();
+}
+
+<span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">main</span><span class="hljs-params">()</span> </span>{
+    <span class="hljs-built_in">kernel_launcher</span>();
+    <span class="hljs-keyword">return</span> <span class="hljs-number">0</span>;
+}
+</code></pre>
+<p><code>nvcc</code> 基本编译工作流如下所示：</p>
+<figure class="book-figure"><img src="../assets/images/nvcc-flow.png" alt="图 2.7.1：NVCC 基本编译工作流：将 example.cu 中的主机代码（main 与 kernel_launcher）交由主机编译器生成 CPU 二进制码，将设备代码（kernel）交由 GPU 编译器生成 PTX 并经 ptxas 汇编为 CUBIN，最终统一打包进含 Fatbinary 容器的可执行文件或库" loading="lazy" /><figcaption>图 2.7.1：NVCC 基本编译工作流：将 example.cu 中的主机代码（main 与 kernel_launcher）交由主机编译器生成 CPU 二进制码，将设备代码（kernel）交由 GPU 编译器生成 PTX 并经 ptxas 汇编为 CUBIN，最终统一打包进含 Fatbinary 容器的可执行文件或库</figcaption></figure>
+<p>包含多个 PTX 与 Cubin 架构目标时的 <code>nvcc</code> 编译工作流如下所示：</p>
+<figure class="book-figure"><img src="../assets/images/nvcc-flow-multi-archs.png" alt="图 2.7.2：NVCC 多架构编译工作流：GPU 编译器分别生成 compute_80 与 compute_90 两份 PTX，再由 ptxas 汇编为 sm_80、sm_86 与 sm_90 的 CUBIN，并将全部 PTX 与 CUBIN 统一嵌入可执行文件的 Fatbinary 容器中" loading="lazy" /><figcaption>图 2.7.2：NVCC 多架构编译工作流：GPU 编译器分别生成 compute_80 与 compute_90 两份 PTX，再由 ptxas 汇编为 sm_80、sm_86 与 sm_90 的 CUBIN，并将全部 PTX 与 CUBIN 统一嵌入可执行文件的 Fatbinary 容器中</figcaption></figure>
+<p>关于 <code>nvcc</code> 完整编译轨迹与中间阶段细节的进一步说明，请参阅官方编译器文档。</p>
+<h2 id="273-nvcc-基本用法">2.7.3 NVCC 基本用法</h2>
+<p>使用 <code>nvcc</code> 编译 CUDA 源文件的基本命令格式如下：</p>
+<pre><code class="hljs language-bash">nvcc &lt;source_file&gt;.cu -o &lt;output_file&gt;
+</code></pre>
+<p><code>nvcc</code> 支持常见的 C/C++ 编译器选项，包括指定头文件搜索路径 <code>-I &lt;path&gt;</code>、库文件搜索路径 <code>-L &lt;path&gt;</code>、链接外部库 <code>-l&lt;library&gt;</code> 以及定义预处理器宏 <code>-D&lt;macro&gt;=&lt;value&gt;</code>：</p>
+<pre><code class="hljs language-bash">nvcc example.cu -I path_to_include/ -L path_to_library/ -lcublas -o &lt;output_file&gt;
+</code></pre>
+<h3 id="2731-nvcc-的-ptx-与-cubin-生成">2.7.3.1 NVCC 的 PTX 与 Cubin 生成</h3>
+<p>默认情况下，<code>nvcc</code> 会为当前 CUDA Toolkit 所支持的<strong>最早（最低版本）GPU 架构</strong>（即最低版本的 <code>compute_XY</code> 与 <code>sm_XY</code>）生成 PTX 和 Cubin，以提供最广泛的向后兼容范围。</p>
+<ul>
+<li>使用 <code>-arch</code> 选项可为单个指定的 GPU 架构生成 PTX 和/或 Cubin。</li>
+<li>使用 <code>-gencode</code> 选项可同时为多个 GPU 架构生成 PTX 与 Cubin。</li>
+</ul>
+<p>通过传递 <code>--list-gpu-code</code> 与 <code>--list-gpu-arch</code> 标志，可以分别列出当前工具链支持的所有真实 GPU 架构（含基础 <code>sm_XY</code>、架构加速型如 <code>sm_90a</code>/<code>sm_100a</code> 以及家族专属型如 <code>sm_100f</code>）与虚拟 GPU 架构（<code>compute_XY</code> 及对应后缀变体），也可查阅 <code>nvcc</code> 文档中的 Virtual Architecture List 与 GPU Architecture List 章节：</p>
+<pre><code class="hljs language-bash">nvcc --list-gpu-code <span class="hljs-comment"># 列出所有受支持的真实 GPU 架构</span>
+nvcc --list-gpu-arch <span class="hljs-comment"># 列出所有受支持的虚拟 GPU 架构</span>
+</code></pre>
+<p>常用的 <code>-arch</code> 快捷写法及其产物语义如下：</p>
+<pre><code class="hljs language-bash">nvcc example.cu -<span class="hljs-built_in">arch</span>=compute_&lt;XY&gt; <span class="hljs-comment"># 例如 -arch=compute_80，适用于 NVIDIA Ampere 及更新架构 GPU</span>
+                                   <span class="hljs-comment"># 仅生成 PTX，支持通过驱动 JIT 实现 GPU 前向兼容</span>
+
+nvcc example.cu -<span class="hljs-built_in">arch</span>=sm_&lt;XY&gt;      <span class="hljs-comment"># 例如 -arch=sm_80，适用于 NVIDIA Ampere 及更新架构 GPU</span>
+                                   <span class="hljs-comment"># 同时生成 PTX 与 Cubin，支持 GPU 前向兼容</span>
+
+nvcc example.cu -<span class="hljs-built_in">arch</span>=native       <span class="hljs-comment"># 自动检测当前机器 GPU 并生成对应 Cubin</span>
+                                   <span class="hljs-comment"># 不包含 PTX，不支持面向更新 GPU 的前向兼容</span>
+
+nvcc example.cu -<span class="hljs-built_in">arch</span>=all          <span class="hljs-comment"># 为工具链支持的全部 GPU 架构生成 Cubin</span>
+                                   <span class="hljs-comment"># 同时包含最新版本的 PTX 以支持 GPU 前向兼容</span>
+
+nvcc example.cu -<span class="hljs-built_in">arch</span>=all-major    <span class="hljs-comment"># 为所有受支持的主版本 GPU 架构生成 Cubin（如 sm_80、sm_90）</span>
+                                   <span class="hljs-comment"># 同时包含最新版本的 PTX 以支持 GPU 前向兼容</span>
+</code></pre>
+<p>进阶用法允许分别精确指定虚拟架构（PTX 目标）与真实架构（Cubin 目标）：</p>
+<pre><code class="hljs language-bash"><span class="hljs-comment"># 为虚拟架构 compute_80 生成 PTX，并将其编译为真实架构 sm_86 的 Cubin，同时保留 compute_80 的 PTX</span>
+nvcc example.cu -<span class="hljs-built_in">arch</span>=compute_80 -gpu-code=sm_86,compute_80 <span class="hljs-comment"># (同时包含 PTX 与 Cubin)</span>
+
+<span class="hljs-comment"># 为虚拟架构 compute_80 生成 PTX，并将其编译为真实架构 sm_86、sm_89 的 Cubin（不保留 PTX）</span>
+nvcc example.cu -<span class="hljs-built_in">arch</span>=compute_80 -gpu-code=sm_86,sm_89    <span class="hljs-comment"># (不包含 PTX)</span>
+nvcc example.cu -gencode=<span class="hljs-built_in">arch</span>=compute_80,code=sm_86,sm_89 <span class="hljs-comment"># 与上一条命令等价</span>
+
+<span class="hljs-comment"># (1) 为虚拟架构 compute_80 生成 PTX，并汇编为真实架构 sm_86、sm_89 的 Cubin</span>
+<span class="hljs-comment"># (2) 为虚拟架构 compute_90 生成 PTX，并汇编为真实架构 sm_90 的 Cubin</span>
+nvcc example.cu -gencode=<span class="hljs-built_in">arch</span>=compute_80,code=sm_86,sm_89 -gencode=<span class="hljs-built_in">arch</span>=compute_90,code=sm_90
+</code></pre>
+<blockquote>
+<p><strong>架构后缀说明</strong>：除了标准基础目标（<code>compute_XY</code> / <code>sm_XY</code>）外，自 Hopper 与 Blackwell 世代起，<code>nvcc</code> 还支持两类特殊架构后缀：</p>
+<ol>
+<li><strong>架构加速目标（Architecture-Accelerated，<code>a</code> 后缀）</strong>：如 <code>compute_90a</code>/<code>sm_90a</code>、<code>compute_100a</code>/<code>sm_100a</code>，允许生成仅针对该具体架构优化的专用指令，但产物<strong>仅能在完全匹配的架构上执行</strong>，不具备跨架构前向兼容性。</li>
+<li><strong>家族专属目标（Family-Specific，<code>f</code> 后缀）</strong>：如 <code>compute_100f</code>/<code>sm_100f</code>，允许使用同一架构家族共享的高级指令集，产物可在同一主版本号内不低于该次版本的同家族架构上运行（例如 <code>sm_100f</code> 兼容 <code>10.x</code> 家族内的后续次版本），但不跨主版本前向兼容。</li>
+</ol>
+</blockquote>
+<p>关于控制 GPU 代码生成的完整命令行选项参考，请参阅官方 <code>nvcc</code> 文档。</p>
+<h3 id="2732-主机代码编译注意事项">2.7.3.2 主机代码编译注意事项</h3>
+<p>不包含任何设备代码或设备符号的编译单元（即源文件及其包含的头文件）可以直接使用主机编译器进行编译。如果任意编译单元调用了 CUDA Runtime API 函数，则最终应用程序必须链接 CUDA 运行时库。CUDA 运行时库同时提供静态库 <code>libcudart_static</code> 与共享库 <code>libcudart</code> 两个版本。默认情况下，<code>nvcc</code> 链接静态版 CUDA 运行时库；若需改用共享库版本，可在编译或链接命令中向 <code>nvcc</code> 传递 <code>--cudart=shared</code> 选项。</p>
+<p><code>nvcc</code> 允许通过 <code>-ccbin &lt;compiler&gt;</code> 参数显式指定用于编译主机函数的主机编译器，也可以通过设置环境变量 <code>NVCC_CCBIN</code> 来指定主机编译器。若需将特定编译选项透传给主机编译器，可使用 <code>-Xcompiler</code> 参数。例如，下方命令演示了切换主机编译器为 <code>clang++</code> 或 <code>gcc</code>，以及向主机编译器透传 <code>-O3</code> 优化选项：</p>
+<pre><code class="hljs language-bash">nvcc example.cu -ccbin=clang++
+
+<span class="hljs-built_in">export</span> NVCC_CCBIN=<span class="hljs-string">&#x27;gcc&#x27;</span>
+nvcc example.cu -Xcompiler=-O3
+</code></pre>
+<h3 id="2733-gpu-代码的分离编译">2.7.3.3 GPU 代码的分离编译</h3>
+<p><code>nvcc</code> 默认采用<strong>全程序编译（Whole-Program Compilation）</strong>模式，该模式要求某一编译单元所引用的全部 GPU 代码与设备符号都必须出现在该编译单元内部。CUDA 设备函数也可以调用定义在其他编译单元中的设备函数，或访问定义在其他编译单元中的设备变量，但必须在 <code>nvcc</code> 命令行中显式指定 <code>-rdc=true</code> 或其别名 <code>-dc</code> 选项，以启用跨编译单元的设备代码链接。这种将来自不同编译单元的设备代码与设备符号链接到一起的能力称为<strong>分离编译（Separate Compilation）</strong>。</p>
+<p>分离编译能够提供更灵活的代码组织结构、缩短增量编译时间，并有助于减小二进制体积。但与全程序编译相比，分离编译会引入一定的构建复杂度；此外，设备代码链接可能会带来运行时性能开销，这正是 <code>nvcc</code> 默认不启用分离编译的原因。链接时优化（Link-Time Optimization, LTO）能够有效缓解分离编译带来的性能损失。</p>
+<p>启用分离编译必须满足以下条件：</p>
+<ul>
+<li>在一个编译单元中定义的非 <code>const</code> 设备变量，在其他编译单元中引用时必须使用 <code>extern</code> 关键字声明。</li>
+<li>所有 <code>const</code> 设备变量在<strong>定义处与引用处</strong>都必须使用 <code>extern</code> 关键字修饰。</li>
+<li>所有参与构建的 CUDA 源文件（<code>.cu</code>）都必须使用 <code>-dc</code> 或 <code>-rdc=true</code> 选项进行编译。</li>
+</ul>
+<p>主机函数与设备函数默认具有外部链接属性（External Linkage），因此声明和定义时不需要显式添加 <code>extern</code> 关键字。需要特别注意的是，<strong>从 CUDA 13 开始</strong>，<code>__global__</code> 核函数以及 <code>__managed__</code>、<code>__device__</code>、<code>__constant__</code> 变量默认改为具有<strong>内部链接属性（Internal Linkage）</strong>。</p>
+<p>在以下示例中，<code>definition.cu</code> 定义了一个设备变量与一个设备函数，<code>example.cu</code> 引用它们；两个文件分别进行分离编译后，再通过 <code>nvcc</code> 链接为最终可执行程序：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// ----- definition.cu -----</span>
+<span class="hljs-keyword">extern</span> __device__ <span class="hljs-type">int</span> device_variable = <span class="hljs-number">5</span>;
+<span class="hljs-function">__device__        <span class="hljs-type">int</span> <span class="hljs-title">device_function</span><span class="hljs-params">()</span> </span>{ <span class="hljs-keyword">return</span> <span class="hljs-number">10</span>; }
+</code></pre>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// ----- example.cu -----</span>
+<span class="hljs-keyword">extern</span> __device__ <span class="hljs-type">int</span>  device_variable;
+<span class="hljs-function">__device__        <span class="hljs-type">int</span> <span class="hljs-title">device_function</span><span class="hljs-params">()</span></span>;
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">kernel</span><span class="hljs-params">(<span class="hljs-type">int</span>* ptr)</span> </span>{
+    device_variable = <span class="hljs-number">0</span>;
+    *ptr            = <span class="hljs-built_in">device_function</span>();
+}
+</code></pre>
+<pre><code class="hljs language-bash">nvcc -dc definition.cu -o definition.o
+nvcc -dc example.cu    -o example.o
+nvcc definition.o example.o -o program
+</code></pre>
+<h2 id="274-常用编译器选项">2.7.4 常用编译器选项</h2>
+<p>本节汇总了 <code>nvcc</code> 中最具代表性的常用编译选项，涵盖语言特性、调试、优化、链接时优化、性能剖析、Fatbin 压缩以及编译速度控制等方面。完整选项列表请参阅官方 <code>nvcc</code> 文档。</p>
+<h3 id="2741-语言特性">2.7.4.1 语言特性</h3>
+<p><code>nvcc</code> 支持从 C++03 到 C++23 的核心 C++ 语言特性，可通过 <code>--std</code>（或 <code>-std</code>）选项指定目标语言标准：</p>
+<ul>
+<li><code>--std={c++03|c++11|c++14|c++17|c++20|c++23}</code></li>
+</ul>
+<p>此外，<code>nvcc</code> 还提供以下关键语言扩展选项：</p>
+<ul>
+<li><code>-restrict</code>：向编译器断言所有核函数的指针参数均为 <code>restrict</code> 指针（无指针别名重叠），以释放更多访存与缓存优化机会。</li>
+<li><code>-extended-lambda</code>：允许在 Lambda 表达式声明中使用 <code>__host__</code>、<code>__device__</code> 执行空间修饰符。</li>
+<li><code>-expt-relaxed-constexpr</code>：（实验性选项）允许主机代码调用 <code>__device__ constexpr</code> 函数，并允许设备代码调用 <code>__host__ constexpr</code> 函数。</li>
+</ul>
+<p>关于这些特性的详细规则，请参阅附录 5.3 中的扩展 Lambda 与 <code>constexpr</code> 章节。</p>
+<h3 id="2742-调试选项">2.7.4.2 调试选项</h3>
+<p><code>nvcc</code> 提供以下用于生成调试信息的选项：</p>
+<ul>
+<li><code>-g</code>：为主机代码生成调试信息，供 <code>gdb</code>/<code>lldb</code> 等主机调试器使用。</li>
+<li><code>-G</code>：为设备代码生成调试信息，供 <code>cuda-gdb</code> 等 GPU 调试器使用；同时会自动定义 <code>__CUDACC_DEBUG__</code> 宏。</li>
+<li><code>-lineinfo</code>：为设备代码生成源码行号信息。该选项<strong>不会影响核函数的运行性能</strong>，非常适合配合 <code>compute-sanitizer</code> 等工具追踪核函数执行异常。</li>
+</ul>
+<p><code>nvcc</code> 默认对 GPU 代码启用最高优化级别 <code>-O3</code>。开启 <code>-G</code> 调试选项会禁用大量编译器优化，因此带 <code>-G</code> 编译的调试版本性能显著低于发布版本。另外，可以定义 <code>-DNDEBUG</code> 宏以禁用运行时断言（<code>assert</code>），避免断言检查拖慢执行速度。</p>
+<h3 id="2743-优化选项">2.7.4.3 优化选项</h3>
+<p><code>nvcc</code> 提供了丰富的性能优化控制选项，以下是开发者常用的核心选项概览（完整列表见 <code>nvcc</code> 官方文档）：</p>
+<ul>
+<li><code>-Xptxas</code>：向 PTX 汇编器 <code>ptxas</code> 透传参数。例如 <code>-Xptxas=-maxrregcount=N</code> 可限制每个线程最多使用的寄存器数量。</li>
+<li><code>-extra-device-vectorization</code>：在设备代码上启用更激进的向量化访存与指令合并优化。</li>
+<li><code>--apply-controls=/path/to/file</code>：向 <code>nvcc</code> 和 <code>ptxas</code> 传入高级控制文件（Advanced Controls File, ACF），以针对特定工作负载定制默认编译策略。使用 ACF 可能导致编译失败或运行时结果错误，风险需由使用者自行承担；ACF 的生成方式可参考 CompileIQ GitHub 页面。</li>
+<li>涉及浮点舍入模式、精度与快速数学函数的细粒度编译选项，请参阅第 5.6 节（浮点计算）及 <code>nvcc</code> 文档。</li>
+</ul>
+<p>以下选项可让编译器输出诊断与资源分析报告，非常适合用于深度性能调优：</p>
+<ul>
+<li><code>-res-usage</code>：编译完成后打印资源使用报告，涵盖每个核函数分配的寄存器数量、Shared Memory、Constant Memory 与 Local Memory 字节数。</li>
+<li><code>-opt-info=inline</code>：输出函数内联（Inlining）决策信息。</li>
+<li><code>-Xptxas=-warn-lmem-usage</code>：当核函数使用 Local Memory 时发出编译警告。</li>
+<li><code>-Xptxas=-warn-spills</code>：当寄存器溢出（Spill）到 Local Memory 时发出编译警告。</li>
+</ul>
+<h3 id="2744-链接时优化lto">2.7.4.4 链接时优化（LTO）</h3>
+<p>由于缺乏跨文件的全局视图与跨翻译单元优化机会，分离编译生成的设备代码性能往往低于全程序编译。<strong>链接时优化（Link-Time Optimization, LTO）</strong>通过在链接阶段对独立编译的多个目标文件执行全局跨文件优化来解决这一问题，其代价是增加编译与链接耗时。LTO 能够在保留分离编译模块化灵活性的同时，恢复接近全程序编译的运行时性能。</p>
+<p>在 <code>nvcc</code> 中，需通过 <code>-dlto</code> 选项或 <code>lto_&lt;SM 版本&gt;</code> 链接时优化架构目标来启用设备端 LTO：</p>
+<pre><code class="hljs language-bash">nvcc -dc -dlto -<span class="hljs-built_in">arch</span>=sm_100 definition.cu -o definition.o
+nvcc -dc -dlto -<span class="hljs-built_in">arch</span>=sm_100 example.cu    -o example.o
+nvcc -dlto definition.o example.o -o program
+</code></pre>
+<p>也可以显式指定 <code>lto_&lt;SM 版本&gt;</code> 目标：</p>
+<pre><code class="hljs language-bash">nvcc -dc -<span class="hljs-built_in">arch</span>=lto_100 definition.cu -o definition.o
+nvcc -dc -<span class="hljs-built_in">arch</span>=lto_100 example.cu    -o example.o
+nvcc -dlto definition.o example.o -o program
+</code></pre>
+<h3 id="2745-性能剖析选项">2.7.4.5 性能剖析选项</h3>
+<p>开发者可以直接使用 Nsight Compute 和 Nsight Systems 对 CUDA 应用程序进行性能剖析，而无需在编译时附加任何额外选项。但开启以下 <code>nvcc</code> 选项可以生成源码关联信息，帮助剖析工具将热点 SASS/PTX 指令精确映射回源码行：</p>
+<ul>
+<li><code>-lineinfo</code>：为设备代码生成行号信息，使剖析工具能够展示对应源代码；该方式要求原始源文件仍保留在编译时所在的原路径下。</li>
+<li><code>-src-in-ptx</code>：直接将原始源代码嵌入 PTX 中，避免 <code>-lineinfo</code> 对原路径源文件的依赖。该选项必须与 <code>-lineinfo</code> 同时使用。</li>
+</ul>
+<h3 id="2746-fatbin-压缩">2.7.4.6 Fatbin 压缩</h3>
+<p><code>nvcc</code> 默认会对嵌入在应用程序或库二进制文件中的 Fatbin 进行压缩。开发者可通过以下选项控制 Fatbin 压缩策略：</p>
+<ul>
+<li><code>-no-compress</code>：禁用 Fatbin 压缩。</li>
+<li><code>--compress-mode={default|size|speed|balance|none}</code>：设置压缩模式。<code>speed</code> 优先保证更快的运行期解压速度，<code>size</code> 侧重最小化 Fatbin 体积，<code>balance</code> 在解压速度与体积之间取得折中；默认模式为 <code>speed</code>，<code>none</code> 表示禁用压缩。</li>
+</ul>
+<h3 id="2747-编译器性能控制">2.7.4.7 编译器性能控制</h3>
+<p><code>nvcc</code> 提供了以下选项用于分析并加速编译过程本身：</p>
+<ul>
+<li><code>-t &lt;N&gt;</code>：指定 CPU 线程数，用于在编译单个编译单元时并行编译多个目标 GPU 架构。</li>
+<li><code>-split-compile &lt;N&gt;</code>：指定 CPU 线程数，用于并行执行设备代码优化阶段。</li>
+<li><code>-split-compile-extended &lt;N&gt;</code>：更激进的拆分并行编译模式，要求启用链接时优化（LTO）。</li>
+<li><code>-Ofc &lt;N&gt;</code>：控制设备代码编译速度等级（Compilation Speed Level）。</li>
+<li><code>-time &lt;filename&gt;</code>：生成 CSV 格式表格，记录各个编译阶段所消耗的时间。</li>
+<li><code>-fdevice-time-trace</code>：生成设备代码编译阶段的时间追踪文件（Time Trace），便于定位编译瓶颈。</li>
+</ul>
+<p>关于缩短 CUDA 编译时间的系统化策略与工程实践，请参阅第 5.5 节的深度指南。</p>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../02-06-understanding-memory/"><span class="pager-dir">← 上一节 (2.6)</span><span class="pager-title">2.6 统一与系统内存</span></a>
+        <a class="pager-card next" href="../03-01-advanced-host-programming/"><span class="pager-dir">下一节 (3.1) →</span><span class="pager-title">3.1 高级主机 API 与特性</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#271-cuda-源文件与头文件">2.7.1 CUDA 源文件与头文件</a></li><li class="toc-h2"><a href="#272-nvcc-编译工作流">2.7.2 NVCC 编译工作流</a></li><li class="toc-h2"><a href="#273-nvcc-基本用法">2.7.3 NVCC 基本用法</a></li><li class="toc-h3"><a href="#2731-nvcc-的-ptx-与-cubin-生成">2.7.3.1 NVCC 的 PTX 与 Cubin 生成</a></li><li class="toc-h3"><a href="#2732-主机代码编译注意事项">2.7.3.2 主机代码编译注意事项</a></li><li class="toc-h3"><a href="#2733-gpu-代码的分离编译">2.7.3.3 GPU 代码的分离编译</a></li><li class="toc-h2"><a href="#274-常用编译器选项">2.7.4 常用编译器选项</a></li><li class="toc-h3"><a href="#2741-语言特性">2.7.4.1 语言特性</a></li><li class="toc-h3"><a href="#2742-调试选项">2.7.4.2 调试选项</a></li><li class="toc-h3"><a href="#2743-优化选项">2.7.4.3 优化选项</a></li><li class="toc-h3"><a href="#2744-链接时优化lto">2.7.4.4 链接时优化（LTO）</a></li><li class="toc-h3"><a href="#2745-性能剖析选项">2.7.4.5 性能剖析选项</a></li><li class="toc-h3"><a href="#2746-fatbin-压缩">2.7.4.6 Fatbin 压缩</a></li><li class="toc-h3"><a href="#2747-编译器性能控制">2.7.4.7 编译器性能控制</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

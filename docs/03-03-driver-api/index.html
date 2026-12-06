@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3.3 CUDA Driver API 底层接口（The CUDA Driver API） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="CUcontext/CUmodule/CUfunction 手动管理、PTX 动态加载及与 Runtime API 互操作" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/03-03-driver-api/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link active" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">3.3 · 完整译文版</div>
+        <h1 class="chapter-title">3.3 CUDA Driver API 底层接口（The CUDA Driver API）</h1>
+        <p class="chapter-subtitle">CUcontext/CUmodule/CUfunction 手动管理、PTX 动态加载及与 Runtime API 互操作</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/03-03-driver-api/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>本节系统介绍位于 CUDA Runtime 之下的底层接口——<strong>CUDA Driver API</strong>，阐述其句柄式（Handle-Based）命令模型、核心对象体系（<code>CUdevice</code>、<code>CUcontext</code>、<code>CUmodule</code>、<code>CUfunction</code> 等）、显式上下文与模块生命周期管理、核函数参数对齐与启动机制，以及 Driver API 与 Runtime API 之间的双向互操作规则。</p>
+<p>本指南前序章节主要介绍了 CUDA Runtime。正如前文「CUDA Runtime API 与 CUDA Driver API」所述，CUDA Runtime 本身构建在更底层的 <strong>CUDA Driver API</strong> 之上。本节将重点说明 CUDA Runtime API 与 Driver API 之间的核心差异，以及如何在同一应用程序中混合使用两者。绝大多数应用程序无需直接调用 CUDA Driver API 即可发挥满额性能；然而，部分全新接口通常会先于 Runtime API 在 Driver API 中推出，且某些高级底层接口（例如<strong>虚拟内存管理</strong>，Virtual Memory Management，VMM）仅通过 Driver API 对外暴露。</p>
+<p>Driver API 实现在设备驱动程序安装时部署至系统的 <code>cuda</code> 动态链接库中（Windows 平台为 <code>cuda.dll</code>，Linux 平台为 <code>libcuda.so</code> / <code>cuda.so</code>）。其所有入口函数名均以 <code>cu</code> 作为前缀。</p>
+<p>Driver API 是一种<strong>基于句柄的命令式 API</strong>（Handle-Based, Imperative API）：绝大多数底层对象都通过不透明句柄（Opaque Handle）进行引用，开发者将句柄传入相应 API 函数以操纵这些对象。</p>
+<p>表 6 汇总了 Driver API 中提供的核心对象及其句柄类型。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>对象（Object）</th>
+<th>句柄类型（Handle）</th>
+<th>说明（Description）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>设备（Device）</td>
+<td><code>CUdevice</code></td>
+<td>支持 CUDA 的计算设备</td>
+</tr>
+<tr>
+<td>上下文（Context）</td>
+<td><code>CUcontext</code></td>
+<td>大致等价于 CPU 上的进程（Process）</td>
+</tr>
+<tr>
+<td>模块（Module）</td>
+<td><code>CUmodule</code></td>
+<td>大致等价于动态链接库（Dynamic Library）</td>
+</tr>
+<tr>
+<td>函数（Function）</td>
+<td><code>CUfunction</code></td>
+<td>设备端核函数（Kernel）</td>
+</tr>
+<tr>
+<td>堆内存（Heap memory）</td>
+<td><code>CUdeviceptr</code></td>
+<td>指向设备内存的指针（整数形式表示的设备虚拟地址）</td>
+</tr>
+<tr>
+<td>CUDA 数组（CUDA array）</td>
+<td><code>CUarray</code></td>
+<td>设备端一维或二维数据的不透明容器，可通过纹理（Texture）或表面（Surface）引用进行读取</td>
+</tr>
+<tr>
+<td>纹理对象（Texture object）</td>
+<td><code>CUtexref</code></td>
+<td>描述如何解释纹理内存数据的对象</td>
+</tr>
+<tr>
+<td>表面引用（Surface reference）</td>
+<td><code>CUsurfref</code></td>
+<td>描述如何读写 CUDA 数组的对象</td>
+</tr>
+<tr>
+<td>流（Stream）</td>
+<td><code>CUstream</code></td>
+<td>描述 CUDA 执行流的对象</td>
+</tr>
+<tr>
+<td>事件（Event）</td>
+<td><code>CUevent</code></td>
+<td>描述 CUDA 事件的对象</td>
+</tr>
+</tbody>
+</table></div>
+<p><em>表 6：CUDA Driver API 核心对象与句柄一览</em></p>
+<p>在调用 Driver API 中的任何函数之前，必须先调用 <code>cuInit()</code> 对驱动接口进行初始化。随后，必须创建一个绑定到特定设备的 CUDA 上下文（Context），并将其设为当前主机线程的活动上下文（详见 3.3.1 节）。</p>
+<p>在 CUDA 上下文内部，主机端代码必须将核函数作为 PTX 或二进制对象（cubin）显式加载（详见 3.3.2 节）。因此，使用 C++ 编写的核函数需要单独编译为 <strong>PTX</strong> 或二进制对象，再通过 3.3.3 节所述的启动入口函数发起核函数执行。</p>
+<p>任何希望在未来新型号 GPU 架构上运行的应用程序都必须加载 <strong>PTX</strong> 而非设备原生二进制代码。这是因为二进制代码（cubin）与特定硬件架构强绑定，无法兼容未来架构；而 <strong>PTX</strong> 代码会在加载时由设备驱动程序即时编译（JIT Compile）为目标硬件的原生二进制指令。</p>
+<p>以下代码展示了使用 Driver API 重写的「Kernels」示例（向量加法）的主机端代码：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function"><span class="hljs-type">int</span> <span class="hljs-title">main</span><span class="hljs-params">()</span>
+</span>{
+    <span class="hljs-type">int</span> N = ...;
+    <span class="hljs-type">size_t</span> size = N * <span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>);
+
+    <span class="hljs-comment">// Allocate input vectors h_A and h_B in host memory</span>
+    <span class="hljs-type">float</span>* h_A = (<span class="hljs-type">float</span>*)<span class="hljs-built_in">malloc</span>(size);
+    <span class="hljs-type">float</span>* h_B = (<span class="hljs-type">float</span>*)<span class="hljs-built_in">malloc</span>(size);
+
+    <span class="hljs-comment">// Initialize input vectors</span>
+    ...
+
+    <span class="hljs-comment">// Initialize</span>
+    <span class="hljs-built_in">cuInit</span>(<span class="hljs-number">0</span>);
+
+    <span class="hljs-comment">// Get number of devices supporting CUDA</span>
+    <span class="hljs-type">int</span> deviceCount = <span class="hljs-number">0</span>;
+    <span class="hljs-built_in">cuDeviceGetCount</span>(&amp;deviceCount);
+    <span class="hljs-keyword">if</span> (deviceCount == <span class="hljs-number">0</span>) {
+        <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;There is no device supporting CUDA.\n&quot;</span>);
+        <span class="hljs-built_in">exit</span> (<span class="hljs-number">0</span>);
+    }
+
+    <span class="hljs-comment">// Get handle for device 0</span>
+    CUdevice cuDevice;
+    <span class="hljs-built_in">cuDeviceGet</span>(&amp;cuDevice, <span class="hljs-number">0</span>);
+
+    <span class="hljs-comment">// Create context</span>
+    CUcontext cuContext;
+    <span class="hljs-built_in">cuCtxCreate</span>(&amp;cuContext, <span class="hljs-number">0</span>, cuDevice);
+
+    <span class="hljs-comment">// Create module from binary file</span>
+    CUmodule cuModule;
+    <span class="hljs-built_in">cuModuleLoad</span>(&amp;cuModule, <span class="hljs-string">&quot;VecAdd.ptx&quot;</span>);
+
+    <span class="hljs-comment">// Allocate vectors in device memory</span>
+    CUdeviceptr d_A;
+    <span class="hljs-built_in">cuMemAlloc</span>(&amp;d_A, size);
+    CUdeviceptr d_B;
+    <span class="hljs-built_in">cuMemAlloc</span>(&amp;d_B, size);
+    CUdeviceptr d_C;
+    <span class="hljs-built_in">cuMemAlloc</span>(&amp;d_C, size);
+
+    <span class="hljs-comment">// Copy vectors from host memory to device memory</span>
+    <span class="hljs-built_in">cuMemcpyHtoD</span>(d_A, h_A, size);
+    <span class="hljs-built_in">cuMemcpyHtoD</span>(d_B, h_B, size);
+
+    <span class="hljs-comment">// Get function handle from module</span>
+    CUfunction vecAdd;
+    <span class="hljs-built_in">cuModuleGetFunction</span>(&amp;vecAdd, cuModule, <span class="hljs-string">&quot;VecAdd&quot;</span>);
+
+    <span class="hljs-comment">// Invoke kernel</span>
+    <span class="hljs-type">int</span> threadsPerBlock = <span class="hljs-number">256</span>;
+    <span class="hljs-type">int</span> blocksPerGrid =
+            (N + threadsPerBlock - <span class="hljs-number">1</span>) / threadsPerBlock;
+    <span class="hljs-type">void</span>* args[] = { &amp;d_A, &amp;d_B, &amp;d_C, &amp;N };
+    <span class="hljs-built_in">cuLaunchKernel</span>(vecAdd,
+                   blocksPerGrid, <span class="hljs-number">1</span>, <span class="hljs-number">1</span>, threadsPerBlock, <span class="hljs-number">1</span>, <span class="hljs-number">1</span>,
+                   <span class="hljs-number">0</span>, <span class="hljs-number">0</span>, args, <span class="hljs-number">0</span>);
+
+    ...
+}
+</code></pre>
+<p>完整源代码可在 CUDA 示例集的 <code>vectorAddDrv</code> 工程中查阅。</p>
+<h2 id="331-上下文context">3.3.1 上下文（Context）</h2>
+<p>CUDA <strong>上下文</strong>（Context）在概念上类比于操作系统中的 CPU 进程。通过 Driver API 创建的所有资源与执行的所有操作均封装在一个 CUDA 上下文之内；当上下文被销毁时，系统会自动清理其关联的全部资源。除了模块（Module）、纹理引用或表面引用等对象之外，每个上下文还拥有彼此独立的虚拟地址空间（Address Space）。因此，来自不同上下文的 <code>CUdeviceptr</code> 值即使数值相同，也指向不同的物理显存位置。</p>
+<p>任意时刻，单个主机线程只能拥有<strong>一个</strong>处于当前活动状态（Current）的设备上下文。使用 <code>cuCtxCreate()</code> 创建上下文时，该上下文会自动成为调用方主机线程的当前上下文。对于需要在上下文中执行的 CUDA 函数（即除设备枚举与上下文管理之外的大多数函数），若调用线程当前未绑定有效上下文，则会返回 <code>CUDA_ERROR_INVALID_CONTEXT</code>。</p>
+<p>每个主机线程内部都维护着一个<strong>当前上下文栈</strong>（Stack of Current Contexts）：</p>
+<ul>
+<li><code>cuCtxCreate()</code> 会将新创建的上下文压入当前线程的上下文栈顶；</li>
+<li>调用 <code>cuCtxPopCurrent()</code> 可将栈顶上下文从当前主机线程中弹出并解除绑定。此时该上下文进入<strong>浮动状态</strong>（Floating），随后可被压入任意主机线程作为其当前上下文；同时，<code>cuCtxPopCurrent()</code> 会自动恢复栈中先前的上下文（如果存在）。</li>
+</ul>
+<p>此外，系统还为每个上下文维护一个<strong>引用计数</strong>（Usage Count）：</p>
+<ul>
+<li><code>cuCtxCreate()</code> 创建上下文时，其初始引用计数为 1；</li>
+<li><code>cuCtxAttach()</code> 将引用计数加 1，<code>cuCtxDetach()</code> 将引用计数减 1；</li>
+<li>当调用 <code>cuCtxDetach()</code> 使引用计数降至 0，或显式调用 <code>cuCtxDestroy()</code> 时，该上下文即被销毁。</li>
+</ul>
+<p>Driver API 与 CUDA Runtime 之间支持互操作：开发者可以通过 <code>cuDevicePrimaryCtxRetain()</code> 从 Driver API 访问由 Runtime 管理的<strong>主上下文</strong>（Primary Context，参见「Runtime Initialization」章节）。</p>
+<p>引用计数机制为多个第三方库在同一上下文中协同工作提供了便利。例如，若有三个独立库被加载并共用同一个上下文，每个库在接管时可调用 <code>cuCtxAttach()</code> 递增引用计数，并在使用完毕后调用 <code>cuCtxDetach()</code> 递减引用计数。对于大多数库而言，惯例是由上层应用程序在加载或初始化该库之前先创建好上下文——这样应用程序即可按自身策略配置上下文，而库只需在传入的现有上下文中直接执行操作。反之，如果某个库希望创建完全私有的上下文（对调用该库的客户端透明，且不影响客户端自身可能已创建或未创建的上下文），则应使用 <code>cuCtxPushCurrent()</code> 与 <code>cuCtxPopCurrent()</code> 对上下文栈进行现场保护与恢复，如图 23 所示。</p>
+<figure class="book-figure"><img src="../assets/images/library-context-management.png" alt="图 23：库的上下文管理机制（Library Context Management）——上方为库初始化阶段（cuCtxCreate 创建私有上下文、完成初始化后立即调用 cuCtxPopCurrent 弹出恢复调用方上下文）；下方为常规库函数调用阶段（入口处 cuCtxPushCurrent 压入私有上下文、执行设备操作、返回前 cuCtxPopCurrent 弹出恢复）" loading="lazy" /><figcaption>图 23：库的上下文管理机制（Library Context Management）——上方为库初始化阶段（cuCtxCreate 创建私有上下文、完成初始化后立即调用 cuCtxPopCurrent 弹出恢复调用方上下文）；下方为常规库函数调用阶段（入口处 cuCtxPushCurrent 压入私有上下文、执行设备操作、返回前 cuCtxPopCurrent 弹出恢复）</figcaption></figure>
+<h2 id="332-模块module">3.3.2 模块（Module）</h2>
+<p><strong>模块</strong>（Module）是由 <code>nvcc</code> 输出的、可动态加载的设备端代码与数据包（参见「Compilation with NVCC」章节），其角色类似于 Windows 下的 DLL 动态链接库。所有符号名称——包括设备函数、全局变量以及纹理或表面引用——均在<strong>模块作用域</strong>（Module Scope）内进行维护，从而允许不同第三方独立编写的模块在同一个 CUDA 上下文中安全共存与互操作，避免符号命名冲突。</p>
+<p>以下示例代码演示了加载模块并获取指定核函数句柄的基本流程：</p>
+<pre><code class="hljs language-cpp">CUmodule cuModule;
+<span class="hljs-built_in">cuModuleLoad</span>(&amp;cuModule, <span class="hljs-string">&quot;myModule.ptx&quot;</span>);
+CUfunction myKernel;
+<span class="hljs-built_in">cuModuleGetFunction</span>(&amp;myKernel, cuModule, <span class="hljs-string">&quot;MyKernel&quot;</span>);
+</code></pre>
+<p>以下示例代码演示了从内存中的 PTX 代码即时编译并加载新模块，同时捕获并解析编译错误日志：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">define</span> BUFFER_SIZE 8192</span>
+CUmodule cuModule;
+CUjit_option options[<span class="hljs-number">3</span>];
+<span class="hljs-type">void</span>* values[<span class="hljs-number">3</span>];
+<span class="hljs-type">char</span>* PTXCode = <span class="hljs-string">&quot;some PTX code&quot;</span>;
+<span class="hljs-type">char</span> error_log[BUFFER_SIZE];
+<span class="hljs-type">int</span> err;
+options[<span class="hljs-number">0</span>] = CU_JIT_ERROR_LOG_BUFFER;
+values[<span class="hljs-number">0</span>]  = (<span class="hljs-type">void</span>*)error_log;
+options[<span class="hljs-number">1</span>] = CU_JIT_ERROR_LOG_BUFFER_SIZE_BYTES;
+values[<span class="hljs-number">1</span>]  = (<span class="hljs-type">void</span>*)BUFFER_SIZE;
+options[<span class="hljs-number">2</span>] = CU_JIT_TARGET_FROM_CUCONTEXT;
+values[<span class="hljs-number">2</span>]  = <span class="hljs-number">0</span>;
+err = <span class="hljs-built_in">cuModuleLoadDataEx</span>(&amp;cuModule, PTXCode, <span class="hljs-number">3</span>, options, values);
+<span class="hljs-keyword">if</span> (err != CUDA_SUCCESS)
+    <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Link error:\n%s\n&quot;</span>, error_log);
+</code></pre>
+<p>以下示例代码演示了使用驱动链接器（<code>CUlinkState</code>）将多段 PTX 代码进行即时编译、链接并加载为一个新模块，同时收集耗时统计、信息日志与错误日志：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">define</span> BUFFER_SIZE 8192</span>
+CUmodule cuModule;
+CUjit_option options[<span class="hljs-number">6</span>];
+<span class="hljs-type">void</span>* values[<span class="hljs-number">6</span>];
+<span class="hljs-type">float</span> walltime;
+<span class="hljs-type">char</span> error_log[BUFFER_SIZE], info_log[BUFFER_SIZE];
+<span class="hljs-type">char</span>* PTXCode0 = <span class="hljs-string">&quot;some PTX code&quot;</span>;
+<span class="hljs-type">char</span>* PTXCode1 = <span class="hljs-string">&quot;some other PTX code&quot;</span>;
+CUlinkState linkState;
+<span class="hljs-type">int</span> err;
+<span class="hljs-type">void</span>* cubin;
+<span class="hljs-type">size_t</span> cubinSize;
+options[<span class="hljs-number">0</span>] = CU_JIT_WALL_TIME;
+values[<span class="hljs-number">0</span>] = (<span class="hljs-type">void</span>*)&amp;walltime;
+options[<span class="hljs-number">1</span>] = CU_JIT_INFO_LOG_BUFFER;
+values[<span class="hljs-number">1</span>] = (<span class="hljs-type">void</span>*)info_log;
+options[<span class="hljs-number">2</span>] = CU_JIT_INFO_LOG_BUFFER_SIZE_BYTES;
+values[<span class="hljs-number">2</span>] = (<span class="hljs-type">void</span>*)BUFFER_SIZE;
+options[<span class="hljs-number">3</span>] = CU_JIT_ERROR_LOG_BUFFER;
+values[<span class="hljs-number">3</span>] = (<span class="hljs-type">void</span>*)error_log;
+options[<span class="hljs-number">4</span>] = CU_JIT_ERROR_LOG_BUFFER_SIZE_BYTES;
+values[<span class="hljs-number">4</span>] = (<span class="hljs-type">void</span>*)BUFFER_SIZE;
+options[<span class="hljs-number">5</span>] = CU_JIT_LOG_VERBOSE;
+values[<span class="hljs-number">5</span>] = (<span class="hljs-type">void</span>*)<span class="hljs-number">1</span>;
+<span class="hljs-built_in">cuLinkCreate</span>(<span class="hljs-number">6</span>, options, values, &amp;linkState);
+err = <span class="hljs-built_in">cuLinkAddData</span>(linkState, CU_JIT_INPUT_PTX,
+                    (<span class="hljs-type">void</span>*)PTXCode0, <span class="hljs-built_in">strlen</span>(PTXCode0) + <span class="hljs-number">1</span>, <span class="hljs-number">0</span>, <span class="hljs-number">0</span>, <span class="hljs-number">0</span>, <span class="hljs-number">0</span>);
+<span class="hljs-keyword">if</span> (err != CUDA_SUCCESS)
+    <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Link error:\n%s\n&quot;</span>, error_log);
+err = <span class="hljs-built_in">cuLinkAddData</span>(linkState, CU_JIT_INPUT_PTX,
+                    (<span class="hljs-type">void</span>*)PTXCode1, <span class="hljs-built_in">strlen</span>(PTXCode1) + <span class="hljs-number">1</span>, <span class="hljs-number">0</span>, <span class="hljs-number">0</span>, <span class="hljs-number">0</span>, <span class="hljs-number">0</span>);
+<span class="hljs-keyword">if</span> (err != CUDA_SUCCESS)
+    <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Link error:\n%s\n&quot;</span>, error_log);
+<span class="hljs-built_in">cuLinkComplete</span>(linkState, &amp;cubin, &amp;cubinSize);
+<span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Link completed in %fms. Linker Output:\n%s\n&quot;</span>, walltime, info_log);
+<span class="hljs-built_in">cuModuleLoadData</span>(cuModule, cubin);
+<span class="hljs-built_in">cuLinkDestroy</span>(linkState);
+</code></pre>
+<p>此外，还可以利用多线程来加速模块链接与加载过程中的部分阶段（包括加载预编译好的 cubin 二进制文件）。以下示例代码通过设置 <code>CU_JIT_BINARY_LOADER_THREAD_COUNT</code> 选项实现多线程并行加载：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">define</span> BUFFER_SIZE 8192</span>
+CUmodule cuModule;
+CUjit_option options[<span class="hljs-number">3</span>];
+<span class="hljs-type">void</span>* values[<span class="hljs-number">3</span>];
+<span class="hljs-type">char</span>* cubinCode = <span class="hljs-string">&quot;some cubin code&quot;</span>;
+<span class="hljs-type">char</span> error_log[BUFFER_SIZE];
+<span class="hljs-type">int</span> err;
+options[<span class="hljs-number">0</span>] = CU_JIT_ERROR_LOG_BUFFER;
+values[<span class="hljs-number">0</span>]  = (<span class="hljs-type">void</span>*)error_log;
+options[<span class="hljs-number">1</span>] = CU_JIT_ERROR_LOG_BUFFER_SIZE_BYTES;
+values[<span class="hljs-number">1</span>]  = (<span class="hljs-type">void</span>*)BUFFER_SIZE;
+options[<span class="hljs-number">2</span>] = CU_JIT_BINARY_LOADER_THREAD_COUNT;
+values[<span class="hljs-number">2</span>]  = <span class="hljs-number">0</span>; <span class="hljs-comment">// Use as many threads as CPUs on the machine</span>
+err = <span class="hljs-built_in">cuModuleLoadDataEx</span>(&amp;cuModule, cubinCode, <span class="hljs-number">3</span>, options, values);
+<span class="hljs-keyword">if</span> (err != CUDA_SUCCESS)
+    <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Link error:\n%s\n&quot;</span>, error_log);
+</code></pre>
+<p>完整源代码可在 CUDA 示例集的 <code>ptxjit</code> 工程中查阅。</p>
+<div class="callout"><p><strong>补充说明（CUDA 12+ 现代 Driver API：<code>CUlibrary</code> 与上下文无关加载）</strong>：传统的 <code>CUmodule</code> 强绑定于加载时所在的当前 <code>CUcontext</code>，在多 GPU 或多上下文（含 Green Contexts）场景下需要反复加载。自 CUDA 12.0 起，Driver API 引入了<strong>上下文无关库对象</strong> <code>CUlibrary</code>（配套接口如 <code>cuLibraryLoadData()</code>、<code>cuLibraryLoadFromFile()</code>、<code>cuLibraryGetKernel()</code> 与 <code>CUkernel</code> 句柄）。<code>CUlibrary</code> 在整个进程生命周期内只需加载一次，其导出的 <code>CUkernel</code> 可跨多个上下文与多张 GPU 直接启动（或通过 <code>cuKernelGetFunction()</code> 转换为特定上下文的 <code>CUfunction</code>），是现代大规模推理框架与多卡运行时的首选加载模型。</p>
+</div>
+<h2 id="333-核函数执行kernel-execution">3.3.3 核函数执行（Kernel Execution）</h2>
+<p><code>cuLaunchKernel()</code> 用于按照指定的执行配置（网格维度、线程块维度、动态共享内存字节数与执行流）启动一个核函数。</p>
+<p>向核函数传递参数有两种方式：</p>
+<ol>
+<li><strong>指针数组方式</strong>（<code>cuLaunchKernel()</code> 的倒数第二个参数 <code>kernelParams</code>）：传入一个 <code>void*</code> 指针数组，其中第 $n$ 个指针对应核函数的第 $n$ 个形参，指向主机内存中存放该实参数值的区域，驱动启动时会从该地址拷贝参数内容。</li>
+<li><strong>扩展选项缓冲区方式</strong>（<code>cuLaunchKernel()</code> 的最后一个参数 <code>extra</code>）：通过 <code>CU_LAUNCH_PARAM_BUFFER_POINTER</code> 选项将全部参数打包为一段连续的单一内存缓冲区传入。使用此方式时，缓冲区内各参数之间的偏移量必须严格满足设备端代码对各参数类型的<strong>内存对齐要求</strong>（Alignment Requirement）。</li>
+</ol>
+<p>设备端代码中内置向量类型（Built-in Vector Types）的对齐要求列于表 49（参见附录「C/C++ 语言扩展」）。对于其他所有基本类型，设备端对齐要求通常与主机端一致，因此可以直接使用 <code>__alignof()</code> 获取。唯一的例外是：当主机端编译器将 <code>double</code> 与 <code>long long</code>（以及 64 位系统上的 <code>long</code>）按单字边界（4 字节）而非双字边界（8 字节）对齐时（例如使用 <code>gcc</code> 编译选项 <code>-mno-align-double</code>），必须特别注意——因为在设备端代码中，这些类型<strong>始终</strong>按双字边界（8 字节）对齐。</p>
+<p><code>CUdeviceptr</code> 虽然在 C/C++ 类型定义中是一个整数，但它在语义上代表指针，因此其对齐要求为 <code>__alignof(void*)</code>。</p>
+<p>以下示例代码定义了 <code>ALIGN_UP()</code> 宏以按对齐要求向上调整每个参数的偏移量，并定义了 <code>ADD_TO_PARAM_BUFFER()</code> 宏将各个参数依次写入缓冲区，最终通过 <code>CU_LAUNCH_PARAM_BUFFER_POINTER</code> 扩展选项传递给 <code>cuLaunchKernel()</code>：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">define</span> ALIGN_UP(offset, alignment) \
+      (offset) = ((offset) + (alignment) - 1) &amp; ~((alignment) - 1)</span>
+
+<span class="hljs-type">char</span> paramBuffer[<span class="hljs-number">1024</span>];
+<span class="hljs-type">size_t</span> paramBufferSize = <span class="hljs-number">0</span>;
+
+<span class="hljs-meta">#<span class="hljs-keyword">define</span> ADD_TO_PARAM_BUFFER(value, alignment)                   \
+    do {                                                        \
+        paramBufferSize = ALIGN_UP(paramBufferSize, alignment); \
+        memcpy(paramBuffer + paramBufferSize,                   \
+               &amp;(value), sizeof(value));                        \
+        paramBufferSize += sizeof(value);                       \
+    } while (0)</span>
+
+<span class="hljs-type">int</span> i;
+<span class="hljs-built_in">ADD_TO_PARAM_BUFFER</span>(i, __alignof(i));
+float4 f4;
+<span class="hljs-built_in">ADD_TO_PARAM_BUFFER</span>(f4, <span class="hljs-number">16</span>); <span class="hljs-comment">// float4&#x27;s alignment is 16</span>
+<span class="hljs-type">char</span> c;
+<span class="hljs-built_in">ADD_TO_PARAM_BUFFER</span>(c, __alignof(c));
+<span class="hljs-type">float</span> f;
+<span class="hljs-built_in">ADD_TO_PARAM_BUFFER</span>(f, __alignof(f));
+CUdeviceptr devPtr;
+<span class="hljs-built_in">ADD_TO_PARAM_BUFFER</span>(devPtr, __alignof(devPtr));
+float2 f2;
+<span class="hljs-built_in">ADD_TO_PARAM_BUFFER</span>(f2, <span class="hljs-number">8</span>); <span class="hljs-comment">// float2&#x27;s alignment is 8</span>
+
+<span class="hljs-type">void</span>* extra[] = {
+    CU_LAUNCH_PARAM_BUFFER_POINTER, paramBuffer,
+    CU_LAUNCH_PARAM_BUFFER_SIZE,    &amp;paramBufferSize,
+    CU_LAUNCH_PARAM_END
+};
+<span class="hljs-built_in">cuLaunchKernel</span>(cuFunction,
+               blockWidth, blockHeight, blockDepth,
+               gridWidth, gridHeight, gridDepth,
+               <span class="hljs-number">0</span>, <span class="hljs-number">0</span>, <span class="hljs-number">0</span>, extra);
+</code></pre>
+<p>结构体的对齐要求等于其所有成员字段对齐要求的最大值。因此，包含内置向量类型、<code>CUdeviceptr</code> 或主机端未按 8 字节对齐的 <code>double</code>/<code>long long</code> 的结构体，在设备端与主机端的对齐要求可能并不相同，其内部字节填充（Padding）布局也可能存在差异。例如，下面定义的结构体在主机端代码中可能完全不包含填充字节，但在设备端代码中，由于成员 <code>f4</code> 要求 16 字节对齐，编译器会在成员 <code>f</code> 之后插入 <strong>12 字节的填充</strong>：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">typedef</span> <span class="hljs-keyword">struct</span> {
+    <span class="hljs-type">float</span>  f;
+    float4 f4;
+} myStruct;
+</code></pre>
+<div class="callout"><p><strong>补充说明（扩展启动接口 <code>cuLaunchKernelEx</code>）</strong>：在现代 CUDA 架构（Hopper / Blackwell 及以上）中，当核函数启动需要附带<strong>线程块簇维度</strong>（Thread Block Cluster Dimension）、<strong>程序化依赖启动</strong>（Programmatic Dependent Launch，PDL）、<strong>内存同步域</strong>（Memory Synchronization Domain）或协作启动等扩展属性时，应使用 <code>cuLaunchKernelEx(const CUlaunchConfig *config, CUfunction f, void **kernelParams, void **extra)</code>。该接口通过 <code>CUlaunchConfig</code> 结构体及其 <code>CUlaunchAttribute</code> 属性数组，以可扩展、ABI 稳定的方式统一表达基础执行配置与所有新硬件启动特性。</p>
+</div>
+<h2 id="334-runtime-api-与-driver-api-的互操作性interoperability-between-runtime-and-driver-apis">3.3.4 Runtime API 与 Driver API 的互操作性（Interoperability between Runtime and Driver APIs）</h2>
+<p>同一个应用程序可以自由混用 CUDA Runtime API 代码与 CUDA Driver API 代码。</p>
+<ul>
+<li><strong>Driver 优先初始化</strong>：如果应用程序先通过 Driver API 创建了上下文并将其设为当前上下文，则后续的 Runtime API 调用将直接复用该上下文，而不会重新创建新的上下文。</li>
+<li><strong>Runtime 优先初始化</strong>：如果 CUDA Runtime 已经完成初始化，则可以调用 <code>cuCtxGetCurrent()</code> 获取 Runtime 在初始化阶段创建的上下文，随后即可直接在 Driver API 调用中使用该上下文。</li>
+</ul>
+<p>由 Runtime 隐式创建的上下文称为<strong>主上下文</strong>（Primary Context，参见「Runtime Initialization」章节）。在 Driver API 中，可以通过主上下文管理系列函数（Primary Context Management，如 <code>cuDevicePrimaryCtxRetain()</code>、<code>cuDevicePrimaryCtxRelease()</code>、<code>cuDevicePrimaryCtxSetFlags()</code> 等）对其进行显式管理。</p>
+<p>设备内存可以由任意一套 API 分配并由另一套 API 释放，且 <code>CUdeviceptr</code> 与常规 C/C++ 设备指针之间可以直接进行强制类型转换：</p>
+<pre><code class="hljs language-cpp">CUdeviceptr devPtr;
+<span class="hljs-type">float</span>* d_data;
+
+<span class="hljs-comment">// Allocation using driver API</span>
+<span class="hljs-built_in">cuMemAlloc</span>(&amp;devPtr, size);
+d_data = (<span class="hljs-type">float</span>*)devPtr;
+
+<span class="hljs-comment">// Allocation using runtime API</span>
+<span class="hljs-built_in">cudaMalloc</span>(&amp;d_data, size);
+devPtr = (CUdeviceptr)d_data;
+</code></pre>
+<p>尤为重要的是，这种无缝互操作性意味着：使用 Driver API 编写的应用程序可以直接调用基于 Runtime API 实现的高性能加速库（例如 <strong>cuFFT</strong>、<strong>cuBLAS</strong> 等）。</p>
+<p>此外，参考手册中「设备管理（Device Management）」与「版本管理（Version Management）」两节所涵盖的全部函数在两套 API 之间均可互换使用。</p>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../03-02-advanced-kernel-programming/"><span class="pager-dir">← 上一节 (3.2)</span><span class="pager-title">3.2 高级内核编程技术</span></a>
+        <a class="pager-card next" href="../03-04-multi-gpu-systems/"><span class="pager-dir">下一节 (3.4) →</span><span class="pager-title">3.4 多 GPU 系统编程</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#331-上下文context">3.3.1 上下文（Context）</a></li><li class="toc-h2"><a href="#332-模块module">3.3.2 模块（Module）</a></li><li class="toc-h2"><a href="#333-核函数执行kernel-execution">3.3.3 核函数执行（Kernel Execution）</a></li><li class="toc-h2"><a href="#334-runtime-api-与-driver-api-的互操作性interoperability-between-runtime-and-driver-apis">3.3.4 Runtime API 与 Driver API 的互操作性（Interoperability between Runtime and Driver APIs）</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2.3 编写高性能 SIMT 内核（Writing SIMT Kernels） · 交互精学版 · CUDA Programming Guide</title>
+  <meta name="description" content="线程索引映射、Grid-Stride 循环、合并访存、Shared Memory 分块与 Warp 原语" />
+  <link rel="stylesheet" href="../../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>交互精学版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="./" class="active">交互精学版</a>
+        <a href="../../02-03-writing-cuda-kernels/" class="">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link active" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">2.3 · 交互精学版</div>
+        <h1 class="chapter-title">2.3 编写高性能 SIMT 内核（Writing SIMT Kernels）</h1>
+        <p class="chapter-subtitle">线程索引映射、Grid-Stride 循环、合并访存、Shared Memory 分块与 Warp 原语</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../../02-03-writing-cuda-kernels/">切换至完整译文版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>第 2.3 节是从“能跑通 CUDA 代码”跨越到“能写出逼近硬件 Roofline 峰值的 SIMT 核函数”的核心分水岭。在 CPU 上，开发者通常只需关注指令级并行与缓存局部性；但在 GPU 上，一条看似无害的数组下标顺序、一个多出来的分支判断、或者每线程多占用的 4 个寄存器，都可能让有效算力与显存带宽瞬间腰斩甚至跌至 $1/8$。</p>
+<p>本精学指南将把官方第 2.3 节的所有核心机制拆解为可量化、可推导的硬件模型：<strong>SIMT Warp 执行与独立线程调度（ITS）</strong>、<strong>32B/128B 全局内存合并数学模型</strong>、<strong>32-Bank 共享内存冲突定理（$\gcd(s,32)$ 与 <code>+1</code> Padding / XOR Swizzling）</strong>、<strong>Grid-Stride Loop 波尾量化消除</strong>，以及<strong>SM 占用率四重硬件约束</strong>，并配齐全部 8 张官方架构图示、SM 硬件数据通路 ASCII 图解、交互式占用率模拟器与 3 道工程级推导自测题。</p>
+<h2 id="1-全栈视角simt-核函数面临的四大硬件瓶颈">1. 全栈视角：SIMT 核函数面临的四大硬件瓶颈</h2>
+<p>在 GPU 上启动一个核函数后，线程层次结构（Grid → Thread Block → Warp → Thread）会按固定路径映射到流式多处理器（SM）的物理单元。编写高性能核函数，本质上是在同时避开以下四道硬件瓶颈：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>层次与瓶颈</th>
+<th>核心硬件机制</th>
+<th>典型退化症状</th>
+<th>本节核心解法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>执行层：Warp 分歧</strong></td>
+<td>32 线程构成 1 个 Warp 共享指令发射</td>
+<td>分支两侧串行回放，ALU 利用率跌至 $1/32$</td>
+<td>按 Warp 边界对齐条件判断、消除热路径非均匀分支、理解 ITS 与 <code>__syncwarp</code></td>
+</tr>
+<tr>
+<td><strong>访存层：全局内存非合并</strong></td>
+<td>L1/L2/DRAM 按 <strong>32 字节 Sector</strong> 传输</td>
+<td>1 条 4B 加载触发 32 次事务，总线利用率仅 $12.5\%$</td>
+<td>让 <code>threadIdx.x</code> 绑定步长为 1 的连续地址；转置等场景用 Shared Memory 中转</td>
+</tr>
+<tr>
+<td><strong>片上层：Shared Memory 冲突</strong></td>
+<td>32 个独立 4 字节 Bank，每周期各吐 32 bit</td>
+<td>同 Warp 多线程撞入同 Bank 不同字，串行化高达 32 倍</td>
+<td>利用 $\gcd(s,32)=1$ 定理：采用 <code>+1</code> 列填充或 XOR Swizzling</td>
+</tr>
+<tr>
+<td><strong>调度层：低占用率与波尾效应</strong></td>
+<td>SM 存在 Blocks/Threads/Regs/Smem 四重上限</td>
+<td>活跃 Warp 不足无法隐藏访存延迟，或最后一波 SM 大量空转</td>
+<td>平衡块大小/寄存器/共享内存；采用 Grid-Stride Loop 消除波尾量化</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="2-线程线性化warp-分歧与独立线程调度its">2. 线程线性化、Warp 分歧与独立线程调度（ITS）</h2>
+<h3 id="21-多维线程块到-warp-的精确线性化映射">2.1 多维线程块到 Warp 的精确线性化映射</h3>
+<p>官方指出多维网格与多维线程块仅提供索引便利，不直接影响性能，但<strong>线程线性化顺序直接决定哪些线程被打包进同一个 Warp</strong>。对于维度为 <code>(blockDim.x, blockDim.y, blockDim.z)</code> 的线程块，任意线程 <code>(threadIdx.x, threadIdx.y, threadIdx.z)</code> 的线性 ID 与所属 Warp 编号严格遵循 <code>x</code> 最快、<code>y</code> 次之、<code>z</code> 最慢的规则：</p>
+<p>\[\text{tid}_{\text{linear}} = \text{threadIdx.x} + \text{blockDim.x} \cdot \left(\text{threadIdx.y} + \text{blockDim.y} \cdot \text{threadIdx.z}\right)\]</p>
+<p>\[\text{warpId} = \left\lfloor \frac{\text{tid}_{\text{linear}}}{32} \right\rfloor, \qquad \text{laneId} = \text{tid}_{\text{linear}} \bmod 32\]</p>
+<p>这一公式是所有合并访存与 Bank Conflict 分析的数学基点：在二维线程块（如 $32 \times 32$）中，同一个 Warp 内的 32 个线程拥有<strong>完全相同的 <code>threadIdx.y</code></strong>，仅 <code>threadIdx.x</code> 从 $0$ 连续递增到 $31$。</p>
+<figure class="book-figure"><img src="../../assets/images/grid-of-thread-blocks.png" alt="图 11：由二维网格与线程块组成的 CUDA 线程层次结构示意图" loading="lazy" /><figcaption>图 11：由二维网格与线程块组成的 CUDA 线程层次结构示意图</figcaption></figure>
+<p><em>图 11 硬件解读：Grid 中的每个 Thread Block 会被原子性地派发到单个 SM 上并常驻至执行结束；块内线程按 $\text{tid}_{\text{linear}}$ 每 32 个切分为 1 个 Warp 交给 SM 内的 Warp Scheduler 调度。</em></p>
+<h3 id="22-warp-分歧开销与独立线程调度its演进">2.2 Warp 分歧开销与独立线程调度（ITS）演进</h3>
+<p>当同一 Warp 内的 32 个线程遇到数据相关的条件分支 <code>if (cond) { A } else { B }</code> 时：</p>
+<ul>
+<li><strong>无分歧情形</strong>：全 Warp 32 个线程的 <code>cond</code> 全部为真或全部为假，Warp 仅执行一条路径，耗时 $c_A$ 或 $c_B$。</li>
+<li><strong>发生分歧情形</strong>：若 Warp 内有 $n_A$ 个线程走路径 $A$（耗时 $c_A$ 周期）、$n_B = 32 - n_A$ 个线程走路径 $B$（耗时 $c_B$ 周期），SIMT 流水线必须<strong>掩码禁用另一侧线程并串行回放两条路径</strong>。总耗时为 $c_A + c_B$（而非 $\max(c_A, c_B)$），该分支区间的有效 SIMT 计算利用率为：</li>
+</ul>
+<p>\[\eta_{\text{SIMT}} = \frac{n_A c_A + n_B c_B}{32 \cdot (c_A + c_B)}\]</p>
+<p>当 $c_A = c_B$ 且 $n_A = n_B = 16$ 时，有效吞吐立即腰斩至 $50\%$；若出现 32 路 <code>switch</code> 分歧，利用率跌至 $1/32 = 3.125\%$。</p>
+<div class="callout"><p><strong>架构演进要点：Pre-Volta 共享 PC vs Volta+ 独立线程调度（ITS）</strong></p>
+<ul>
+<li><strong>Pascal（<code>sm_6x</code>）及更早架构</strong>：整个 Warp 仅维护<strong>一个共享程序计数器（PC）</strong>和一个硬件重汇聚栈（Reconvergence Stack）。分支内的线程强制按栈顺序串行执行，直到硬件插入的汇合点才重新合流；因此早年代码常隐式假设“同 Warp 线程天然锁步同步（Implicit Warp-Synchronous）”。</li>
+<li><strong>Volta（<code>sm_70</code>）及之后的现代架构（含 Ampere/Hopper/Blackwell）</strong>：引入了<strong>独立线程调度（Independent Thread Scheduling, ITS）</strong>，硬件为每个线程维护独立的 PC 与调用栈，调度器可以在细粒度上交错执行分歧分支并机会性重汇聚（Opportunistic Reconvergence）。</li>
+<li><strong>工程后果</strong>：ITS 使得同 Warp 内细粒度锁/自旋等待不再死锁，但也<strong>彻底废除了隐式 Warp 锁步假设</strong>！同 Warp 线程间若通过 Shared Memory 交换数据或执行 Warp 级原语，必须显式调用 <code>__syncwarp(mask)</code> 或带显式掩码的 <code>*_sync</code> 原语（如 <code>__shfl_down_sync</code>）。</li>
+</ul>
+</div>
+<h3 id="23-syncthreads-的硬件语义与死锁陷阱">2.3 <code>__syncthreads()</code> 的硬件语义与死锁陷阱</h3>
+<p><code>__syncthreads()</code> 既是<strong>执行栅栏（Execution Barrier）</strong>也是<strong>块级内存栅栏（Block-scope Memory Fence）</strong>：它强制块内所有 Warp 在到达栅栏前对 Shared Memory 和 Global Memory 发起的写操作对块内所有其他线程可见。</p>
+<p><strong>致命工程陷阱：条件分支中的 <code>__syncthreads()</code></strong>。只有当分支条件对<strong>整个线程块的所有线程都一致</strong>（Block-uniform predicate）时，才允许在 <code>if</code> 内调用 <code>__syncthreads()</code>。如果线程块内只有部分线程进入分支并执行 <code>__syncthreads()</code>（例如越界检查 <code>if (myRow &lt; m &amp;&amp; myCol &lt; m) { ... __syncthreads(); }</code> 当 <code>m</code> 不是 32 的倍数时），越界线程直接跳过栅栏，而合法线程在硬件栅栏处无限等待——直接引发 GPU 永久死锁（Hang）。请回头对照官方 <code>smem_transpose</code> 代码：官方特意把 <code>if (myRow &lt; m &amp;&amp; myCol &lt; m)</code> 拆成两段，并将 <code>__syncthreads()</code> 放在两个 <code>if</code> 之外，正是为了杜绝边界块死锁！</p>
+<h2 id="3-sm-硬件微架构与六层内存空间全景">3. SM 硬件微架构与六层内存空间全景</h2>
+<p>理解 GPU 内存性能，必须把表 1 中的逻辑内存空间还原到真实的 SM 物理硅片拓扑上。下面给出计算能力 9.0 / 10.0 级（Hopper / Blackwell）SM 的核心存储与调度数据通路图：</p>
+<pre><code class="hljs language-text">+================================================================================+
+|                   Streaming Multiprocessor (SM, e.g., sm_90 / sm_100)          |
+|  +-----------------------+  +-----------------------+  +--------------------+  |
+|  | Warp Scheduler 0..3   |  | Register File (64K x  |  | Execution Units    |  |
+|  | (4 Sub-partitions,    |-&gt;| 32-bit = 256 KB/SM)   |-&gt;| FP32 / INT32 /     |  |
+|  |  max 64 Active Warps) |  | Thread-local, 0-cycle |  | Tensor Core / SFU  |  |
+|  +-----------------------+  +-----------------------+  +--------------------+  |
+|                                        |                                       |
+|                                        v  LD/ST Units (32 lanes / warp)        |
+|  +--------------------------------------------------------------------------+  |
+|  |          Unified On-Chip Data Cache (e.g., 256 KB on sm_90/sm_100)       |  |
+|  |  +------------------------------------+  +----------------------------+  |  |
+|  |  | Shared Memory (User Scratchpad)    |  | L1 Data Cache (HW-managed) |  |  |
+|  |  | 32 Independent Banks (4B / cycle)  |  | 128B Line = 4 x 32B Sector |  |  |
+|  |  | [B0][B1][B2] ... [B30][B31]        |  | (Cache Coalescing Buffer)  |  |  |
+|  |  +------------------------------------+  +----------------------------+  |  |
+|  +------------------|--------------------------------------|----------------+  |
++=====================|======================================|===================+
+                      | SM-to-SM Network                     | 32B Sector Txns
+                      v (Compute Capability 9.0+)            v
+    +-------------------------------------+    +-------------------------------+
+    | Distributed Shared Memory (DSM)     |    | Shared L2 Cache (Device-wide) |
+    | Remote Block Smem in Same Cluster   |    | (e.g., 50~100+ MB, Atomic ALU)|
+    +-------------------------------------+    +---------------|---------------+
+                                                               |
+                                                               v 32B Memory Channels
+                                               +-------------------------------+
+                                               | Device DRAM / HBM             |
+                                               | - Global Memory (Grid scope)  |
+                                               | - Local Memory (Thread scope, |
+                                               |   32-bit interleaved layout!) |
+                                               | - Constant Memory (64 KB +    |
+                                               |   per-SM Constant Cache)      |
+                                               +-------------------------------+
+</code></pre>
+<p>结合上述物理拓扑，可以一次性打通官方第 2.3.3 节所有容易混淆的底层细节：</p>
+<ol>
+<li><strong>寄存器（Register）与局部内存（Local Memory）的本质区分</strong>：
+<ul>
+<li>寄存器位于 SM 片上（每 SM 65,536 个 32 位寄存器 = 256 KB），单周期访问；但不能动态寻址。</li>
+<li><strong>局部内存不在片上，而是在设备 DRAM（Global Memory）中</strong>！当数组使用运行期动态下标（如 <code>float buf[8]; buf[i]</code>）、结构体过大或 <code>-maxrregcount</code> 引发溢出时，NVCC 会将其落入局部内存（会经过 L1/L2 缓存）。</li>
+<li><strong>为什么局部内存容易合并？</strong> 编译器将局部内存按 <strong>32-bit 步长跨线程交错排布</strong>：线程 $t$ 的 <code>buf[k]</code> 与线程 $t+1$ 的 <code>buf[k]</code> 在物理地址上紧邻（仅差 4 字节），因此只要同 Warp 线程访问相同偏移 <code>k</code>，就会自动合并成 4 个 32B 事务。</li>
+</ul>
+</li>
+<li><strong>动态共享内存的单符号与对齐约束</strong>：
+<ul>
+<li>一个核函数内所有 <code>extern __shared__</code> 声明共享<strong>同一块基地址</strong>。多数组切分时必须按目标类型自然对齐（例如 <code>float</code>/<code>int</code> 需 4 字节对齐，<code>double</code> 需 8 字节对齐，<code>float4</code> 需 16 字节对齐）。官方反例 <code>&amp;array0[127]</code>（<code>short</code> 类型）偏移为 $127 \times 2 = 254$ 字节，不能被 4 整除，解引用为 <code>float*</code> 会直接触发未对齐地址错误（Misaligned Address Trap）。</li>
+<li>最佳实践是按<strong>对齐要求从大到小</strong>依次排布数组（如 <code>double</code> → <code>float</code>/<code>int</code> → <code>short</code> → <code>char</code>），天然杜绝中间填充空洞与对齐故障。</li>
+</ul>
+</li>
+<li><strong>分布式共享内存（DSM，Compute Capability 9.0+）的三级私有化直方图架构</strong>：
+<ul>
+<li>在 <code>clusterHist_kernel</code> 中，当直方图桶数 <code>nbins</code> 超过单块 Shared Memory 容量（例如 <code>sm_90</code>/<code>sm_100</code> 上单块上限 228 KB，默认 48 KB 需用 <code>cudaFuncSetAttribute(..., cudaFuncAttributeMaxDynamicSharedMemorySize, ...)</code> 显式 Opt-in）时，利用 Thread Block Cluster 把 <code>nbins</code> 均分给 <code>cluster_size</code> 个块。</li>
+<li>任意线程通过 <code>cluster.map_shared_rank(smem, dst_block_rank)</code> 获取簇内远程块共享内存地址，直接经由 SM-to-SM 专用高速互联执行 <code>atomicAdd</code>，避免了全局内存级联竞争。</li>
+<li><strong>两次 <code>cluster.sync()</code> 缺一不可</strong>：第一次保证簇内所有线程块都已完成启动且 <code>smem</code> 清零完毕（否则远程写会打到未初始化内存或被后续清零覆盖）；第二次保证所有远程原子写彻底排空后才允许任意块退出（否则提前退出的块会销毁其 Shared Memory 映射，引发未定义行为）。</li>
+</ul>
+</li>
+</ol>
+<h2 id="4-32b128b-全局内存合并sector-coalescing数学推导">4. 32B/128B 全局内存合并（Sector Coalescing）数学推导</h2>
+<h3 id="41-sector-事务计数模型与总线利用率">4.1 Sector 事务计数模型与总线利用率</h3>
+<p>现代 NVIDIA GPU 的 L1 缓存行（Cache Line）为 <strong>128 字节</strong>，由 <strong>4 个 32 字节的 Sector（扇区）</strong> 组成；L1/L2 与 HBM 之间的最小传输事务粒度正是 <strong>32 字节 Sector</strong>。</p>
+<p>设一个 Warp 内的 32 个线程 $t \in \{0, 1, \dots, 31\}$ 同时发起一次字长为 $w$ 字节（如 <code>float</code> 为 $w=4$）的全局内存加载，线程 $t$ 访问的字节地址为 $a_t$。该字节所在的 32 字节 Sector 编号为 $\lfloor a_t / 32 \rfloor$。硬件内存合并单元（Coalescing Unit）会对 32 个线程请求的 Sector 编号去重，实际发起的 32B 事务数为：</p>
+<p>\[N_{\text{sectors}} = \left| \left\{ \left\lfloor \frac{a_t}{32} \right\rfloor \;\middle|\; t \in \{0, 1, \dots, 31\} \right\} \right|\]</p>
+<p>由此可直接推导出该条访存指令的<strong>有效总线带宽利用率</strong>：</p>
+<p>\[\eta_{\text{bus}} = \frac{\text{Warp 实际使用的有效字节数}}{\text{总线实际传输的字节数}} = \frac{32 \cdot w}{32 \cdot N_{\text{sectors}}} = \frac{w}{N_{\text{sectors}}}\]</p>
+<p>代入典型访问模式，公式立即精准复现官方图 12 与图 13 的量化结论：</p>
+<ul>
+<li><strong>模式 A：连续对齐访问（<code>a_t = base + 4t</code>，<code>base % 32 == 0</code>）</strong>
+32 个 <code>float</code> 占据连续的 128 字节，精确覆盖 4 个 Sector（恰好 1 条 128B L1 Cache Line）：
+\[N_{\text{sectors}} = 4 \implies \eta_{\text{bus}} = \frac{4}{4} = 100\%\]
+即便 Warp 内 32 个线程以任意<strong>置换顺序</strong>访问这 128 字节（例如逆序或随机打乱），去重后的 Sector 集合依然只有 4 个，利用率仍为 $100\%$！</li>
+</ul>
+<figure class="book-figure"><img src="../../assets/images/perfect_coalescing_32byte_segments.png" alt="图 12：Warp 内 32 个线程请求连续 4 字节字并合并为 4 个 32 字节内存事务的完美合并访问示意图" loading="lazy" /><figcaption>图 12：Warp 内 32 个线程请求连续 4 字节字并合并为 4 个 32 字节内存事务的完美合并访问示意图</figcaption></figure>
+<p><em>图 12 硬件解读：每 8 个连续线程的 4B 请求恰好填满一个 32B Sector，整个 Warp 仅触发 4 次 32B 事务，无任何多余字节搬运。</em></p>
+<ul>
+<li><strong>模式 B：非对齐偏移访问（<code>a_t = base + 4 + 4t</code>，<code>base % 32 == 0</code>）</strong>
+起始地址右移 4 字节，原本的 4 个 Sector 被迫向右多跨越 1 个 Sector：$N_{\text{sectors}} = 5 \implies \eta_{\text{bus}} = 4/5 = 80\%$。若开启 L1 缓存，相邻 Warp 会复用多取出的 28 字节；但在绕过 L1 或写回场景下会产生 $25\%$ 额外扇区流量。这也是 <code>cudaMalloc</code> 保证 256 字节对齐的根本原因。</li>
+<li><strong>模式 C：大跨步访问（<code>a_t = base + 4 \cdot S \cdot t</code>，其中 $S \ge 8$）</strong>
+相邻线程的地址间距 $4S \ge 32$ 字节，每个线程必然落入<strong>互不相同的 32B Sector</strong>：
+\[N_{\text{sectors}} = 32 \implies \eta_{\text{bus}} = \frac{4}{32} = 12.5\%\]
+为了取回 128 字节有效数据，显存总线被迫搬运了 $32 \times 32 = 1024$ 字节——<strong>整整 8 倍带宽被白白浪费</strong>！</li>
+</ul>
+<figure class="book-figure"><img src="../../assets/images/no_coalescing_32byte_segments.png" alt="图 13：Warp 内线程跨步访问导致每个线程触发独立 32 字节事务的非合并访问示意图" loading="lazy" /><figcaption>图 13：Warp 内线程跨步访问导致每个线程触发独立 32 字节事务的非合并访问示意图</figcaption></figure>
+<p><em>图 13 硬件解读：当步长达到或超过 32 字节时，每次 32B 事务中仅有 4B 被对应线程消费，其余 28B 沦为无效填充流量。</em></p>
+<h3 id="42-矩阵转置中的合并访存演进与代码细节剖析">4.2 矩阵转置中的合并访存演进与代码细节剖析</h3>
+<p>在异地矩阵转置 $C = A^T$ 中，按 $32 \times 32$ 线程块切分矩阵：</p>
+<figure class="book-figure"><img src="../../assets/images/global_transpose.png" alt="图 14：基于全局内存的二维分块矩阵转置示意图，展示 32x32 线程块在输入与输出矩阵中的分块映射" loading="lazy" /><figcaption>图 14：基于全局内存的二维分块矩阵转置示意图，展示 32x32 线程块在输入与输出矩阵中的分块映射</figcaption></figure>
+<p><em>图 14 硬件解读：朴素实现 <code>cuda_transpose</code> 中，读取 <code>a[row * m + col]</code> 时 <code>threadIdx.x</code> 位于连续列维度（$S=1$，$N_{\text{sectors}}=4$，100% 合并）；但写入 <code>c[col * m + row]</code> 时 <code>threadIdx.x</code> 跳变到行维度（$S=m$），只要 $m \ge 8$，写入即退化为 $N_{\text{sectors}}=32$ 的最坏 12.5% 利用率。</em></p>
+<p>引入 Shared Memory 中转（<code>smem_transpose</code>）的本质，是<strong>把全局内存的跨步写拆解为“片上转置 + 全局连续写”</strong>：</p>
+<ol>
+<li><strong>阶段 1（合并读全局）</strong>：线程块以 <code>threadIdx.x</code> 为连续下标，将输入 Tile 合并读入 <code>smemArray</code>；</li>
+<li><strong>阶段 2（块内同步）</strong>：<code>__syncthreads()</code> 确保整个 $32 \times 32$ Tile 已完全落入片上 Shared Memory；</li>
+<li><strong>阶段 3（片上换维 + 合并写全局）</strong>：互换 Tile 坐标 <code>(tileRow, tileCol)</code>，同时<strong>保持 <code>threadIdx.x</code> 依然作为输出矩阵 <code>c</code> 的连续（步长 1）下标</strong>，仅在读取 <code>smemArray</code> 时互换 <code>(threadIdx.x, threadIdx.y)</code>。于是读 <code>a</code> 和写 <code>c</code> 双方均达到 4 次 32B 事务、100% 合并！</li>
+</ol>
+<div class="callout"><p><strong>源码级排雷笔记：官方 C++ <code>smem_transpose</code> 的列主序宏差异</strong></p>
+<p>细心的读者对比官方第 2.3.4.1.1 节与第 2.3.4.2.1 节 C++ 代码时会发现：</p>
+<ul>
+<li>在 <code>cuda_transpose</code> 中，<code>INDX(row, col, ld)</code> 定义为<strong>行主序</strong> <code>((row) * (ld) + (col))</code>；</li>
+<li>在 <code>smem_transpose</code> 完整 C++ 代码块中，<code>INDX(row, col, ld)</code> 定义为<strong>列主序</strong> <code>((col) * (ld) + (row))</code>，因此它把 <code>tileX + threadIdx.x</code> 放在了 <code>INDX</code> 的<strong>第一参数</strong>位置（列主序下第一参数步长为 1）；而随后的文字说明和 Python Numba 版本则统一采用<strong>行主序</strong>，把 <code>threadIdx.x</code> 放在<strong>第二参数 / 最后一维</strong>。
+无论行主序还是列主序，底层硬件铁律只有一个：<strong>必须让变化最快的 <code>threadIdx.x</code> 绑定到一维线性内存步长为 1 的那个索引维度上！</strong></li>
+</ul>
+</div>
+<h2 id="5-32-bank-共享内存冲突定理gcds32-与-1-padding-证明">5. 32-Bank 共享内存冲突定理（$\gcd(s,32)$ 与 <code>+1</code> Padding 证明）</h2>
+<p>虽然 <code>smem_transpose</code> 彻底解决了全局内存非合并写，却把跨步访存矛盾转移到了片上 Shared Memory。下面用初等数论给出 Shared Memory 存储体冲突的完整精确公式。</p>
+<h3 id="51-存储体映射与-gcds-32-冲突阶数定理">5.1 存储体映射与 $\gcd(s, 32)$ 冲突阶数定理</h3>
+<p>在标准 32 位（4 字节）Bank 模式下，Shared Memory 被划分为 $B = 32$ 个独立 Bank，第 $A$ 个 32 位字（字节偏移 $4A$）映射到存储体：</p>
+<p>\[\text{bank}(A) = A \bmod 32\]</p>
+<p>假设同一 Warp 内的 32 个线程 $t \in \{0, 1, \dots, 31\}$ 以固定字步长 $s$ 访问共享内存地址 $A_t = A_0 + s \cdot t$：</p>
+<ul>
+<li><strong>特例 $s = 0$（全广播）</strong>：所有 32 个线程访问<strong>完全相同的字地址 $A_0$</strong>。硬件触发读广播（Broadcast），1 个周期完成，<strong>无冲突（1-way）</strong>。</li>
+<li><strong>一般情况 $s \ge 1$</strong>：两个不同线程 $t_1, t_2 \in \{0, \dots, 31\}$ 落入同一个 Bank 的充要条件是：</li>
+</ul>
+<p>\[A_0 + s t_1 \equiv A_0 + s t_2 \pmod{32} \iff s(t_1 - t_2) \equiv 0 \pmod{32}\]</p>
+<p>令 $d = \gcd(s, 32)$，将同余式两边及模数同时除以 $d$（此时 $s/d$ 与 $32/d$ 互质）：</p>
+<p>\[t_1 - t_2 \equiv 0 \pmod{\frac{32}{d}}\]</p>
+<p>由于 $t \in \{0, 1, \dots, 31\}$ 恰好覆盖模 32 的完整剩余系，上述同余类把 32 个线程均匀划分为 $32 / d$ 个互不相同的 Bank，<strong>每个被命中的 Bank 恰好由 $d = \gcd(s, 32)$ 个不同线程访问（且因 $s \ge 1$，访问的字地址各不相同）</strong>。由此得到核心工程定理：</p>
+<p>\[\text{Bank Conflict 路数（串行周期倍率）} = \begin{cases} 1 \text{（硬件广播，无冲突）}, & s = 0 \\ \gcd(s, 32), & s \ge 1 \end{cases}\]</p>
+<p><strong>推论</strong>：步长 $s$ 的线性访存<strong>完全无存储体冲突</strong>的充要条件是 $s$ 为<strong>奇数</strong>（因为 32 仅含素因子 2，$\gcd(s, 32) = 1 \iff 2 \nmid s$）！</p>
+<p>立刻用该定理验证官方图 15 与图 16 的全部案例：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>访问模式</th>
+<th>步长 $s$（32-bit 字）</th>
+<th>$\gcd(s, 32)$</th>
+<th>实际冲突路数</th>
+<th>硬件机制</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>图 15 左（连续行访存）</td>
+<td>$s = 1$</td>
+<td>$\gcd(1, 32) = 1$</td>
+<td><strong>无冲突（1-way）</strong></td>
+<td>32 线程 1 对 1 命中 32 个 Bank</td>
+</tr>
+<tr>
+<td>图 15 中（步长 2）</td>
+<td>$s = 2$</td>
+<td>$\gcd(2, 32) = 2$</td>
+<td><strong>2 路冲突</strong></td>
+<td>仅命中偶数/奇数 16 个 Bank，每个 Bank 串行 2 次</td>
+</tr>
+<tr>
+<td>图 15 右（步长 3）</td>
+<td>$s = 3$</td>
+<td>$\gcd(3, 32) = 1$</td>
+<td><strong>无冲突（1-way）</strong></td>
+<td>3 与 32 互质，满射置换覆盖全部 32 个 Bank</td>
+</tr>
+<tr>
+<td>图 16 左（随机置换）</td>
+<td>非线性双射</td>
+<td>—</td>
+<td><strong>无冲突（1-way）</strong></td>
+<td>任意一对一映射到 32 个 Bank 均无冲突</td>
+</tr>
+<tr>
+<td>图 16 中 / 右（同字多播/广播）</td>
+<td>多线程同字</td>
+<td>—</td>
+<td><strong>无冲突（1-way）</strong></td>
+<td>同一字地址触发硬件多播/广播（写冲突则未定义单线程胜出）</td>
+</tr>
+</tbody>
+</table></div>
+<figure class="book-figure"><img src="../../assets/images/examples-of-strided-shared-memory-accesses.png" alt="图 15：32 位存储体模式下跨步访问共享内存的示例（步长 1 无冲突、步长 2 为 2 路冲突、步长 3 无冲突）" loading="lazy" /><figcaption>图 15：32 位存储体模式下跨步访问共享内存的示例（步长 1 无冲突、步长 2 为 2 路冲突、步长 3 无冲突）</figcaption></figure>
+<p><em>图 15 硬件解读：步长为 3 之所以能 0 冲突，正是因为 $\gcd(3, 32)=1$；只要步长是 2 的幂次倍数，冲突路数就会成倍放大。</em></p>
+<figure class="book-figure"><img src="../../assets/images/examples-of-irregular-shared-memory-accesses.png" alt="图 16：不规则共享内存访问示例（随机置换无冲突、多播同一字无冲突、全广播无冲突）" loading="lazy" /><figcaption>图 16：不规则共享内存访问示例（随机置换无冲突、多播同一字无冲突、全广播无冲突）</figcaption></figure>
+<p><em>图 16 硬件解读：Shared Memory 冲突判定看的是“同 Bank 内有多少个<strong>不同字地址</strong>”，而非箭头总数——只要指向同一红色方框（同一字），硬件均通过广播单周期满足。</em></p>
+<h3 id="52-为什么-1-padding-能彻底消除矩阵转置的-32-路冲突">5.2 为什么 <code>+1</code> Padding 能彻底消除矩阵转置的 32 路冲突？</h3>
+<p>在 <code>smem_transpose</code> 中，声明 <code>__shared__ float smemArray[32][32]</code> 时，元素 <code>smemArray[r][c]</code> 的一维字偏移为 $32r + c$：</p>
+<ul>
+<li><strong>写共享内存 <code>smemArray[threadIdx.x][threadIdx.y]</code></strong>：同 Warp 内 <code>threadIdx.y</code> 固定、<code>threadIdx.x</code> 为 $0..31$，地址步长 $s = 32$，于是冲突路数 $\gcd(32, 32) = 32$（<strong>32 路冲突</strong>，所有 32 个线程全挤进同一个 Bank，吞吐跌至 $1/32$！）。</li>
+<li><strong>读共享内存 <code>smemArray[threadIdx.y][threadIdx.x]</code></strong>：地址步长 $s = 1$，$\gcd(1, 32) = 1$（无冲突）。</li>
+</ul>
+<figure class="book-figure"><img src="../../assets/images/bank-conflicts-shared-mem.png" alt="图 17：32x32 共享内存数组中的存储体分布，对比沿列访问（32 路冲突）与沿行访问（无冲突）" loading="lazy" /><figcaption>图 17：32x32 共享内存数组中的存储体分布，对比沿列访问（32 路冲突）与沿行访问（无冲突）</figcaption></figure>
+<p><em>图 17 硬件解读：左图中 Warp 0（标注 0）沿列方向访问的全部 32 个格子颜色完全相同，代表它们全部落在 Bank 0，被迫串行 32 周期完成。</em></p>
+<p>当我们将声明改为 <code>__shared__ float smemArray[32][33]</code>（即在列维增加 <code>+1</code> Padding）后，元素 <code>smemArray[r][c]</code> 的字偏移变为 $33r + c$：</p>
+<ul>
+<li><strong>沿列访问（写）</strong>：步长从 $s = 32$ 变为 $s = 33$，此时 $\gcd(33, 32) = 1$ —— 第 $t$ 个线程落入 Bank $(t \cdot 33 + c) \bmod 32 = (t + c) \bmod 32$，恰好是一次循环移位双射，<strong>32 路冲突瞬间归零</strong>！</li>
+<li><strong>沿行访问（读）</strong>：步长仍为 $s = 1$，$\gcd(1, 32) = 1$，继续保持无冲突！</li>
+</ul>
+<figure class="book-figure"><img src="../../assets/images/no-bank-conflicts-shared-mem.png" alt="图 18：32x33 填充后共享内存数组中的存储体分布，沿列访问与沿行访问均完全无存储体冲突" loading="lazy" /><figcaption>图 18：32x33 填充后共享内存数组中的存储体分布，沿列访问与沿行访问均完全无存储体冲突</figcaption></figure>
+<p><em>图 18 硬件解读：仅多付出 $32 \times 4 = 128$ 字节（约 $3.1\%$）的片上存储空间，每行起始 Bank 顺延移位 1 格，使沿行与沿列访问的颜色（Bank 编号）全部互不重复。</em></p>
+<div class="callout"><p><strong>进阶工程提示：何时 <code>+1</code> Padding 会失效？引出 XOR Swizzling</strong></p>
+<p>在现代 Tensor Core / FlashAttention / CUTLASS 核函数中，为了提高指令发射效率，往往使用 128-bit 向量化指令（<code>float4</code> / <code>ld.shared.v4.f32</code> / <code>cp.async</code>）加载共享内存，要求每行起始地址 <strong>16 字节对齐</strong>。此时对 <code>float[32][32]</code> 加 <code>+1</code> Padding 会导致奇数行地址偏移 $33 \times 4 = 132$ 字节（不满足 16 字节对齐，无法使用 <code>float4</code>）。工业界通用解法是保持逻辑宽度为 2 的幂次，采用<strong>无额外空间开销的 XOR Swizzling</strong>：将物理列索引映射为 <code>c_phys = c ^ r</code>，既保持 16 字节对齐，又保证按行和按列访问均为 32-Bank 双射无冲突！</p>
+</div>
+<h2 id="6-grid-stride-loop-模式消除波尾量化与实现寄存器复用">6. Grid-Stride Loop 模式：消除波尾量化与实现寄存器复用</h2>
+<p>细看官方第 2.3.3.8 节 <code>clusterHist_kernel</code> 中的主循环：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">for</span> (<span class="hljs-type">int</span> i = tid; i &lt; array_size; i += blockDim.x * gridDim.x)
+{
+    ...
+}
+</code></pre>
+<p>这种写法的标准工程名称是 <strong>Grid-Stride Loop（网格步长循环）</strong>，它与 <code>vecAdd</code> 中“一个线程只算一个元素（Monolithic Kernel）”的写法相比，在生产级 GPU 算子中具有四大压倒性优势：</p>
+<ol>
+<li>
+<p><strong>彻底解耦问题规模 $N$ 与网格尺寸 <code>gridDim</code></strong>：即便 $N$ 超过最大网格限制或动态变化，核函数依然无需重编译或拆分启动；且在跨步迭代中，每次循环的相邻线程 <code>tid</code> 与 <code>tid + 1</code> 访问的地址依然紧邻（步长 1），<strong>完美保留全局内存合并</strong>。</p>
+</li>
+<li>
+<p><strong>消除波尾量化（Wave Quantization / Tail Effect）</strong>：
+设 GPU 有 $N_{\text{SM}}$ 个 SM，每个 SM 依据资源约束最多并发驻留 $B_{\text{SM}}$ 个线程块，则整张 GPU 的<strong>单波满载容量（One Wave）</strong>为 $W = N_{\text{SM}} \cdot B_{\text{SM}}$ 个线程块。若采用单元素启动导致总块数 $N_{\text{blocks}} = k W + r$（例如 $W = 256$ 而 $N_{\text{blocks}} = 260$），GPU 需要跑满 2 波，第二波仅有 4 个 SM 干活、其余 SM 全部空转！整卡波次利用率为：</p>
+<p>\[\eta_{\text{wave}} = \frac{N_{\text{blocks}}}{\lceil N_{\text{blocks}} / W \rceil \cdot W}\]</p>
+<p>上例中 $\eta_{\text{wave}} = 260 / 512 \approx 50.8\%$，近一半算力因“波尾”直接蒸发。而使用 Grid-Stride Loop 时，只需将 <code>gridDim.x</code> 精确设为单波容量 $W$ 的小整数倍（如 $k \cdot N_{\text{SM}} \cdot B_{\text{SM}}$），即可确保每波 $100\%$ 满载且各 SM 工作量完全均衡。</p>
+</li>
+<li>
+<p><strong>摊薄块级初始化与共享内存搬运开销</strong>：如 <code>clusterHist_kernel</code> 中对 <code>smem</code> 清零与 <code>cluster.sync()</code> 以及末尾的全局原子写回，整个网格只需支付固定次数，而不随 <code>array_size</code> 线性膨胀。</p>
+</li>
+<li>
+<p><strong>开启寄存器级复用与原子竞争削减</strong>：在归约（Reduction）或矩阵乘算子中，每个线程可在 Grid-Stride Loop 内部先把成百上千个元素累加到<strong>私有寄存器</strong> <code>float acc = 0.0f</code> 中，出循环后再做一次块内共享内存归约和 1 次 <code>cuda::atomic_ref::fetch_add</code>——相比“每元素一次全局原子加”，可将全局原子冲突降低 $10^4$ 倍以上！</p>
+</li>
+</ol>
+<h2 id="7-sm-占用率occupancy四重硬件约束与交互模拟">7. SM 占用率（Occupancy）四重硬件约束与交互模拟</h2>
+<p>官方第 2.3.7 节介绍了通过 <code>cudaGetDeviceProperties</code> 与 <code>cuda::arch_traits</code> 查询 SM 资源上限并手算占用率的方法。下面给出完整的四重硬件约束闭式方程。</p>
+<p>设目标 SM 硬件上限为：最大驻留块数 $B_{\max}$、最大驻留线程数 $T_{\max}$（即最大活跃 Warp 数 $W_{\max} = T_{\max} / 32$）、每 SM 32 位寄存器总数 $R_{\max}$、每 SM 可用共享内存字节数 $S_{\max}$。给定单个线程块的配置：每块线程数 $T_{\text{blk}}$（对应 $W_{\text{blk}} = \lceil T_{\text{blk}} / 32 \rceil$ 个 Warp）、每线程寄存器数 $r$、每块共享内存字节数 $S_{\text{blk}}$：</p>
+<ul>
+<li><strong>寄存器粒度分配约束</strong>：硬件并非按单线程精确切分寄存器，而是按 <strong>Warp（及架构指定的对齐粒度，通常向上对齐到每 Warp 256 个 32 位寄存器）</strong> 分配：
+\[R_{\text{warp}} = \left\lceil \frac{32 \cdot r}{256} \right\rceil \times 256, \qquad R_{\text{blk}} = W_{\text{blk}} \cdot R_{\text{warp}}\]</li>
+<li><strong>每 SM 实际可驻留线程块数（四重木桶短板）</strong>：</li>
+</ul>
+<p>\[B_{\text{SM}} = \min\!\left( B_{\max},\; \left\lfloor \frac{T_{\max}}{T_{\text{blk}}} \right\rfloor,\; \left\lfloor \frac{R_{\max}}{R_{\text{blk}}} \right\rfloor,\; \left\lfloor \frac{S_{\max}}{S_{\text{blk}}} \right\rfloor \right)\]</p>
+<p>（当 $S_{\text{blk}} = 0$ 时共享内存项视为 $+\infty$。）</p>
+<ul>
+<li><strong>理论占用率（Theoretical Occupancy）</strong>：</li>
+</ul>
+<p>\[\text{Occupancy} = \frac{B_{\text{SM}} \cdot W_{\text{blk}}}{W_{\max}}\]</p>
+<p>你可以直接使用下方的交互式硬件约束模拟器，实时拖动每块线程数、每线程寄存器数与每块共享内存大小，观察 Ampere A100、Hopper H100 与 Blackwell B200 上哪一项资源成为木桶短板，以及寄存器分配粒度导致的“悬崖式（Cliff）”占用率跳变：</p>
+<div data-widget="cuda-occupancy-calc"></div>
+<div class="callout"><p><strong>架构师深度洞见：100% 占用率永远是最快的吗？</strong></p>
+<p>不一定！根据<strong>利特尔法则（Little's Law）</strong>，隐藏访存或计算延迟所需的并发在途操作数为：</p>
+<p>\[\text{所需并发度} = \text{流水线延迟（Cycles）} \times \text{目标吞吐（Ops/Cycle）}\]</p>
+<p>占用率提供的只是<strong>线程级并行（TLP）</strong>；如果单个线程通过循环展开（Unrolling）和寄存器分块拥有极高的<strong>指令级并行（ILP）</strong>（例如 GEMM 核函数每线程使用 128～255 个寄存器做寄存器级外积累加），即使占用率只有 $25\% \sim 50\%$，也足以填满 Tensor Core 与 HBM 延迟。此时盲目使用 <code>--maxrregcount</code> 强压寄存器以追求 100% 占用率，反而会引发大规模<strong>寄存器溢出（Register Spilling）</strong>到局部内存（DRAM），导致实际性能大幅倒退。正确的调优策略始终是结合 Nsight Compute 查看 Warp Stall Reasons（如 <code>Long Scoreboard</code> vs <code>Math Pipe Throttle</code>）与 Local Memory Spilling 流量后再做权衡。</p>
+</div>
+<h2 id="8-深度推导与工程自测题">8. 深度推导与工程自测题</h2>
+<details class="problem-details"><summary>自测题 1：AoS 与 SoA 内存布局下的 32B 全局内存 Sector 利用率精确计算</summary><div class="details-body"><p><strong>题目</strong>：某物理仿真核函数需要读取三维坐标点数组中的全部 <code>x</code> 分量。现有两种全局内存存储布局（均按 256 字节对齐）：</p>
+<ol>
+<li><strong>结构体数组（AoS）</strong>：<code>struct Vec3 { float x, y, z; }; Vec3* pts;</code>（每元素 12 字节），线程 $t$ 读取 <code>pts[t].x</code>；</li>
+<li><strong>数组结构体（SoA）</strong>：<code>struct Vec3SoA { float *x, *y, *z; };</code>，线程 $t$ 读取 <code>pts.x[t]</code>。</li>
+</ol>
+<p>请精确计算单个 Warp（32 线程）执行一次加载指令时，两种布局分别触发多少次 <strong>32 字节 Sector 事务</strong>，以及各自的总线有效带宽利用率 $\eta_{\text{bus}}$。</p>
+<p><strong>完整推导与答案</strong>：</p>
+<ol>
+<li>
+<p><strong>SoA 布局</strong>：</p>
+<ul>
+<li>线程 $t \in \{0, \dots, 31\}$ 访问字节地址 $a_t = 4t$（假设基址模 32 为 0），覆盖字节区间 $[0, 127]$。</li>
+<li>Sector 编号集合为 $\{\lfloor 4t / 32 \rfloor\} = \{0, 1, 2, 3\}$，共 $N_{\text{sectors}} = 4$。</li>
+<li>有效带宽利用率：
+\[\eta_{\text{SoA}} = \frac{32 \times 4}{32 \times 4} = 100\%\]</li>
+</ul>
+</li>
+<li>
+<p><strong>AoS 布局</strong>：</p>
+<ul>
+<li>线程 $t \in \{0, \dots, 31\}$ 访问 <code>pts[t].x</code>，字节地址为 $a_t = 12t$，跨度覆盖 $[0, 372]$（最后一个 <code>float</code> 占据 $[372, 375]$）。</li>
+<li>考察每个 32 字节 Sector $k \in \{0, 1, \dots, 11\}$（总跨度 $\lceil 376 / 32 \rceil = 12$ 个 Sector）：由于步长 $12 < 32$，相邻两个 <code>x</code> 的距离不超过 32 字节，不可能跳过任何一个中间 Sector！</li>
+<li>逐个验证边界：
+<ul>
+<li>$t = 0, 1, 2 \implies a_t = 0, 12, 24 \in [0, 31]$（Sector 0）</li>
+<li>$t = 3, 4, 5 \implies a_t = 36, 48, 60 \in [32, 63]$（Sector 1）</li>
+<li>...</li>
+<li>$t = 30, 31 \implies a_t = 360, 372 \in [352, 383]$（Sector 11）</li>
+</ul>
+</li>
+<li>因此去重后的 Sector 总数为 $N_{\text{sectors}} = 12$（总共传输 $12 \times 32 = 384$ 字节）。</li>
+<li>有效带宽利用率：
+\[\eta_{\text{AoS}} = \frac{32 \times 4}{12 \times 32} = \frac{4}{12} = 33.3\%\]</li>
+</ul>
+</li>
+</ol>
+<p><strong>工程启示</strong>：在只消费部分字段或需要向量化访存的 GPU 算子中，AoS 布局会把 66.7% 的宝贵显存带宽浪费在未使用的 <code>y, z</code> 字段搬运上；<strong>优先采用 SoA（Structure of Arrays）布局</strong>是 SIMT 合并访存的基本功。</p>
+</div></details>
+<details class="problem-details"><summary>自测题 2：将矩阵转置从 float 改为 double（64-bit），32-Bank 冲突与 +1 Padding 是否依然有效？</summary><div class="details-body"><p><strong>题目</strong>：若将官方 <code>smem_transpose</code> 中的共享内存数组类型从 <code>float</code>（4 字节）改为 <code>double</code>（8 字节），即声明 <code>__shared__ double smemArray[32][32];</code>（无填充）与 <code>__shared__ double smemArray[32][33];</code>（+1 填充），在现代 GPU 默认的 <strong>32-bit Bank 模式</strong>下，分析单个 Warp 沿行访问与沿列访问的 Bank Conflict 路数！</p>
+<p><strong>完整推导与答案</strong>：</p>
+<p>在现代 NVIDIA GPU（Maxwell/Pascal/Volta/Ampere/Hopper/Blackwell）上，Shared Memory 固定为 32 个 32-bit Bank。当一个 Warp 执行 64-bit 加载指令 <code>ld.shared.f64</code> 时，硬件会自动将该 32 线程指令拆分为<strong>两个半 Warp（Half-Warp，各 16 线程）事务</strong>，每事务加载 $16 \times 8 = 128$ 字节（恰好匹配 32 个 4B Bank 的单周期峰值带宽 $32 \times 4 = 128$ 字节/周期！）。</p>
+<p>设单个 <code>double</code> 占据相邻的两个 32-bit Bank：<code>bank_lo = (2 * idx) % 32</code> 与 <code>bank_hi = (2 * idx + 1) % 32</code>。在一个半 Warp 内（$t \in \{0, \dots, 15\}$）：</p>
+<ol>
+<li>
+<p><strong>无填充 <code>double smemArray[32][32]</code></strong>：</p>
+<ul>
+<li><strong>沿行访问</strong>：<code>idx = c0 + t</code>，则 <code>2 * idx</code> 步长为 2 个 32-bit 字。16 个线程占据的 <code>(bank_lo, bank_hi)</code> 恰好无缝覆盖全部 32 个 Bank（线程 $t$ 占 Bank $2t$ 与 $2t+1$）——<strong>0 冲突</strong>！</li>
+<li><strong>沿列访问</strong>：<code>idx = 32 * t + c</code>，则 <code>2 * idx = 64 * t + 2c</code>，所有 16 个线程的 <code>bank_lo</code> 全部命中 Bank $(2c \bmod 32)$、<code>bank_hi</code> 全部命中 Bank $((2c+1) \bmod 32)$ —— 触发 <strong>16 路 Bank Conflict</strong>（整条 Warp 拆成两个半 Warp，各串行 16 周期，等效总耗时为无冲突时的 16 倍）！</li>
+</ul>
+</li>
+<li>
+<p><strong>加 <code>+1</code> 填充 <code>double smemArray[32][33]</code></strong>：</p>
+<ul>
+<li><strong>沿列访问</strong>：<code>idx = 33 * t + c</code>，于是线程 $t \in \{0, \dots, 15\}$ 占用的两个 Bank 编号为：
+\[\text{bank\_lo}(t) = (66t + 2c) \bmod 32 = (2t + 2c) \bmod 32\]
+\[\text{bank\_hi}(t) = (66t + 2c + 1) \bmod 32 = (2t + 2c + 1) \bmod 32\]</li>
+<li>随着 $t$ 取遍 $0 \dots 15$，$2t \bmod 32$ 恰好遍历全部 16 个偶数偏移，加上相邻的 $+1$ 恰好无重叠地覆盖全部 32 个 Bank！</li>
+<li><strong>结论</strong>：对于 <code>double</code>（64-bit），<code>+1</code> 元素填充（增加 8 字节）依然能完美实现沿行与沿列 <strong>0 Bank Conflict</strong>！</li>
+</ul>
+</li>
+</ol>
+<p><strong>延伸警惕</strong>：若元素变为 <code>float4</code>（16 字节 / 4 个 32-bit 字），每四分之一 Warp（8 线程）单周期占满 32 个 Bank，此时 <code>double</code> / <code>float</code> 的 <code>+1</code> 列填充若破坏 16 字节对齐会导致编译器拆分向量指令，而 <code>float4[32][33]</code> 则满足 $4 \times 33 \equiv 4 \pmod{32}$，对 8 线程依然保持无冲突（$4t$ 遍历 8 组 4-Bank 块）且天然 16 字节对齐！</p>
+</div></details>
+<details class="problem-details"><summary>自测题 3：Blackwell sm_100 四重约束占用率与 --maxrregcount 悬崖点推导</summary><div class="details-body"><p><strong>题目</strong>：根据表 2 中计算能力 10.0（<code>sm_100</code>）的 SM 硬件规格：</p>
+<ul>
+<li><code>maxBlocksPerMultiProcessor</code> $= 32$</li>
+<li><code>maxThreadsPerMultiProcessor</code> $= 2048$（即 $W_{\max} = 64$ Warps）</li>
+<li><code>regsPerMultiprocessor</code> $= 65536$（按每 Warp 256 个寄存器粒度向上对齐分配）</li>
+<li><code>sharedMemPerMultiprocessor</code> $= 233472\text{ B}$（228 KB）</li>
+</ul>
+<p>现有一个核函数以 <code>blockDim.x = 256</code>（8 Warps/Block）启动，通过 <code>nvcc --resource-usage</code> 测得每线程占用 $r = 72$ 个寄存器，每块使用 $S_{\text{blk}} = 49152\text{ B}$（48 KB）共享内存。</p>
+<ol>
+<li>请计算当前 SM 上可并发驻留的线程块数 $B_{\text{SM}}$、瓶颈资源项以及理论占用率；</li>
+<li>若希望通过 <code>--maxrregcount</code> 将占用率提升一档（突破寄存器瓶颈，直到撞上下一个硬件瓶颈），<code>--maxrregcount</code> 最大可设为多少？提升后的理论占用率是多少？</li>
+</ol>
+<p><strong>完整推导与答案</strong>：</p>
+<p><strong>第 1 问：当前四重约束逐项核算</strong></p>
+<ol>
+<li><strong>线程块数上限</strong>：$B_1 = 32$。</li>
+<li><strong>线程数上限</strong>：$B_2 = \lfloor 2048 / 256 \rfloor = 8$ 块。</li>
+<li><strong>共享内存上限</strong>：$B_3 = \lfloor 233472 / 49152 \rfloor = \lfloor 4.75 \rfloor = 4$ 块。</li>
+<li><strong>寄存器上限（注意 256 寄存器/Warp 对齐粒度！）</strong>：
+<ul>
+<li>每 Warp 原始需求：$32 \times 72 = 2304$ 个寄存器。</li>
+<li>向上对齐到 256 的倍数：$\lceil 2304 / 256 \rceil \times 256 = 9 \times 256 = 2304$（恰好整除）。</li>
+<li>每块寄存器需求：$R_{\text{blk}} = 8 \text{ Warps} \times 2304 = 18432$ 个寄存器。</li>
+<li>寄存器允许的块数：$B_4 = \lfloor 65536 / 18432 \rfloor = \lfloor 3.555 \rfloor = 3$ 块。</li>
+</ul>
+</li>
+</ol>
+<p>取四者最小值：
+\[B_{\text{SM}} = \min(32, 8, 4, 3) = 3 \text{ Blocks/SM}\]
+当前瓶颈为<strong>寄存器</strong>，理论占用率为：
+\[\text{Occupancy} = \frac{3 \times 8}{64} = \frac{24}{64} = 37.5\%\]</p>
+<p><strong>第 2 问：求解 <code>--maxrregcount</code> 悬崖阈值</strong></p>
+<ul>
+<li>观察 $B_1=32, B_2=8, B_3=4$，下一个紧邻的瓶颈是共享内存 $B_3 = 4$ 块（因此我们最多只需让 $B_4 \ge 4$；即便把寄存器压到支持 5 块，也会被共享内存死死卡在 4 块）。</li>
+<li>要使 $B_4 \ge 4$，单个线程块消耗的寄存器必须满足：
+\[R_{\text{blk}} = 8 \cdot R_{\text{warp}} \le \frac{65536}{4} = 16384 \implies R_{\text{warp}} \le 2048\]</li>
+<li>2048 恰好是 256 的整数倍（$8 \times 256 = 2048$），反推每线程最大寄存器数：
+\[r_{\max} = \left\lfloor \frac{2048}{32} \right\rfloor = 64\]</li>
+<li><strong>结论</strong>：将编译选项设为 <code>--maxrregcount=64</code>（仅压缩 8 个寄存器），即可使每 SM 驻留块数从 3 跃升至 4，理论占用率从 <strong>$37.5\%$ 跃升至 $\frac{4 \times 8}{64} = 50.0\%$</strong>（并发线程提升 $33.3\%$），同时又不会因为过度压低寄存器（如压到 48）而徒增无效溢出——因为 48 KB 共享内存已将上限锁死在 4 块。</li>
+</ul>
+</div></details>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../02-02-intro-to-cuda-python/"><span class="pager-dir">← 上一节 (2.2)</span><span class="pager-title">2.2 CUDA Python 入门</span></a>
+        <a class="pager-card next" href="../02-04-writing-tile-kernels/"><span class="pager-dir">下一节 (2.4) →</span><span class="pager-title">2.4 编写 Tile 内核</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#1-全栈视角simt-核函数面临的四大硬件瓶颈">1. 全栈视角：SIMT 核函数面临的四大硬件瓶颈</a></li><li class="toc-h2"><a href="#2-线程线性化warp-分歧与独立线程调度its">2. 线程线性化、Warp 分歧与独立线程调度（ITS）</a></li><li class="toc-h3"><a href="#21-多维线程块到-warp-的精确线性化映射">2.1 多维线程块到 Warp 的精确线性化映射</a></li><li class="toc-h3"><a href="#22-warp-分歧开销与独立线程调度its演进">2.2 Warp 分歧开销与独立线程调度（ITS）演进</a></li><li class="toc-h3"><a href="#23-syncthreads-的硬件语义与死锁陷阱">2.3 __syncthreads() 的硬件语义与死锁陷阱</a></li><li class="toc-h2"><a href="#3-sm-硬件微架构与六层内存空间全景">3. SM 硬件微架构与六层内存空间全景</a></li><li class="toc-h2"><a href="#4-32b128b-全局内存合并sector-coalescing数学推导">4. 32B/128B 全局内存合并（Sector Coalescing）数学推导</a></li><li class="toc-h3"><a href="#41-sector-事务计数模型与总线利用率">4.1 Sector 事务计数模型与总线利用率</a></li><li class="toc-h3"><a href="#42-矩阵转置中的合并访存演进与代码细节剖析">4.2 矩阵转置中的合并访存演进与代码细节剖析</a></li><li class="toc-h2"><a href="#5-32-bank-共享内存冲突定理gcds32-与-1-padding-证明">5. 32-Bank 共享内存冲突定理（$\gcd(s,32)$ 与 +1 Padding 证明）</a></li><li class="toc-h3"><a href="#51-存储体映射与-gcds-32-冲突阶数定理">5.1 存储体映射与 $\gcd(s, 32)$ 冲突阶数定理</a></li><li class="toc-h3"><a href="#52-为什么-1-padding-能彻底消除矩阵转置的-32-路冲突">5.2 为什么 +1 Padding 能彻底消除矩阵转置的 32 路冲突？</a></li><li class="toc-h2"><a href="#6-grid-stride-loop-模式消除波尾量化与实现寄存器复用">6. Grid-Stride Loop 模式：消除波尾量化与实现寄存器复用</a></li><li class="toc-h2"><a href="#7-sm-占用率occupancy四重硬件约束与交互模拟">7. SM 占用率（Occupancy）四重硬件约束与交互模拟</a></li><li class="toc-h2"><a href="#8-深度推导与工程自测题">8. 深度推导与工程自测题</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../../assets/app.js"></script>
+  <script src="../../assets/widgets.js"></script>
+</body>
+</html>

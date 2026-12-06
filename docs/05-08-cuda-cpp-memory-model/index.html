@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>5.8 CUDA C++ 内存一致性模型（Memory Model） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="弱序内存模型、Scoped Synchronization、Happens-Before 偏序与 Data-Race-Free 契约" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/05-08-cuda-cpp-memory-model/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link active" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">5.8 · 完整译文版</div>
+        <h1 class="chapter-title">5.8 CUDA C++ 内存一致性模型（Memory Model）</h1>
+        <p class="chapter-subtitle">弱序内存模型、Scoped Synchronization、Happens-Before 偏序与 Data-Race-Free 契约</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/05-08-cuda-cpp-memory-model/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>标准 C++ 呈现了一种理想化视图：即线程间的同步开销是均匀且低廉的。</p>
+<p>CUDA C++ 则截然不同：随着线程在硬件拓扑上距离变远，线程间的同步开销会显著增长。在同一个线程块（Thread Block）内的线程之间，同步开销非常低；而在跨越多块 GPU 与 CPU 的整个系统中任意线程之间，同步开销则非常高昂。</p>
+<p>为了刻画这种非均匀且并不总是低廉的线程同步开销，CUDA C++ 在 <code>cuda::</code> 命名空间中通过<strong>线程作用域（Thread Scopes）</strong>扩展了标准 C++ 的内存模型与并发设施，并在默认情况下完整保留了标准 C++ 的语法与语义。</p>
+<h2 id="581-线程作用域thread-scopes">5.8.1 线程作用域（Thread Scopes）</h2>
+<p><strong>线程作用域（Thread Scope）</strong>指定了哪些线程可以使用诸如 <code>cuda::atomic</code> 或 <code>cuda::barrier</code> 等同步原语彼此进行同步。</p>
+<pre><code class="hljs language-cpp"><span class="hljs-keyword">namespace</span> cuda {
+
+<span class="hljs-keyword">enum</span> <span class="hljs-title class_">thread_scope</span> {
+  thread_scope_system,
+  thread_scope_device,
+  thread_scope_block,
+  thread_scope_thread
+};
+
+}  <span class="hljs-comment">// namespace cuda</span>
+</code></pre>
+<h3 id="5811-作用域关系scope-relationships">5.8.1.1 作用域关系（Scope Relationships）</h3>
+<p>程序中的每个线程都通过一种或多种线程作用域关系与程序中的其他线程相关联：</p>
+<ul>
+<li>系统中的每个线程都通过<strong>系统（<em>system</em>）</strong>线程作用域与系统中的其他所有线程相关联：<code>cuda::thread_scope_system</code>。</li>
+<li>每个 GPU 线程都通过<strong>设备（<em>device</em>）</strong>线程作用域与位于同一 CUDA 设备且处于同一内存同步域（Memory Synchronization Domain）内的其他所有 GPU 线程相关联：<code>cuda::thread_scope_device</code>。</li>
+<li>每个 GPU 线程都通过<strong>线程块（<em>block</em>）</strong>线程作用域与位于同一 CUDA 线程块内的其他所有 GPU 线程相关联：<code>cuda::thread_scope_block</code>。</li>
+<li>每个线程都通过<strong>线程（<em>thread</em>）</strong>线程作用域与自身相关联：<code>cuda::thread_scope_thread</code>。</li>
+</ul>
+<h2 id="582-同步原语synchronization-primitives">5.8.2 同步原语（Synchronization Primitives）</h2>
+<p>命名空间 <code>std::</code> 与 <code>cuda::std::</code> 中的类型，与命名空间 <code>cuda::</code> 中以 <code>cuda::thread_scope_system</code> 作用域实例化的对应类型具有完全相同的行为。</p>
+<h2 id="583-原子性atomicity">5.8.3 原子性（Atomicity）</h2>
+<p>一个原子操作在其指定的作用域上是原子的（Atomic），当且仅当满足以下任一条件：</p>
+<ul>
+<li>它指定了除 <code>cuda::thread_scope_system</code> 之外的其他作用域，<strong>或者</strong></li>
+<li>它指定的作用域为 <code>cuda::thread_scope_system</code>，<strong>且</strong>满足以下任一子条件：
+<ul>
+<li>该操作作用于系统分配内存（System Allocated Memory）中的对象，且 <code>pageableMemoryAccess</code> 为 <code>1</code> <code>[0,1]</code>，<strong>或者</strong></li>
+<li>该操作作用于托管内存（Managed Memory）中的对象，且 <code>concurrentManagedAccess</code> 为 <code>1</code> <code>[1]</code>，<strong>或者</strong></li>
+<li>该操作作用于映射内存（Mapped Memory）中的对象，且 <code>hostNativeAtomicSupported</code> 为 <code>1</code>，<strong>或者</strong></li>
+<li>该操作是一次加载（Load）或存储（Store）操作，作用于映射内存中自然对齐（Naturally-Aligned）且大小为 <code>1</code>、<code>2</code>、<code>4</code>、<code>8</code> 或 <code>16</code> 字节的对象 <code>[2]</code>，<strong>或者</strong></li>
+<li>该操作作用于 GPU 内存中的对象，仅由 GPU 线程访问，<strong>且</strong>满足以下任一项：
+<ul>
+<li>每个发起访问的源设备 <code>srcDev</code> 与对象所在的目标 GPU <code>dstDev</code> 之间，调用 <code>cudaDeviceGetP2PAttribute(&amp;val, cudaDevP2PAttrNativeAtomicSupported, srcDev, dstDev)</code> 得到的 <code>val</code> 为 <code>1</code> <code>[1]</code>，<strong>或者</strong></li>
+<li>仅有来自单个 GPU 的 GPU 线程并发访问该对象。</li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+<blockquote>
+<p><strong>注（Note）</strong></p>
+<ul>
+<li><code>[0]</code> 如果 <code>PageableMemoryAccessUsesHostPagetables</code> 为 <code>0</code>，则对内存映射文件（Memory Mapped File）或 <code>hugetlbfs</code> 分配区域的原子操作不具备原子性。</li>
+<li><code>[1]</code> 在上述情形下，系统作用域张量归约操作（System-Scope Tensor Reduction Operations）仅在 <code>hostNativeAtomicSupported</code> 为 <code>1</code> 时才在系统作用域上具备原子性。系统作用域张量归约操作包括 PTX <code>{multimem.}cp.reduce.async.bulk.tensor.relaxed.sys</code> 指令族，以及将其暴露给 C++ 的 API（例如 <code>cuda::ptx::cp_reduce_async_bulk_tensor</code>）。</li>
+<li><code>[2]</code> 如果 <code>hostNativeAtomicSupported</code> 为 <code>0</code>，则作用于系统分配内存或映射内存中自然对齐的 16 字节宽对象的系统作用域原子加载或存储操作需要底层系统硬件支持。NVIDIA 尚未发现缺乏此支持的系统，且目前不存在用于检测此类系统的 CUDA API 查询接口。</li>
+</ul>
+</blockquote>
+<p>关于系统分配内存、托管内存、映射内存、CPU 内存及 GPU 内存的更多信息，请参阅本指南的相关章节。</p>
+<h2 id="584-数据竞争data-races">5.8.4 数据竞争（Data Races）</h2>
+<p>对 ISO/IEC IS 14882（C++ 标准）的 <code>intro.races</code> 第 21 段作如下修订：</p>
+<blockquote>
+<p>如果一次程序执行包含两个潜在并发的冲突动作（Potentially Concurrent Conflicting Actions），其中至少有一个在<strong>包含执行另一操作的线程的作用域上</strong>不是原子的，且两者之间不存在先行发生（Happens Before）关系，则该程序执行包含数据竞争（Data Race）——下文所述的信号处理程序特殊情形除外。任何此类数据竞争都会导致未定义行为（Undefined Behavior）。[…]</p>
+</blockquote>
+<p>对 ISO/IEC IS 14882（C++ 标准）的 <code>thread.barrier.class</code> 第 4 段作如下修订：</p>
+<blockquote>
+<ol start="4">
+<li>对 <code>barrier</code> 成员函数（析构函数除外）的并发调用不会引入数据竞争，<strong>其效果如同它们是原子操作一样</strong>。[…]</li>
+</ol>
+</blockquote>
+<p>对 ISO/IEC IS 14882（C++ 标准）的 <code>thread.latch.class</code> 第 2 段作如下修订：</p>
+<blockquote>
+<ol start="2">
+<li>对 <code>latch</code> 成员函数（析构函数除外）的并发调用不会引入数据竞争，<strong>其效果如同它们是原子操作一样</strong>。[…]</li>
+</ol>
+</blockquote>
+<p>对 ISO/IEC IS 14882（C++ 标准）的 <code>thread.sema.cnt</code> 第 3 段作如下修订：</p>
+<blockquote>
+<ol start="3">
+<li>对 <code>counting_semaphore</code> 成员函数（析构函数除外）的并发调用不会引入数据竞争，<strong>其效果如同它们是原子操作一样</strong>。</li>
+</ol>
+</blockquote>
+<p>对 ISO/IEC IS 14882（C++ 标准）的 <code>thread.stoptoken.intro</code> 第 5 段作如下修订：</p>
+<blockquote>
+<p>对函数 <code>request_stop</code>、<code>stop_requested</code> 与 <code>stop_possible</code> 的调用不会引入数据竞争，<strong>其效果如同它们是原子操作一样</strong>。[…]</p>
+</blockquote>
+<p>对 ISO/IEC IS 14882（C++ 标准）的 <code>atomics.fences</code> 第 2 至第 4 段作如下修订：</p>
+<blockquote>
+<p>一个释放栅栏（Release Fence）$A$ 与一个获取栅栏（Acquire Fence）$B$ 构成同步于（Synchronizes With）关系，当且仅当存在作用于某个原子对象 $M$ 的原子操作 $X$ 与 $Y$，使得 $A$ 按顺序先于（Sequenced Before）$X$，$X$ 修改了 $M$，$Y$ 按顺序先于 $B$，且 $Y$ 读取了 $X$ 写入的值，或读取了当假定 $X$ 为释放操作时以 $X$ 为首的假想释放序列（Hypothetical Release Sequence）中任一副作用写入的值，<strong>并且每个操作（$A$、$B$、$X$ 与 $Y$）所指定的作用域都包含执行其余每个操作的线程</strong>。</p>
+<p>一个释放栅栏 $A$ 与一个对原子对象 $M$ 执行获取操作（Acquire Operation）的原子操作 $B$ 构成同步于关系，当且仅当存在原子操作 $X$，使得 $A$ 按顺序先于 $X$，$X$ 修改了 $M$，且 $B$ 读取了 $X$ 写入的值，或读取了当假定 $X$ 为释放操作时以 $X$ 为首的假想释放序列中任一副作用写入的值，<strong>并且每个操作（$A$、$B$ 与 $X$）所指定的作用域都包含执行其余每个操作的线程</strong>。</p>
+<p>一个对原子对象 $M$ 执行释放操作（Release Operation）的原子操作 $A$ 与一个获取栅栏 $B$ 构成同步于关系，当且仅当存在作用于 $M$ 的某个原子操作 $X$，使得 $X$ 按顺序先于 $B$，且 $X$ 读取了 $A$ 写入的值，或读取了以 $A$ 为首的释放序列中任一副作用写入的值，<strong>并且每个操作（$A$、$B$ 与 $X$）所指定的作用域都包含执行其余每个操作的线程</strong>。</p>
+</blockquote>
+<h2 id="585-示例消息传递example-message-passing">5.8.5 示例：消息传递（Example: Message Passing）</h2>
+<p>下例展示了 Block <code>0</code> 中的一个线程如何通过标志变量 <code>f</code>，将写入变量 <code>x</code> 的消息传递给 Block <code>1</code> 中的一个线程：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>执行角色</th>
+<th>代码片段</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Initially（初始状态）</strong></td>
+<td><code>int x = 0, f = 0;</code></td>
+</tr>
+<tr>
+<td><strong>Thread 0 Block 0（生产者）</strong></td>
+<td>写入 <code>x = 42</code> 并以设备作用域释放写入 <code>flag</code></td>
+</tr>
+<tr>
+<td><strong>Thread 0 Block 1（消费者）</strong></td>
+<td>以设备作用域获取轮询 <code>flag</code> 后断言 <code>x == 42</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Initially</strong>：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-type">int</span> x = <span class="hljs-number">0</span>, f = <span class="hljs-number">0</span>;
+</code></pre>
+<p><strong>Thread 0 Block 0</strong>：</p>
+<pre><code class="hljs language-cpp">x = <span class="hljs-number">42</span>;
+<span class="hljs-function">cuda::atomic_ref&lt;<span class="hljs-type">int</span>, cuda::thread_scope_device&gt; <span class="hljs-title">flag</span><span class="hljs-params">(f)</span></span>;
+flag.<span class="hljs-built_in">store</span>(<span class="hljs-number">1</span>, memory_order_release);
+</code></pre>
+<p><strong>Thread 0 Block 1</strong>：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">cuda::atomic_ref&lt;<span class="hljs-type">int</span>, cuda::thread_scope_device&gt; <span class="hljs-title">flag</span><span class="hljs-params">(f)</span></span>;
+<span class="hljs-keyword">while</span>(flag.<span class="hljs-built_in">load</span>(memory_order_acquire) != <span class="hljs-number">1</span>);
+<span class="hljs-built_in">assert</span>(x == <span class="hljs-number">42</span>);
+</code></pre>
+<p>在上一示例的如下变体中，两个线程在缺乏有效同步的情况下并发访问了对象 <code>f</code>，从而导致了<strong>数据竞争（Data Race）</strong>并表现为<strong>未定义行为（Undefined Behavior）</strong>：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>执行角色</th>
+<th>代码片段</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Initially（初始状态）</strong></td>
+<td><code>int x = 0, f = 0;</code></td>
+</tr>
+<tr>
+<td><strong>Thread 0 Block 0（生产者）</strong></td>
+<td>使用过窄的 <code>thread_scope_block</code> 执行释放存储（UB）</td>
+</tr>
+<tr>
+<td><strong>Thread 0 Block 1（消费者）</strong></td>
+<td>使用 <code>thread_scope_device</code> 执行获取加载（UB）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Initially</strong>：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-type">int</span> x = <span class="hljs-number">0</span>, f = <span class="hljs-number">0</span>;
+</code></pre>
+<p><strong>Thread 0 Block 0</strong>：</p>
+<pre><code class="hljs language-cpp">x = <span class="hljs-number">42</span>;
+<span class="hljs-function">cuda::atomic_ref&lt;<span class="hljs-type">int</span>, cuda::thread_scope_block&gt; <span class="hljs-title">flag</span><span class="hljs-params">(f)</span></span>;
+flag.<span class="hljs-built_in">store</span>(<span class="hljs-number">1</span>, memory_order_release); <span class="hljs-comment">// UB: data race</span>
+</code></pre>
+<p><strong>Thread 0 Block 1</strong>：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">cuda::atomic_ref&lt;<span class="hljs-type">int</span>, cuda::thread_scope_device&gt; <span class="hljs-title">flag</span><span class="hljs-params">(f)</span></span>;
+<span class="hljs-keyword">while</span>(flag.<span class="hljs-built_in">load</span>(memory_order_acquire) != <span class="hljs-number">1</span>); <span class="hljs-comment">// UB: data race</span>
+<span class="hljs-built_in">assert</span>(x == <span class="hljs-number">42</span>);
+</code></pre>
+<p>尽管作用于 <code>f</code> 的两次内存操作——存储（Store）与加载（Load）——本身都是原子操作，但该存储操作的作用域是“线程块作用域（Block Scope）”。由于该存储由 Block 0 的 Thread 0 执行，其作用域仅包含 Block 0 中的其他所有线程。然而，执行加载操作的线程位于 Block 1，即它并未被 Block 0 所执行的存储操作的作用域所包含。这导致该存储与加载之间不再构成“原子”关系，从而引入了数据竞争。</p>
+<p>更多示例请参阅 PTX 内存一致性模型石蕊测试（PTX Memory Consistency Model Litmus Tests）。</p>
+<hr>
+<h2 id="586-扩展规范ptx-内存一致性模型完整语义参考">5.8.6 扩展规范：PTX 内存一致性模型完整语义参考</h2>
+<p>CUDA C++ 内存模型在底层直接映射到 <strong>PTX 内存一致性模型（PTX Memory Consistency Model）</strong>。为了完整衔接 5.8.1–5.8.5 节中的高层 C++ 规则与 Hopper/Blackwell 架构上的底层硬件行为，本节补充汇总 PTX 作用域扩展、<code>cuda::memory_order</code> 语义、形式化排序公理、代理排序（Proxy Ordering）以及 <code>volatile</code> 的严格语义边界。</p>
+<h3 id="5861-完整线程作用域层级含-cluster-作用域">5.8.6.1 完整线程作用域层级（含 Cluster 作用域）</h3>
+<p>自 PTX 7.8 与计算能力 9.0（Hopper）引入线程块簇（Thread Block Cluster）与分布式共享内存（DSMEM）起，PTX 与 <code>libcu++</code>（<code>cuda::thread_scope_cluster</code>）在 <code>block</code> 与 <code>device</code> 之间扩展了簇级作用域，形成五级完整作用域层级：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>CUDA C++ 作用域</th>
+<th>PTX 作用域限定符</th>
+<th>覆盖线程集合</th>
+<th>典型对应硬件一致性边界</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cuda::thread_scope_thread</code></td>
+<td>（仅单线程程序序）</td>
+<td>仅当前线程自身</td>
+<td>线程私有寄存器 / LSU 局部序</td>
+</tr>
+<tr>
+<td><code>cuda::thread_scope_block</code></td>
+<td><code>.cta</code></td>
+<td>同一线程块（CTA）内的全部线程</td>
+<td>单个 SM 的统一 L1 / 共享内存（SMEM）</td>
+</tr>
+<tr>
+<td><code>cuda::thread_scope_cluster</code>（CC 9.0+ / PTX 7.8+）</td>
+<td><code>.cluster</code></td>
+<td>同一线程块簇（Cluster）内的全部 CTA 线程</td>
+<td>GPC 内 SM 互联与分布式共享内存（DSMEM）</td>
+</tr>
+<tr>
+<td><code>cuda::thread_scope_device</code></td>
+<td><code>.gpu</code></td>
+<td>同一 CUDA 设备且同一内存同步域内的全部 GPU 线程</td>
+<td>全 GPU 共享统一 L2 缓存一致性点（PoC）</td>
+</tr>
+<tr>
+<td><code>cuda::thread_scope_system</code>（<code>std::</code> / <code>cuda::std::</code> 默认）</td>
+<td><code>.sys</code></td>
+<td>整个系统中全部 CPU 与 GPU 线程（含跨同步域）</td>
+<td>NVLink / PCIe / NVLink-C2C 系统互连与主机内存</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="5862-cudaatomic-与-cudamemoryorder-语义映射">5.8.6.2 <code>cuda::atomic</code> 与 <code>cuda::memory_order</code> 语义映射</h3>
+<p><code>cuda::atomic&lt;T, Scope&gt;</code> 与 <code>cuda::atomic_ref&lt;T, Scope&gt;</code> 支持标准 C++ 的内存序枚举（<code>cuda::memory_order</code>），在 PTX 层面映射到不同强度的内存访问修饰符与栅栏指令：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th><code>cuda::memory_order</code></th>
+<th>适用操作</th>
+<th>对应 PTX 语义与指令模式</th>
+<th>内存序保证</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>memory_order_relaxed</code></td>
+<td>Load / Store / RMW</td>
+<td><code>.relaxed.&lt;scope&gt;</code>（强操作，无释获取序）</td>
+<td>仅保证单地址原子性与一致性序（Coherence Order），不建立跨线程 <code>synchronizes-with</code> 关系</td>
+</tr>
+<tr>
+<td><code>memory_order_acquire</code></td>
+<td>Load / RMW / Fence</td>
+<td><code>.acquire.&lt;scope&gt;</code> 或 <code>fence.acquire.&lt;scope&gt;</code></td>
+<td>禁止该操作<strong>之后</strong>的读写被重排到该操作之前；与匹配的 Release 配对建立 <code>synchronizes-with</code></td>
+</tr>
+<tr>
+<td><code>memory_order_release</code></td>
+<td>Store / RMW / Fence</td>
+<td><code>.release.&lt;scope&gt;</code> 或 <code>fence.release.&lt;scope&gt;</code></td>
+<td>禁止该操作<strong>之前</strong>的读写被重排到该操作之后；使此前所有可见写入在目标作用域内对匹配 Acquire 可见</td>
+</tr>
+<tr>
+<td><code>memory_order_acq_rel</code></td>
+<td>RMW / Fence</td>
+<td><code>.acq_rel.&lt;scope&gt;</code> 或 <code>fence.acq_rel.&lt;scope&gt;</code></td>
+<td>同时具备 Acquire 与 Release 双向屏障语义</td>
+</tr>
+<tr>
+<td><code>memory_order_seq_cst</code></td>
+<td>Load / Store / RMW / Fence</td>
+<td><code>fence.sc.&lt;scope&gt;</code> + 强访存指令（PTX 无独立 <code>.sc</code> 访存后缀）</td>
+<td>在 <code>acq_rel</code> 基础上，为所有彼此作用域相互包含的 <code>seq_cst</code> 操作维护单一全局全序，禁止 Store-Load 重排</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>注</strong>：标准 C++ 中的 <code>memory_order_consume</code> 在 CUDA C++ 中与主流编译器一致，会被强化并等价降级实现为 <code>memory_order_acquire</code>。</p>
+</blockquote>
+<h3 id="5863-形式化公理happens-beforecoherence-order-与-cumulativity">5.8.6.3 形式化公理：Happens-Before、Coherence Order 与 Cumulativity</h3>
+<p>PTX 内存一致性模型通过以下核心偏序与全序公理定义合法的内存观测结果：</p>
+<ol>
+<li><strong>程序序（Program Order, $\xrightarrow{\text{po}}$）</strong>：同一线程内指令按控制流依次执行的顺序。</li>
+<li><strong>强操作与道德强关系（Strong &amp; Morally Strong Operations）</strong>：
+<ul>
+<li>普通非原子访问在 PTX 中为<strong>弱操作（Weak Operation，<code>.weak</code>）</strong>；显式带有 <code>.relaxed</code>、<code>.acquire</code>、<code>.release</code>、<code>.acq_rel</code> 修饰的访问与原子指令为<strong>强操作（Strong Operation）</strong>。</li>
+<li>两个作用于同一内存地址的操作 $A$ 与 $B$ 满足<strong>道德强（Morally Strong）</strong>关系，当且仅当二者均为强操作、位于同一内存代理（或经代理栅栏桥接），且<strong>二者的作用域相互包含对方的执行线程</strong>（即 $\text{scope}(A) \ni \text{thread}(B) \land \text{scope}(B) \ni \text{thread}(A)$）。若作用域不对称（如 5.8.5 节第二个示例），则不构成道德强关系，进而触发数据竞争。</li>
+</ul>
+</li>
+<li><strong>一致性序（Coherence Order, $\xrightarrow{\text{co}}$）</strong>：对任意单个内存地址的所有写入（及覆盖该地址的写操作），在道德强操作观测下存在严格全序；不允许出现读回旧值或写序环路（Coherence-WW / WR / RW / RR 公理）。</li>
+<li><strong>同步于与因果序（Synchronizes-With $\xrightarrow{\text{sw}}$ &amp; Causality Order / Happens-Before $\xrightarrow{\text{hb}}$）</strong>：
+<ul>
+<li>当道德强的 Release 操作（或经 Release Fence 修饰的强写）写入的值被道德强的 Acquire 操作（或经 Acquire Fence 修饰的强读）观测到时，建立 $A \xrightarrow{\text{sw}} B$。</li>
+<li><strong>因果序（Causality Order）</strong>是程序序（$\xrightarrow{\text{po}}$）与同步于关系（$\xrightarrow{\text{sw}}$）的传递闭包：若写入 $W$ 因果先于读取 $R$（$W \xrightarrow{\text{hb}} R$），则 $R$ 不得观测到一致性序上早于 $W$ 的旧值。</li>
+</ul>
+</li>
+<li><strong>累积性（Cumulativity）</strong>：
+<ul>
+<li>若线程 $T_1$ 写入 $x$ 并通过释放-获取与线程 $T_2$ 同步（例如在 <code>.gpu</code> 作用域内），随后线程 $T_2$ 又在更宽的作用域（例如 <code>.sys</code>）上与线程 $T_3$（如 CPU 线程）执行释放-获取同步，则 $T_2$ 的释放操作具有<strong>累积性</strong>：不仅确保 $T_2$ 自身写入对 $T_3$ 可见，也保证 $T_1$ 此前对 $T_2$ 已可见的写入 $x$ 传递性地对 $T_3$ 可见。</li>
+<li>自 CC 9.0 引入内存同步域（Memory Synchronization Domains，见 4.16 节）后，同一 GPU 上分属不同同步域的核函数之间的累积性不再由 <code>.gpu</code> 覆盖，必须使用 <code>.sys</code> 作用域栅栏维持。</li>
+</ul>
+</li>
+</ol>
+<h3 id="5864-代理排序proxy-ordering">5.8.6.4 代理排序（Proxy Ordering）</h3>
+<p>现代 GPU 硬件内部存在多条独立访问同一物理内存的硬件数据通路，PTX 内存模型将其抽象为不同的<strong>内存代理（Memory Proxy）</strong>：</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>代理类型（Proxy）</th>
+<th>涵盖的硬件路径与典型指令</th>
+<th>跨代理桥接栅栏（Proxy Fence）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>通用代理（Generic Proxy）</strong></td>
+<td>普通 <code>ld</code> / <code>st</code> / <code>atom</code> / <code>red</code>、LDGSTS（<code>cp.async</code>）、STAS/REDAS</td>
+<td>默认代理；其余代理需经专属代理栅栏与通用代理建立定序</td>
+</tr>
+<tr>
+<td><strong>异步代理（Async Proxy）</strong></td>
+<td>TMA 块异步传输（<code>cp.async.bulk.*</code>）、Hopper/Blackwell 异步张量核指令（<code>wgmma.mma_async.*</code>、<code>tcgen05.*</code>）</td>
+<td><code>fence.proxy.async</code>（<code>.shared::cta</code> / <code>.shared::cluster</code> / <code>.global</code>）；C++ 包装：<code>cuda::ptx::fence_proxy_async</code></td>
+</tr>
+<tr>
+<td><strong>张量映射代理（TensorMap Proxy）</strong></td>
+<td>TMA 指令读取全局内存中的 <code>CUtensorMap</code> 描述符</td>
+<td><code>fence.proxy.tensormap::generic.release.&lt;scope&gt;</code> 与 <code>.acquire.&lt;scope&gt;</code></td>
+</tr>
+<tr>
+<td><strong>纹理/表面代理（Texture / Surface Proxy）</strong></td>
+<td>纹理采样（<code>tex.*</code>）与表面读写（<code>suld.*</code> / <code>sust.*</code>）</td>
+<td><code>fence.proxy.texture</code> / <code>fence.proxy.surface</code></td>
+</tr>
+<tr>
+<td><strong>虚拟别名代理（Alias Proxy）</strong></td>
+<td>通过 <code>cuMemMap</code> 将同一物理分配映射到多个不同虚拟地址（见 4.18 节）</td>
+<td><code>fence.proxy.alias</code>（<code>cuda::ptx::fence_proxy_alias</code>）</td>
+</tr>
+<tr>
+<td><strong>计算织物代理（Fabric Proxy）</strong></td>
+<td>经计算织物传输引擎执行的远端 Put/Get（见 4.19 节）</td>
+<td><code>cuda::ptx::fence_proxy_generic_fabric_alias</code>（Release + Acquire）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>核心规则</strong>：同一代理内的普通内存序与栅栏（如 <code>__syncthreads()</code>、<code>cuda::atomic_thread_fence</code>）<strong>无法</strong>在两个不同代理的访问之间建立先行发生关系。例如，当线程通过通用代理向共享内存写入数据后，必须先执行 <code>fence.proxy.async.shared::cta</code>（再配合 CTA 同步），后续 TMA（异步代理）才能保证读到最新写入的数据；反之，在普通存储初始化全局内存后改用 TMA 异步存储覆盖同一区域时，也必须通过 <code>fence.proxy.async.global</code> 阻止跨代理写写重排。</p>
+<h3 id="5865-volatile-限定符语义">5.8.6.5 <code>volatile</code> 限定符语义</h3>
+<p>在 CUDA C++ 中，保留 <code>volatile</code> 关键字仅用于兼容 ISO C++，其在 GPU 并发编程中具有严格的局限性（详见 5.3.10.4.3 节）：</p>
+<ol>
+<li><strong>非原子且无内存序保证</strong>：对 <code>volatile</code> 对象的读写不是原子操作，会编译为一条或多条 <code>ld.volatile</code> / <code>st.volatile</code> 指令；这些指令<strong>不保证</strong>内存操作的相对顺序（不提供 <code>release</code>/<code>acquire</code> 语义，无法阻止周围普通读写与其发生重排），也<strong>不保证</strong>硬件实际执行的访存次数与 PTX 指令数一致。</li>
+<li><strong>禁止用于线程间同步</strong>：在 CUDA C++ 内存模型下，使用 <code>volatile</code> 进行跨线程/跨线程块同步会构成数据竞争（未定义行为）；而且 <code>ld.volatile</code>/<code>st.volatile</code> 往往强制绕过 L1 缓存直达更高层级，性能反而不如精确限定作用域的 <code>cuda::atomic</code> / <code>cuda::atomic_ref</code>。</li>
+<li><strong>禁止用于 MMIO</strong>：由于不保证访存次数严格守恒，内存映射 I/O（MMIO）寄存器访问应使用内联 PTX 的 <code>ld.relaxed.mmio.sys</code> / <code>st.relaxed.mmio.sys</code> 指令，而非 <code>volatile</code>。</li>
+</ol>
+<p>跨线程消息传递应始终使用带显式作用域与内存序的原子原语（例如 <code>cuda::atomic_ref&lt;int, cuda::thread_scope_device&gt;</code> 配合 <code>memory_order_release</code> / <code>memory_order_acquire</code>，参见 5.8.5 节）。</p>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../05-07-device-callable-apis/"><span class="pager-dir">← 上一节 (5.7)</span><span class="pager-title">5.7 设备端 API 与内建函数</span></a>
+        <a class="pager-card next" href="../05-09-cuda-cpp-execution-model/"><span class="pager-dir">下一节 (5.9) →</span><span class="pager-title">5.9 CUDA C++ 执行模型</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#581-线程作用域thread-scopes">5.8.1 线程作用域（Thread Scopes）</a></li><li class="toc-h3"><a href="#5811-作用域关系scope-relationships">5.8.1.1 作用域关系（Scope Relationships）</a></li><li class="toc-h2"><a href="#582-同步原语synchronization-primitives">5.8.2 同步原语（Synchronization Primitives）</a></li><li class="toc-h2"><a href="#583-原子性atomicity">5.8.3 原子性（Atomicity）</a></li><li class="toc-h2"><a href="#584-数据竞争data-races">5.8.4 数据竞争（Data Races）</a></li><li class="toc-h2"><a href="#585-示例消息传递example-message-passing">5.8.5 示例：消息传递（Example: Message Passing）</a></li><li class="toc-h2"><a href="#586-扩展规范ptx-内存一致性模型完整语义参考">5.8.6 扩展规范：PTX 内存一致性模型完整语义参考</a></li><li class="toc-h3"><a href="#5861-完整线程作用域层级含-cluster-作用域">5.8.6.1 完整线程作用域层级（含 Cluster 作用域）</a></li><li class="toc-h3"><a href="#5862-cudaatomic-与-cudamemoryorder-语义映射">5.8.6.2 cuda::atomic 与 cuda::memory_order 语义映射</a></li><li class="toc-h3"><a href="#5863-形式化公理happens-beforecoherence-order-与-cumulativity">5.8.6.3 形式化公理：Happens-Before、Coherence Order 与 Cumulativity</a></li><li class="toc-h3"><a href="#5864-代理排序proxy-ordering">5.8.6.4 代理排序（Proxy Ordering）</a></li><li class="toc-h3"><a href="#5865-volatile-限定符语义">5.8.6.5 volatile 限定符语义</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>

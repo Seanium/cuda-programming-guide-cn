@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NVIDIA CUDA Programming Guide（新版中文双版本） · 交互精学版 · CUDA Programming Guide</title>
+  <meta name="description" content="基于 NVIDIA 全新重构版官方指南：逐页展开全部 47 篇独立章节（Part 1–5），双版本共 96 页与 69 张官方架构图" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="./index.html">CUDA Guide<span>交互精学版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="./index.html" class="active">交互精学版</a>
+        <a href="../index.html" class="">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link active" href="./index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="./01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="./01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="./01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="./02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="./02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="./02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="./02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="./02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link" href="./02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="./02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="./03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="./03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="./03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="./03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="./03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="./04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="./04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="./04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="./04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="./04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="./04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="./04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="./04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="./04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="./04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="./04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="./04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="./04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="./04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="./04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="./04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="./04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="./04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="./04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="./04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="./04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="./04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="./04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="./05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="./05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="./05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="./05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="./05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="./05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="./05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="./05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="./05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">Overview · 交互精学版</div>
+        <h1 class="chapter-title">NVIDIA CUDA Programming Guide（新版中文双版本）</h1>
+        <p class="chapter-subtitle">基于 NVIDIA 全新重构版官方指南：逐页展开全部 47 篇独立章节（Part 1–5），双版本共 96 页与 69 张官方架构图</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../index.html">切换至完整译文版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>欢迎进入 <strong>NVIDIA CUDA Programming Guide（Modern Edition）交互精学版</strong>。本版本专为希望从“会调库/写通内核”跃迁至“<strong>硬件微架构级性能调优与大规模 GPU 系统工程</strong>”的开发者打造：在覆盖官方新版指南全部 <strong>5 大部分、47 篇独立章节</strong> 的基础上，逐章补充公式展开、微架构流水线 ASCII 图解、交互式硬件参数模拟器与生产级排障自测题；如需逐字核对官方原文，可随时点击右上角切换至 <a href="../index.html">完整译文版</a>。</p>
+<div class="guide-hero-grid">
+  <div class="guide-card accent-blue">
+    <div class="guide-card-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+    <p>建立吞吐量导向微架构、异构主机/设备协同、SIMT 与 Tile 双编程范式及平台软件栈全景心智模型。<br /><a href="./01-01-introduction/">进入 1.1 →</a></p>
+  </div>
+  <div class="guide-card accent-green">
+    <div class="guide-card-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+    <p>掌握 C++ / Python 双栈开发、SIMT 合并访存与 SMEM 分块、CUDA Tile 块级抽象、异步流重叠、统一内存与 NVCC PTX/SASS 工具链。<br /><a href="./02-01-intro-to-cuda-cpp/">进入 2.1 →</a></p>
+  </div>
+  <div class="guide-card accent-amber">
+    <div class="guide-card-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+    <p>深入主机端高级调度、Thread Block Clusters / DSMEM 集群编程、Driver API 底层模块控制与多卡 NVLink/P2P 拓扑。<br /><a href="./03-01-advanced-host-programming/">进入 3.1 →</a></p>
+  </div>
+  <div class="guide-card accent-red">
+    <div class="guide-card-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+    <p>23 项现代硬件与运行时特性深潜：Graphs、TMA、mbarrier、PDL、CLC、Green Contexts、L2 持久化、VMM、NVLink Fabric 与 EGM。<br /><a href="./04-01-unified-memory/">进入 4.1 →</a></p>
+  </div>
+  <div class="guide-card accent-blue">
+    <div class="guide-card-title">Part 5 · 技术附录（5.1–5.9）</div>
+    <p>从 sm_75 到 Blackwell sm_100/120 的全规格硬件上限表、环境变量、C++11–23 边界、IEEE 754 ULP 精度与形式化弱序内存/执行模型。<br /><a href="./05-01-compute-capabilities/">进入 5.1 →</a></p>
+  </div>
+</div>
+<h2 id="cuda-全栈架构与硬件执行全景">CUDA 全栈架构与硬件执行全景</h2>
+<p>理解现代 CUDA 性能工程的第一性原理，在于把上层代码中的每一行语句都精确映射到<strong>编译产物、运行时队列、SM 调度器与各级存储控制器</strong>上。下图浓缩了从用户代码到物理硅片的全栈数据流与控制流，并标注了各层对应的核心章节：</p>
+<pre><code class="hljs language-text">┌──────────────────────────────────────────────────────────────────────────────┐
+│ Layer 1 · 编程范式与语言前端 [Part 1.2, 2.1–2.4, 5.3–5.4]                     │
+│   CUDA C++ / CUDA Python (cuda.core / Numba / CuPy) / libcu++ / Cooperative  │
+│   ├─ SIMT 线程级抽象：Grid -&gt; Cluster -&gt; Thread Block (CTA) -&gt; Warp -&gt; Lane   │
+│   └─ CUDA Tile 块级抽象：Tensor Tile Space -&gt; 编译器自动布局/Swizzle/张量核    │
+└───────────────────────────────────────┬──────────────────────────────────────┘
+                                        ▼
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ Layer 2 · 编译与二进制虚拟化工具链 [Part 2.7, 3.3, 4.9, 5.5]                  │
+│   NVCC / NVRTC (离线 &amp; 运行时编译)                                            │
+│   ├─ 虚拟 ISA：PTX (compute_80 / compute_90 / compute_100) -&gt; 向前兼容 JIT    │
+│   └─ 目标机器码：SASS (sm_80 / sm_90a / sm_100) -&gt; Fatbin + Lazy Loading      │
+└───────────────────────────────────────┬──────────────────────────────────────┘
+                                        ▼
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ Layer 3 · 主机/设备运行时调度层 [Part 2.5, 3.1, 3.3, 4.2, 4.3, 4.7]           │
+│   CUDA Runtime API  &lt;──互操作──&gt;  CUDA Driver API (CUcontext / CUmodule)     │
+│   ├─ 执行通道：Streams / Events / CUDA Graphs (Stream Capture &amp; Device Launch)│
+│   ├─ 资源切分：Green Contexts (SM 分区隔离) / Locality Domains / Stream Alloc │
+│   └─ 核间协同：Programmatic Dependent Launch (PDL) / Dynamic Parallelism      │
+└───────────────────────────────────────┬──────────────────────────────────────┘
+                                        ▼
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ Layer 4 · GPU 片上计算微架构 [Part 1.2, 3.2, 4.11–4.14, 5.1, 5.8–5.9]        │
+│   GPC (Graphics Processing Cluster) ── 硬件级 Cluster 调度与 CLC 工作窃取      │
+│   └─ SM (Streaming Multiprocessor) × N                                       │
+│       ├─ Warp Scheduler (4×/SM) + Independent Thread Scheduling (ITS)        │
+│       ├─ 计算管线：FP32/INT32/FP64/SFU + Tensor Core (WGMMA / TCGEN05)       │
+│       ├─ 异步引擎：TMA (1D–5D Tensor Copy &amp; Multicast) + 硬件 mbarrier        │
+│       └─ 片上高速存储：Register File (64K×32b/SM) + Unified L1/SMEM (≤228KB) │
+└───────────────────────────────────────┬──────────────────────────────────────┘
+                                        ▼
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ Layer 5 · 多级存储与跨节点互联体系 [Part 2.6, 3.4, 4.1, 4.15–4.20]            │
+│   Registers (~1 cyc) -&gt; Shared Memory (~25 cyc) -&gt; DSMEM (SM-to-SM, sm_90+)  │
+│   -&gt; L2 Cache (含持久化窗口 ~200 cyc) -&gt; HBM3/HBM3e (~500 cyc, 2–8 TB/s)      │
+│   -&gt; PCIe / NVLink / NVSwitch / Compute Fabric (IMEX) / Unified &amp; EGM 内存池  │
+└──────────────────────────────────────────────────────────────────────────────┘
+</code></pre>
+<p>从物理硬件拓扑上看，CUDA 程序在 CPU（Host）与 GPU（Device）构成的双内存域或一致性内存域上并发推进；而在 Hopper（<code>sm_90</code>）与 Blackwell（<code>sm_100</code>）架构中，硬件在 Thread Block 之上正式引入 <strong>Thread Block Cluster</strong> 层级，使同 Cluster 内分布在不同 SM 上的多个 CTA 被同步调度至同一个 GPC 内，直接经由高速 SM-to-SM 网络读写彼此的 Distributed Shared Memory（DSMEM），彻底打破了传统 CUDA“块间通信必须绕行全局显存”的物理墙。</p>
+<figure class="book-figure"><img src="../assets/images/gpu-cpu-system-diagram.png" alt="CUDA 编程模型视角下的异构 CPU/GPU 系统架构：Host、PCIe/NVLink 互连、GPC、SM 与设备显存协同工作" loading="lazy" /><figcaption>CUDA 编程模型视角下的异构 CPU/GPU 系统架构：Host、PCIe/NVLink 互连、GPC、SM 与设备显存协同工作</figcaption></figure>
+<figure class="book-figure"><img src="../assets/images/grid-of-clusters.png" alt="Grid of Clusters 分层模型：相邻 Thread Block 组成 Cluster 并同驻单个 GPC，开启跨 SM 硬件同步与 DSMEM 访存" loading="lazy" /><figcaption>Grid of Clusters 分层模型：相邻 Thread Block 组成 Cluster 并同驻单个 GPC，开启跨 SM 硬件同步与 DSMEM 访存</figcaption></figure>
+<h2 id="交互实验室cuda-多级存储体系与定量性能边界">交互实验室：CUDA 多级存储体系与定量性能边界</h2>
+<p>在编写或优化任何 CUDA 内核之前，必须对各级存储的<strong>硬件作用域、访问延迟、带宽量级与编程接口</strong>建立精确的定量直觉。点击下方交互式存储层级面板切换观察从寄存器到跨节点统一内存的完整硬件特性：</p>
+<div data-widget="cuda-memory-hierarchy"></div>
+<p>将上述存储层级转化为可计算的工程优化指标，核心依赖三条贯穿全书的定量硬件准则：</p>
+<ol>
+<li><strong>Roofline 算术强度拐点（Arithmetic Intensity Ridge Point）</strong>：设硬件峰值算力为 $P_{\text{peak}}$（FLOP/s），显存有效带宽为 $B_{\text{mem}}$（Byte/s），内核的算术强度为 $I = \frac{\text{总浮点运算量}}{\text{全局显存读写字节数}}$（FLOP/Byte），则可达到的性能上界为：
+\[P_{\text{achievable}} = \min\!\Big(P_{\text{peak}},\; I \times B_{\text{mem}}\Big), \qquad I_{\text{ridge}} = \frac{P_{\text{peak}}}{B_{\text{mem}}}\]
+当 $I < I_{\text{ridge}}$ 时内核处于 <strong>Memory-Bound（访存受限）</strong>，必须通过合并访存（<a href="./02-03-writing-cuda-kernels/">2.3</a>）、Shared Memory / DSMEM 分块复用（<a href="./03-02-advanced-kernel-programming/">3.2</a>）或 L2 持久化缓存（<a href="./04-15-l2-cache-control/">4.15</a>）降低 HBM 流量；当 $I \ge I_{\text{ridge}}$ 时才进入 <strong>Compute-Bound（算力受限）</strong>。</li>
+<li><strong>Little's Law 与延迟隐藏（Latency Hiding）</strong>：为了打满带宽 $B_{\text{mem}}$ 并隐藏单次访存延迟 $L_{\text{mem}}$（秒），全 GPU 必须同时维持至少
+\[C_{\text{in-flight}} \ge B_{\text{mem}} \times L_{\text{mem}}\]
+字节的在途内存事务。这既可以通过提升 SM 活跃 Warp 数（Occupancy）实现，也可以通过单线程指令级并行（ILP）或 Hopper/Blackwell 的 TMA 异步多阶段流水线（<a href="./04-12-pipelines/">4.12</a>、<a href="./04-13-async-copies/">4.13</a>）达成。</li>
+<li><strong>Host-Device 调度解耦</strong>：当单个微内核 GPU 执行时间 $t_{\text{gpu}}$ 接近甚至小于单次 CPU Launch 开销 $t_{\text{cpu}}$（通常 $5\text{–}10\,\mu\text{s}$）时，流式逐个发射会导致 GPU 管线持续出现气泡，此时需转向 CUDA Graphs（<a href="./04-02-cuda-graphs/">4.2</a>）与 PDL（<a href="./04-05-programmatic-dependent-launch/">4.5</a>）消除控制面瓶颈。</li>
+</ol>
+<h2 id="47-章结构化精学大纲全链接索引">47 章结构化精学大纲（全链接索引）</h2>
+<p>下表完整收录全书全部 <strong>47 篇独立章节</strong>，列出每章对应的核心软硬件抽象、关键 API / 指令集以及在精学版中重点展开的工程难点，可直接按需跳转。</p>
+<h3 id="part-1-cuda-导论1113">Part 1 · CUDA 导论（1.1–1.3）</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">章节与链接</th>
+<th style="text-align:left">核心软硬件抽象</th>
+<th style="text-align:left">关键概念与接口</th>
+<th style="text-align:left">精学版推导与实战重点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><a href="./01-01-introduction/">1.1 CUDA 简介</a></td>
+<td style="text-align:left">吞吐量处理器 vs 延迟处理器</td>
+<td style="text-align:left">ALU 面积占比、加速库栈（cuBLAS/cuDNN/CUTLASS）</td>
+<td style="text-align:left">CPU/GPU 微架构硅片预算权衡与 Roofline 动机建立</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./01-02-programming-model/">1.2 CUDA 编程模型</a></td>
+<td style="text-align:left">异构系统、Grid/Cluster/Block/Warp、SIMT &amp; Tile</td>
+<td style="text-align:left"><code>__shared__</code>、SM/GPC 映射、Warp 掩码</td>
+<td style="text-align:left">SIMT 分支发散代数量化、Cluster 跨 SM 调度边界与双范式对比</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./01-03-cuda-platform/">1.3 CUDA 平台全景</a></td>
+<td style="text-align:left">Driver/Runtime 分层栈与工具生态</td>
+<td style="text-align:left">NVCC、NVRTC、Nsight Systems/Compute、NCCL</td>
+<td style="text-align:left">完整软件栈分层图谱与性能剖析工具闭环工作流</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="part-2-cuda-编程基础2127">Part 2 · CUDA 编程基础（2.1–2.7）</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">章节与链接</th>
+<th style="text-align:left">核心软硬件抽象</th>
+<th style="text-align:left">关键概念与接口</th>
+<th style="text-align:left">精学版推导与实战重点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><a href="./02-01-intro-to-cuda-cpp/">2.1 CUDA C++ 入门</a></td>
+<td style="text-align:left">核函数启动与主机-设备内存生命周期</td>
+<td style="text-align:left"><code>__global__</code>、<code>&lt;&lt;&lt;grid, block&gt;&gt;&gt;</code>、<code>cudaMalloc</code>、<code>cudaEventRecord</code></td>
+<td style="text-align:left">启动维度向上取整公式、同步/异步错误检查宏模板与准确计时陷阱</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./02-02-intro-to-cuda-python/">2.2 CUDA Python 入门</a></td>
+<td style="text-align:left">Python 原生 GPU 绑定与零拷贝互操作</td>
+<td style="text-align:left"><code>cuda.core</code>、Numba、CuPy、DLPack、<code>__cuda_array_interface__</code></td>
+<td style="text-align:left">跨框架零拷贝张量描述符解剖与 Python 端启动开销实测对比</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./02-03-writing-cuda-kernels/">2.3 编写 SIMT 内核</a></td>
+<td style="text-align:left">内存合并、SMEM 分块与 Warp 协作</td>
+<td style="text-align:left">Grid-Stride Loop、32B Sector、<code>__shfl_sync</code>、Bank Padding</td>
+<td style="text-align:left">32-Bank 冲突模运算推导、转置矩阵无冲突 Padding 与 SM 占用率模拟器</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./02-04-writing-tile-kernels/">2.4 编写 Tile 内核</a></td>
+<td style="text-align:left">块级数据抽象与自动硬件映射</td>
+<td style="text-align:left">CUDA Tile、Tile Space Indexing、自动 Swizzle/Tensor Core</td>
+<td style="text-align:left">SIMT 手工索引 vs Tile 声明式分块代码对照及编译器调度收益分析</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./02-05-asynchronous-execution/">2.5 异步执行模型</a></td>
+<td style="text-align:left">多流并发与拷贝/计算流水重叠</td>
+<td style="text-align:left"><code>cudaStream_t</code>、<code>cudaEvent_t</code>、PTDS、Pinned Memory</td>
+<td style="text-align:left">隐式同步陷阱（Default Stream 0）剖析与双/三缓冲流水线时序图</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./02-06-understanding-memory/">2.6 理解统一与系统内存</a></td>
+<td style="text-align:left">统一虚拟地址与硬件一致性访存</td>
+<td style="text-align:left"><code>cudaMallocManaged</code>、Pinned/Zero-Copy、HMM/ATS、NVLink-C2C</td>
+<td style="text-align:left">缺页迁移往返延迟拆解与 Grace Hopper 一致性访存选型决策树</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./02-07-nvcc/">2.7 NVCC 编译器架构</a></td>
+<td style="text-align:left">分离编译、PTX 虚拟 ISA 与 SASS 机器码</td>
+<td style="text-align:left"><code>-gencode arch=compute_XX,code=sm_XX</code>、Fatbin、JIT</td>
+<td style="text-align:left"><code>compute_XX</code> 与 <code>sm_XX</code> 组合矩阵解析及生产发布向前兼容最佳实践</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="part-3-高级-cuda3135">Part 3 · 高级 CUDA（3.1–3.5）</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">章节与链接</th>
+<th style="text-align:left">核心软硬件抽象</th>
+<th style="text-align:left">关键概念与接口</th>
+<th style="text-align:left">精学版推导与实战重点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><a href="./03-01-advanced-host-programming/">3.1 高级主机端编程</a></td>
+<td style="text-align:left">设备拓扑查询与细粒度流/上下文控制</td>
+<td style="text-align:left"><code>cudaDeviceGetAttribute</code>、流优先级、拷贝引擎并发</td>
+<td style="text-align:left">动态适配不同架构 SM/SMEM 上限及避免上下文隐式初始化抖动</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./03-02-advanced-kernel-programming/">3.2 高级内核编程</a></td>
+<td style="text-align:left">Cluster/DSMEM、Warp 矩阵与高级同步</td>
+<td style="text-align:left"><code>__cluster_dims__</code>、<code>cluster.map_shared_rank()</code>、ITS</td>
+<td style="text-align:left">Cluster 内 SMEM 跨 SM 广播/归约拓扑分析与独立线程调度收敛语义</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./03-03-driver-api/">3.3 CUDA Driver API</a></td>
+<td style="text-align:left">底层上下文与动态模块掌控</td>
+<td style="text-align:left"><code>cuCtx*</code>、<code>cuModuleLoadDataEx</code>、<code>cuLaunchKernelEx</code>、Primary Context</td>
+<td style="text-align:left">Runtime 与 Driver API 互操作生命周期图及 NVRTC 即时编译管线</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./03-04-multi-gpu-systems/">3.4 多 GPU 系统编程</a></td>
+<td style="text-align:left">多卡拓扑、P2P 显存直访与集合协同</td>
+<td style="text-align:left"><code>cudaDeviceCanAccessPeer</code>、<code>cudaMemcpyPeerAsync</code>、NVLink/NVSwitch</td>
+<td style="text-align:left">PCIe Root Complex 瓶颈 vs NVLink 全互联带宽模型与跨卡同步范式</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./03-05-feature-survey/">3.5 CUDA 特性全景导览</a></td>
+<td style="text-align:left">23 项现代特性按瓶颈分类映射</td>
+<td style="text-align:left">执行调度 / 内存管理 / 硬件同步 / 跨节点互联四维矩阵</td>
+<td style="text-align:left">性能瓶颈到 Part 4 对应特性的速查路由图</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="part-4-cuda-核心特性41423">Part 4 · CUDA 核心特性（4.1–4.23）</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">章节与链接</th>
+<th style="text-align:left">核心软硬件抽象</th>
+<th style="text-align:left">关键概念与接口</th>
+<th style="text-align:left">精学版推导与实战重点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><a href="./04-01-unified-memory/">4.1 Unified Memory 深度解析</a></td>
+<td style="text-align:left">按需页迁移引擎与一致性提示</td>
+<td style="text-align:left"><code>cudaMemAdvise</code>、<code>cudaMemPrefetchAsync</code>、Access Counters</td>
+<td style="text-align:left">Page Thrashing（页抖动）成因剖析与读多写少/超显存训练优化策略</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./04-02-cuda-graphs/">4.2 CUDA Graphs</a></td>
+<td style="text-align:left">静态/条件任务图与设备端启动</td>
+<td style="text-align:left"><code>cudaStreamBeginCapture</code>、<code>cudaGraphExecUpdate</code>、Conditional Nodes</td>
+<td style="text-align:left">Streams vs Graphs 延迟加速比交互模拟器与 LLM Decode 图捕获实践</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./04-03-stream-ordered-memory-allocation/">4.3 流有序内存分配器</a></td>
+<td style="text-align:left">异步显存池与流依赖复用</td>
+<td style="text-align:left"><code>cudaMallocAsync</code>、<code>cudaFreeAsync</code>、<code>cudaMemPool_t</code></td>
+<td style="text-align:left">消除 <code>cudaMalloc</code> 全局设备同步点与多流显存池物理页安全复用规则</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./04-04-cooperative-groups/">4.4 Cooperative Groups</a></td>
+<td style="text-align:left">显式线程组抽象与硬件集合原语</td>
+<td style="text-align:left"><code>tiled_partition</code>、<code>cluster_group</code>、<code>cg::reduce</code></td>
+<td style="text-align:left">取代脆弱隐式 Warp 同步、跨层级可组合并行算法接口设计</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./04-05-programmatic-dependent-launch/">4.5 程序化依赖启动 (PDL)</a></td>
+<td style="text-align:left">依赖核 Epilogue / Prologue 硬件重叠</td>
+<td style="text-align:left"><code>cudaTriggerProgrammaticLaunchCompletion</code>、<code>cudaGridDependencySynchronize</code></td>
+<td style="text-align:left">Hopper/Blackwell 核间空泡消除时序图与次级核前导预取收益推导</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./04-06-fine-grained-synchronization/">4.6 细粒度同步原语</a></td>
+<td style="text-align:left">作用域原子操作与无锁并发</td>
+<td style="text-align:left"><code>cuda::atomic</code>、<code>thread_scope_block/device/system</code>、<code>acquire/release</code></td>
+<td style="text-align:left">作用域过大引发的 L2/系统级刷新代价与无锁生产者-消费者完整范式</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./04-07-green-contexts/">4.7 Green Contexts</a></td>
+<td style="text-align:left">SM 硬件切片与延迟隔离</td>
+<td style="text-align:left"><code>cuDevSmResourceSplitByCount</code>、<code>cuGreenCtxCreate</code></td>
+<td style="text-align:left">通信核与计算核 SM 独占切分方案（如重叠 AllReduce 与 GEMM）</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./04-08-locality-domains/">4.8 局部性域 (Locality Domains)</a></td>
+<td style="text-align:left">Multi-Die GPU 拓扑亲和调度</td>
+<td style="text-align:left">Locality Domain 查询与绑定接口</td>
+<td style="text-align:left">多裸片/分区架构下跨 Die 流量惩罚量化与本地 L2/HBM 亲和策略</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./04-09-lazy-loading/">4.9 内核延迟加载</a></td>
+<td style="text-align:left">按需加载设备函数与显存减负</td>
+<td style="text-align:left"><code>CUDA_MODULE_LOADING=LAZY</code>、模块装载状态</td>
+<td style="text-align:left">大规模算子库进程冷启动耗时与常驻上下文显存占用实测对比</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./04-10-error-log-management/">4.10 错误日志管理</a></td>
+<td style="text-align:left">异步错误结构化日志回调</td>
+<td style="text-align:left"><code>cudaLogsRegisterCallback</code>、日志级别与过滤</td>
+<td style="text-align:left">生产推理/训练集群在线异常上下文无侵入采集架构</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./04-11-async-barriers/">4.11 异步屏障 (mbarrier)</a></td>
+<td style="text-align:left">Arrive-Wait 分离同步与 Phase 翻转</td>
+<td style="text-align:left"><code>cuda::barrier</code>、<code>arrive_and_wait</code>、Transaction Bytes</td>
+<td style="text-align:left">硬件 <code>mbarrier</code> 状态机（Arrival Count / Tx Count / Phase）逐拍推演</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./04-12-pipelines/">4.12 异步流水线 (Pipelines)</a></td>
+<td style="text-align:left">多阶段生产者-消费者软件流水</td>
+<td style="text-align:left"><code>cuda::pipeline</code>、<code>producer_acquire/commit</code>、<code>consumer_wait</code></td>
+<td style="text-align:left">$N$-Stage 环形缓冲隐藏 HBM 延迟的深度计算公式与 Warp 分工模式</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./04-13-async-copies/">4.13 异步拷贝与 TMA</a></td>
+<td style="text-align:left">硬件异步引擎与多维张量搬运</td>
+<td style="text-align:left"><code>cp.async</code>、<code>CUtensorMap</code>、<code>cp.async.bulk.tensor</code>、Multicast</td>
+<td style="text-align:left">TMA 1D–5D 坐标越界零填充、Swizzle 消除 Bank 冲突与 Cluster 广播收益</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./04-14-cluster-launch-control/">4.14 Cluster Launch Control</a></td>
+<td style="text-align:left">Blackwell 硬件级动态工作窃取</td>
+<td style="text-align:left"><code>clusterlaunchcontrol.try_cancel</code>、持久化动态调度</td>
+<td style="text-align:left">对比静态 Grid-Stride vs 原子队列 vs CLC 硬件取消在长尾负载下的负载均衡</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./04-15-l2-cache-control/">4.15 L2 缓存持久化控制</a></td>
+<td style="text-align:left">片上 L2 持久化窗口保护</td>
+<td style="text-align:left"><code>cudaAccessPolicyWindow</code>、<code>hitRatio</code>、<code>Persisting</code> vs <code>Streaming</code></td>
+<td style="text-align:left">持久化窗口字节预算与 <code>hitRatio</code> 定量配置，防止流式数据冲刷热点权重</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./04-16-memory-sync-domains/">4.16 内存同步域</a></td>
+<td style="text-align:left">多并发内核 Fence 干扰隔离</td>
+<td style="text-align:left"><code>cudaLaunchAttributeMemSyncDomain</code>、<code>default</code> vs <code>remote</code></td>
+<td style="text-align:left">独立域如何阻断无关远程核的 Memory Fence 排空延迟传导</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./04-17-inter-process-communication/">4.17 进程间通信 (CUDA IPC)</a></td>
+<td style="text-align:left">跨 OS 进程零拷贝显存与事件共享</td>
+<td style="text-align:left"><code>cudaIpcGetMemHandle</code>、<code>cudaIpcOpenMemHandle</code>、<code>cudaIpcEventHandle_t</code></td>
+<td style="text-align:left">多进程 Tensor Parallel 推理引擎显存句柄传递与生命周期安全约束</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./04-18-virtual-memory-management/">4.18 虚拟内存管理 (VMM)</a></td>
+<td style="text-align:left">虚拟地址与物理显存块解耦</td>
+<td style="text-align:left"><code>cuMemAddressReserve</code>、<code>cuMemCreate</code>、<code>cuMemMap</code>、<code>cuMemSetAccess</code></td>
+<td style="text-align:left">零拷贝动态扩容 KV Cache 与虚拟连续环形缓冲区（Ring Buffer）实现</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./04-19-compute-fabric-transport/">4.19 计算织物传输 (Fabric)</a></td>
+<td style="text-align:left">机架级 NVLink Fabric 统一显存池</td>
+<td style="text-align:left"><code>CU_MEM_HANDLE_TYPE_FABRIC</code>、IMEX Domain、Multicast Object</td>
+<td style="text-align:left">跨机节点通过 NVSwitch 直接 Load/Store 远端 HBM 的地址映射机制</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./04-20-extended-gpu-memory/">4.20 扩展 GPU 内存 (EGM)</a></td>
+<td style="text-align:left">跨节点全系统主机内存池直访</td>
+<td style="text-align:left">Grace Hopper / Blackwell NVLink-C2C + EGM 分配属性</td>
+<td style="text-align:left">GPU 突破本地 HBM 容量墙访问 TB 级系统内存的带宽层次与适用负载</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./04-21-dynamic-parallelism/">4.21 动态并行 (CDP2)</a></td>
+<td style="text-align:left">设备端嵌套子网格启动</td>
+<td style="text-align:left">Fire-and-Forget、Tail Launch、<code>cudaStreamTailLaunch</code></td>
+<td style="text-align:left">CDP1 到 CDP2 废弃设备端显式同步后的尾启动（Tail Launch）递归范式</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./04-22-graphics-interop/">4.22 图形 API 互操作</a></td>
+<td style="text-align:left">图形/计算零拷贝外部内存与信号量</td>
+<td style="text-align:left">External Memory / Semaphore、OpenGL / D3D12 / Vulkan</td>
+<td style="text-align:left">实时渲染与 AI 推理/物理仿真同帧零拷贝共享纹理与缓冲区的同步时序</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./04-23-driver-entry-point-access/">4.23 驱动入口点访问</a></td>
+<td style="text-align:left">动态符号解析与跨版本 ABI 兼容</td>
+<td style="text-align:left"><code>cudaGetDriverEntryPoint</code>、PTDS 变体解析</td>
+<td style="text-align:left">高版本库运行于低版本驱动时的优雅降级与特性探测工程范式</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="part-5-技术附录5159">Part 5 · 技术附录（5.1–5.9）</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align:left">章节与链接</th>
+<th style="text-align:left">核心软硬件抽象</th>
+<th style="text-align:left">关键概念与接口</th>
+<th style="text-align:left">精学版推导与实战重点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><a href="./05-01-compute-capabilities/">5.1 计算能力规格表</a></td>
+<td style="text-align:left">历代 GPU 硬件参数与指令上限</td>
+<td style="text-align:left"><code>sm_75</code> → <code>sm_80</code> → <code>sm_90</code> → <code>sm_100</code>/<code>sm_120</code> 完整对照</td>
+<td style="text-align:left">SM 占用率四重硬件约束（Warp/Block/Reg/SMEM）推导与代际演进速查</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./05-02-environment-variables/">5.2 CUDA 环境变量</a></td>
+<td style="text-align:left">运行时、JIT 与通信并发调参</td>
+<td style="text-align:left"><code>CUDA_VISIBLE_DEVICES</code>、<code>CUDA_DEVICE_MAX_CONNECTIONS</code>、<code>CUDA_CACHE_PATH</code></td>
+<td style="text-align:left">分布式训练/推理集群中多流伪依赖（False Dependency）与冷启动排障清单</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./05-03-cpp-language-support/">5.3 C++ 语言标准支持</a></td>
+<td style="text-align:left">现代 C++11–23 设备端编译边界</td>
+<td style="text-align:left">Extended <code>__device__</code> Lambda、<code>constexpr</code>、<code>libcu++</code></td>
+<td style="text-align:left">主机/设备 Lambda 捕获规则与跨端模板元编程避坑指南</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./05-04-cpp-language-extensions/">5.4 C/C++ 语言扩展规范</a></td>
+<td style="text-align:left">执行/存储修饰符与内联汇编</td>
+<td style="text-align:left"><code>__launch_bounds__</code>、<code>__restrict__</code>、<code>float4</code>、Inline PTX</td>
+<td style="text-align:left">利用 <code>__launch_bounds__</code> 精准控制寄存器上限与向量化 128-bit Load/Store</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./05-05-compile-time/">5.5 编译时间优化</a></td>
+<td style="text-align:left">大型 CUDA 代码库构建加速</td>
+<td style="text-align:left"><code>--threads</code>、编译火焰图、RDC/LTO 代价、显式模板实例化</td>
+<td style="text-align:left">CI/CD 多架构编译耗时拆解与削减数倍构建时间的可量化清单</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./05-06-mathematical-functions/">5.6 浮点计算与数学精度</a></td>
+<td style="text-align:left">IEEE 754 数值模型与低精度算术</td>
+<td style="text-align:left">FMA 单次舍入、ULP 误差界、<code>--use_fast_math</code>、FP8/BF16/TF32</td>
+<td style="text-align:left">规避累加精度坍塌、理解次正规数性能惩罚与高精度/快速内建函数取舍</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./05-07-device-callable-apis/">5.7 设备端 API 与内建函数</a></td>
+<td style="text-align:left">硬件级底层原语工具箱</td>
+<td style="text-align:left"><code>__ballot_sync</code>、<code>__match_any_sync</code>、<code>__popc</code>、<code>clock64()</code></td>
+<td style="text-align:left">Warp 级无共享内存归约、前缀和与指令级延迟微基准测量方法</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./05-08-cuda-cpp-memory-model/">5.8 CUDA C++ 内存模型</a></td>
+<td style="text-align:left">形式化弱序内存一致性</td>
+<td style="text-align:left">Scoped Synchronization、Happens-Before、DRF 契约</td>
+<td style="text-align:left">从硬件写缓冲/L1 非一致缓存视角理解为何必须配对 Release-Acquire 与 Scope</td>
+</tr>
+<tr>
+<td style="text-align:left"><a href="./05-09-cuda-cpp-execution-model/">5.9 CUDA C++ 执行模型</a></td>
+<td style="text-align:left">独立线程调度与前向进展边界</td>
+<td style="text-align:left">Independent Thread Scheduling、Forward Progress Guarantees</td>
+<td style="text-align:left">彻底根治跨 Warp 锁死锁与块间忙等饥饿的形式化判定准则</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="三条工程角色学习路线">三条工程角色学习路线</h2>
+<p>不同背景的工程师不必从第 1 章机械线性读到第 47 章。按你的当前目标选择对应路线，可最快形成完整工程闭环：</p>
+<div class="compare-grid">
+  <div class="compare-card">
+    <h4>Track A · CUDA 入门工程师（CUDA Beginner）</h4>
+    <p><strong>目标</strong>：建立 GPU 异构编程模型与核心性能直觉，能够独立编写合并访存、无 Bank 冲突、流异步重叠的高质量 C++/Python 内核。</p>
+    <p><strong>核心路径（11 章）</strong>：<a href="./01-01-introduction/">1.1</a> → <a href="./01-02-programming-model/">1.2</a> → <a href="./01-03-cuda-platform/">1.3</a> → <a href="./02-01-intro-to-cuda-cpp/">2.1</a> / <a href="./02-02-intro-to-cuda-python/">2.2</a> → <a href="./02-03-writing-cuda-kernels/">2.3</a> → <a href="./02-04-writing-tile-kernels/">2.4</a> → <a href="./02-05-asynchronous-execution/">2.5</a> → <a href="./02-06-understanding-memory/">2.6</a> → <a href="./02-07-nvcc/">2.7</a> → <a href="./05-01-compute-capabilities/">5.1</a>。</p>
+  </div>
+  <div class="compare-card">
+    <h4>Track B · 生产级 GPU 系统工程师（Production Systems）</h4>
+    <p><strong>目标</strong>：主导大模型推理引擎、分布式训练框架与多租户服务底层优化，彻底消除 CPU 发射瓶颈、显存碎片、多卡通信阻塞与编译膨胀。</p>
+    <p><strong>核心路径（15 章）</strong>：<a href="./03-01-advanced-host-programming/">3.1</a> → <a href="./03-03-driver-api/">3.3</a> → <a href="./03-04-multi-gpu-systems/">3.4</a> → <a href="./04-02-cuda-graphs/">4.2</a> → <a href="./04-03-stream-ordered-memory-allocation/">4.3</a> → <a href="./04-07-green-contexts/">4.7</a> → <a href="./04-09-lazy-loading/">4.9</a> → <a href="./04-10-error-log-management/">4.10</a> → <a href="./04-15-l2-cache-control/">4.15</a> → <a href="./04-17-inter-process-communication/">4.17</a> → <a href="./04-18-virtual-memory-management/">4.18</a> → <a href="./04-23-driver-entry-point-access/">4.23</a> → <a href="./05-02-environment-variables/">5.2</a> → <a href="./05-05-compile-time/">5.5</a> → <a href="./05-06-mathematical-functions/">5.6</a>。</p>
+  </div>
+  <div class="compare-card">
+    <h4>Track C · Hopper / Blackwell 架构专家（Arch Specialist）</h4>
+    <p><strong>目标</strong>：手写逼近硅片极限的 FlashAttention / GEMM / MoE 算子与机架级多卡内核，驾驭 Cluster、TMA、mbarrier、PDL、CLC 与弱序内存模型。</p>
+    <p><strong>核心路径（14 章）</strong>：<a href="./03-02-advanced-kernel-programming/">3.2</a> → <a href="./04-04-cooperative-groups/">4.4</a> → <a href="./04-05-programmatic-dependent-launch/">4.5</a> → <a href="./04-06-fine-grained-synchronization/">4.6</a> → <a href="./04-08-locality-domains/">4.8</a> → <a href="./04-11-async-barriers/">4.11</a> → <a href="./04-12-pipelines/">4.12</a> → <a href="./04-13-async-copies/">4.13</a> → <a href="./04-14-cluster-launch-control/">4.14</a> → <a href="./04-16-memory-sync-domains/">4.16</a> → <a href="./04-19-compute-fabric-transport/">4.19</a> → <a href="./04-20-extended-gpu-memory/">4.20</a> → <a href="./05-08-cuda-cpp-memory-model/">5.8</a> → <a href="./05-09-cuda-cpp-execution-model/">5.9</a>。</p>
+  </div>
+</div>
+<div class="callout"><p><strong>现代 CUDA 性能工程的四条不变铁律</strong></p>
+<ol>
+<li><strong>先定性瓶颈，再动手优化</strong>：任何优化动作前必须先区分内核是 <strong>Memory-Bound</strong>、<strong>Compute-Bound</strong> 还是 <strong>Latency/Launch-Bound</strong>；给访存受限内核盲目替换低精度计算单元不会产生加速。</li>
+<li><strong>用数据局部性与异步流水替代重复访存</strong>：现代 GPU 算力增速远快于 HBM 带宽增速（H100 FP16 Tensor Core 拐点已接近 $300\text{ FLOP/Byte}$），核心战场在于 Register / SMEM / DSMEM / L2 的多级数据复用与 TMA 多阶段异步隐藏。</li>
+<li><strong>显式管理硬件作用域与内存序</strong>：切勿依赖过时的隐式 Warp 锁步执行或无作用域栅栏；在 Volta+ 独立线程调度与 Hopper/Blackwell 集群架构下，必须通过 Cooperative Groups、<code>cuda::barrier</code> 与带作用域的 <code>cuda::atomic</code> 保证跨代正确性。</li>
+<li><strong>系统层优化与内核层优化同等重要</strong>：在 LLM 推理与动态负载中，CUDA Graphs、Stream-Ordered MemPool、VMM 零拷贝扩容、Green Contexts 与 PDL 带来的端到端吞吐与 P99 延迟收益，常常超过单个内核 20% 的微架构调优。</li>
+</ol>
+</div>
+<h2 id="深度工程诊断自测题">深度工程诊断自测题</h2>
+<p>在进入具体章节前，尝试用定量架构思维解答以下三道覆盖 <strong>Roofline 与延迟隐藏</strong>、<strong>控制面发射瓶颈与 PDL</strong>、以及 <strong>弱序内存模型与跨块同步</strong> 的核心诊断题，展开查看完整推导与修复方案。</p>
+<details class="problem-details"><summary>诊断题 1：H100 SXM 上基于 Little's Law 与 Roofline 的带宽饱和度定量推导</summary><div class="details-body"><p><strong>问题场景</strong>：
+某逐元素融合算子（Elementwise Fused Kernel）运行在 NVIDIA H100 SXM（<code>sm_90</code>）上。硬件关键参数如下：</p>
+<ul>
+<li>共有 $N_{\text{SM}} = 132$ 个 SM，加速频率约 $f = 1.83\text{ GHz}$；</li>
+<li>HBM3 显存理论峰值带宽 $B_{\text{HBM}} = 3.35\text{ TB/s}$，单次 HBM 往返访问延迟约 $L_{\text{cyc}} = 500\text{ cycles}$；</li>
+<li>FP16 Tensor Core（稠密）峰值算力 $P_{\text{FP16}} = 989\text{ TFLOP/s}$，FP32 标量算力 $P_{\text{FP32}} = 67\text{ TFLOP/s}$。</li>
+</ul>
+<p>请定量计算：</p>
+<ol>
+<li>为完全隐藏 HBM3 延迟并打满理论带宽，全芯片至少需要维持多少字节的在途内存请求（In-Flight Bytes）？平均到单个 SM 是多少字节？</li>
+<li>若每个 Warp 每次发出一条向量化 128-bit（16 Byte）全局加载指令 <code>LDG.E.128</code>（整个 32 线程 Warp 共请求 $32 \times 16 = 512\text{ B}$），且每线程指令级并行度 $\text{ILP} = 1$，单个 SM 至少需要多少个活跃 Warp 才能打满带宽？若改用标量 32-bit 加载 <code>LDG.E</code>（单 Warp $128\text{ B}$）又会怎样？</li>
+<li>若该算子每读取/写回 $1\text{ Byte}$ 全局显存仅执行 $4\text{ FLOP}$ 的 FP32 运算，提升计算指令吞吐量能否带来加速？</li>
+</ol>
+<p><strong>完整推导与工程解答</strong>：</p>
+<ol>
+<li>
+<p><strong>全芯片与单 SM 所需在途字节数（Little's Law）</strong>：
+先将延迟换算为物理时间：
+\[L_{\text{sec}} = \frac{L_{\text{cyc}}}{f} = \frac{500}{1.83 \times 10^9\text{ Hz}} \approx 2.732 \times 10^{-7}\text{ s} \approx 273.2\text{ ns}\]
+根据 Little's Law，全芯片所需最小在途字节数为：
+\[C_{\text{total}} = B_{\text{HBM}} \times L_{\text{sec}} = 3.35 \times 10^{12}\text{ B/s} \times 2.732 \times 10^{-7}\text{ s} \approx 9.15 \times 10^5\text{ B} \approx 894\text{ KB}\]
+均摊至 132 个 SM，每个 SM 必须持续保持在途的内存请求量为：
+\[C_{\text{SM}} = \frac{9.15 \times 10^5}{132} \approx 6934\text{ B} \approx 6.77\text{ KB/SM}\]</p>
+</li>
+<li>
+<p><strong>单 SM 最小活跃 Warp 数对比（向量化 vs 标量加载）</strong>：</p>
+<ul>
+<li>使用 128-bit 向量化加载（<code>float4</code> / <code>LDG.E.128</code>）且 $\text{ILP}=1$ 时，单 Warp 贡献 $512\text{ B}$ 在途流量，所需最小活跃 Warp 数为：
+\[W_{\min}^{(128\text{b})} = \left\lceil \frac{6934}{512} \right\rceil = 14\text{ Warps/SM}\]
+H100 单 SM 最大支持 $64\text{ Warps}$，仅需约 $14 / 64 \approx 21.9\%$ 的理论占用率即可掩盖全部 HBM 延迟。</li>
+<li>若退化为标量 32-bit 加载（<code>LDG.E</code>）且 $\text{ILP}=1$，单 Warp 仅贡献 $128\text{ B}$，所需最小活跃 Warp 数暴增至：
+\[W_{\min}^{(32\text{b})} = \left\lceil \frac{6934}{128} \right\rceil = 55\text{ Warps/SM} \quad (\text{Occupancy} \ge 85.9\%)\]
+一旦内核寄存器用量稍高（例如每线程使用 64 个寄存器，导致单 SM 上限降至 32 Warps），标量加载将<strong>无法打满 HBM 带宽</strong>。工程上必须使用 <code>float4</code> 向量化访存或展开循环提升 $\text{ILP} \ge 2\text{–}4$（详见 <a href="./02-03-writing-cuda-kernels/">2.3 编写 SIMT 内核</a> 与 <a href="./05-04-cpp-language-extensions/">5.4 语言扩展</a>）。</li>
+</ul>
+</li>
+<li>
+<p><strong>Roofline 瓶颈判定</strong>：
+FP32 标量算术强度拐点为：
+\[I_{\text{ridge}}^{\text{FP32}} = \frac{67 \times 10^{12}}{3.35 \times 10^{12}} = 20\text{ FLOP/Byte}\]
+当前算子 $I = 4\text{ FLOP/Byte} \ll 20\text{ FLOP/Byte}$，处于严重的 <strong>Memory-Bound</strong> 区间。理论最高有效算力被显存带宽锁死在 $4 \times 3.35 = 13.4\text{ TFLOP/s}$（仅为 FP32 峰值的 20%）。此时优化算术指令完全无效，唯一有效手段是<strong>算子融合（Kernel Fusion）</strong>以减少中间张量往返 HBM 的总字节数。</p>
+</li>
+</ol>
+</div></details>
+<details class="problem-details"><summary>诊断题 2：小算子序列发射瓶颈（Streams vs CUDA Graphs）与 PDL 核间重叠收益分析</summary><div class="details-body"><p><strong>问题场景</strong>：
+在某 LLM 推理引擎的小 Batch Decode 阶段，单次前向推理包含连续依赖的 $N = 160$ 个轻量级内核。通过 Nsight Systems 测得：</p>
+<ul>
+<li>每个内核在 GPU 上的纯计算/访存耗时为 $t_{\text{gpu}} = 3.5\,\mu\text{s}$；</li>
+<li>主机端通过标准 CUDA Runtime API 逐个向 Stream 提交单个内核的 CPU 开销为 $t_{\text{cpu}} = 7.5\,\mu\text{s}$；</li>
+<li>若将该 160 个内核捕获为单一 CUDA Graph，整图一次性提交的固定主机开销为 $T_{\text{graph\_launch}} = 12\,\mu\text{s}$，且 GPU 硬件命令处理器执行图内相邻依赖节点的栅栏切换开销约 $t_{\text{gap}} = 0.6\,\mu\text{s}$；</li>
+<li>此外，每个内核最后 $t_{\text{epi}} = 0.7\,\mu\text{s}$ 是不依赖主干结果的 Epilogue 写回/清理，而下一内核开头有 $t_{\text{pro}} = 0.7\,\mu\text{s}$ 的参数/常量加载 Prologue（不依赖前驱核心输出）。</li>
+</ul>
+<p>请定量推导：</p>
+<ol>
+<li>普通 Stream 逐个发射模式下的端到端延迟 $T_{\text{stream}}$；</li>
+<li>切换至 CUDA Graphs 后的端到端延迟 $T_{\text{graph}}$ 及加速比；</li>
+<li>在 Hopper/Blackwell 架构上为该 CUDA Graph 启用 <strong>Programmatic Dependent Launch（PDL）</strong> 后，理论上还能额外压低多少延迟？</li>
+</ol>
+<p><strong>完整推导与工程解答</strong>：</p>
+<ol>
+<li>
+<p><strong>普通 Stream 逐个发射的 CPU Launch-Bound 延迟</strong>：
+由于 $t_{\text{cpu}} = 7.5\,\mu\text{s} > t_{\text{gpu}} = 3.5\,\mu\text{s}$，GPU 每执行完一个内核就被迫空闲等待 CPU 提交下一个内核（形成严重的 GPU 气泡）。第一个内核在 CPU 提交耗时后开始执行，最后一个内核在 CPU 完成第 $N$ 次提交后仍需执行 $t_{\text{gpu}}$，因此总端到端延迟为：
+\[T_{\text{stream}} = N \cdot t_{\text{cpu}} + t_{\text{gpu}} = 160 \times 7.5 + 3.5 = 1203.5\,\mu\text{s}\]
+此时 GPU 有效利用率仅为 $\frac{160 \times 3.5}{1203.5} \approx 46.5\%$，超过一半时间消耗在主机端控制面开销上。</p>
+</li>
+<li>
+<p><strong>CUDA Graphs 批量提交延迟与加速比</strong>：
+图实例只需一次性提交至 GPU 硬件队列，彻底消除了逐核 CPU 往返：
+\[T_{\text{graph}} = T_{\text{graph\_launch}} + N \cdot t_{\text{gpu}} + (N - 1) \cdot t_{\text{gap}} = 12 + 160 \times 3.5 + 159 \times 0.6 = 667.4\,\mu\text{s}\]
+相对普通 Stream 的端到端加速比为：
+\[S_{\text{graph}} = \frac{1203.5}{667.4} \approx 1.80\times\]
+（读者可在 <a href="./04-02-cuda-graphs/">4.2 CUDA Graphs</a> 中使用内置的 <code>Streams vs Graphs</code> 交互计算器自由调节 $N$、$t_{\text{gpu}}$、$t_{\text{cpu}}$ 观察拐点变化。）</p>
+</li>
+<li>
+<p><strong>结合 PDL（Programmatic Dependent Launch）的核间重叠收益</strong>：
+在传统依赖边下，Secondary Kernel 必须等待 Primary Kernel 全部 CTA 彻底退出后才能启动；启用 PDL（<a href="./04-05-programmatic-dependent-launch/">4.5 程序化依赖启动</a>）后，Primary Kernel 完成核心写回即调用 <code>cudaTriggerProgrammaticLaunchCompletion()</code>，允许 Secondary Kernel 提前发射并执行不依赖前驱数据的 Prologue，在真正读取前驱结果前调用 <code>cudaGridDependencySynchronize()</code> 完成精准硬件同步。
+每条相邻依赖边可重叠隐藏约 $\Delta t \approx \min(t_{\text{epi}}, t_{\text{pro}}) = 0.7\,\mu\text{s}$ 的尾/头执行及部分核间切换间隙：
+\[\Delta T_{\text{PDL}} \approx (N - 1) \cdot 0.7\,\mu\text{s} = 159 \times 0.7 = 111.3\,\mu\text{s}\]
+端到端延迟进一步压缩至约 $556\,\mu\text{s}$ 附近，相较原始 Stream 方案总加速比突破 $2.1\times$。</p>
+</li>
+</ol>
+</div></details>
+<details class="problem-details"><summary>诊断题 3：弱序内存模型下的跨块同步数据竞争诊断与正确修复</summary><div class="details-body"><p><strong>问题场景</strong>：
+某工程师试图编写一个单内核内的跨 Block 生产者-消费者同步逻辑（Block 0 写入全局缓冲区 <code>data[]</code> 后置位 <code>flag = 1</code>，Block 1 轮询等待 <code>flag == 1</code> 后读取 <code>data[]</code>）：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-comment">// ❌ 存在严重并发缺陷的错误实现</span>
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">broken_producer_consumer</span><span class="hljs-params">(<span class="hljs-type">int</span>* data, <span class="hljs-keyword">volatile</span> <span class="hljs-type">int</span>* flag)</span> </span>{
+    <span class="hljs-keyword">if</span> (blockIdx.x == <span class="hljs-number">0</span> &amp;&amp; threadIdx.x == <span class="hljs-number">0</span>) {
+        data[<span class="hljs-number">0</span>] = <span class="hljs-number">42</span>;
+        *flag = <span class="hljs-number">1</span>;
+    } <span class="hljs-keyword">else</span> <span class="hljs-keyword">if</span> (blockIdx.x == <span class="hljs-number">1</span> &amp;&amp; threadIdx.x == <span class="hljs-number">0</span>) {
+        <span class="hljs-keyword">while</span> (*flag == <span class="hljs-number">0</span>) {}
+        <span class="hljs-type">int</span> val = data[<span class="hljs-number">0</span>]; <span class="hljs-comment">// 可能读到旧值！且整段代码存在死锁风险！</span>
+    }
+}
+</code></pre>
+<p>请从 <strong>CUDA C++ 内存一致性模型（5.8）</strong> 与 <strong>执行与前向进展模型（5.9）</strong> 两个维度，指出上述代码隐藏的 <strong>三类致命硬件缺陷</strong>，并给出工程上正确的替代方案。</p>
+<p><strong>完整推导与工程解答</strong>：</p>
+<p>上述代码至少违反了 CUDA 形式化规范中的三条红线：</p>
+<ol>
+<li><strong>缺陷一（内存序重排与非一致 L1 缓存）</strong>：
+CUDA 采用<strong>弱序内存模型（Weak Memory Model）</strong>，且各 SM 的 L1 数据缓存彼此不维护硬件写穿透一致性。<code>volatile</code> 仅阻止编译器把内存访问优化进寄存器，<strong>既不生成硬件内存栅栏，也不保证跨 SM 可见性顺序</strong>。SM 0 上对 <code>data[0] = 42</code> 与 <code>*flag = 1</code> 的写操作在写缓冲与 L2 路由中可能乱序到达；即使 <code>*flag = 1</code> 已对 SM 1 可见，SM 1 的 L1 缓存中仍可能命中 <code>data[0]</code> 的陈旧副本，导致读出未初始化旧值（Data Race / 未定义行为）。</li>
+<li><strong>缺陷二（缺少显式作用域原子同步）</strong>：
+跨 Block 通信跨越不同 SM，必须使用 <strong><code>cuda::thread_scope_device</code></strong> 作用域的原子操作配对 <strong><code>memory_order_release</code></strong>（生产者发布写入）与 <strong><code>memory_order_acquire</code></strong>（消费者获取同步），才能在两个线程之间建立形式化的 <em>Synchronizes-With</em> 与 <em>Happens-Before</em> 偏序关系（详见 <a href="./04-06-fine-grained-synchronization/">4.6 细粒度同步</a> 与 <a href="./05-08-cuda-cpp-memory-model/">5.8 CUDA C++ 内存模型</a>）。</li>
+<li><strong>缺陷三（非协同启动下的块间调度死锁）</strong>：
+根据 CUDA 执行模型（<a href="./05-09-cuda-cpp-execution-model/">5.9 CUDA C++ 执行模型</a>），普通 <code>&lt;&lt;&lt;grid, block&gt;&gt;&gt;</code> 启动<strong>不保证所有 Thread Block 同时驻留在 SM 上</strong>。若 GPU 资源被占满，Block 1 先被调度上 SM 进入 <code>while</code> 忙等，而 Block 0 被阻塞在硬件等待队列中无法获得 SM 槽位，则系统发生永久死锁！</li>
+</ol>
+<p><strong>正确修复方案（按硬件架构分层选择）</strong>：</p>
+<ul>
+<li><strong>方案 A（通用架构 · Cooperative Launch + <code>cuda::atomic</code>）</strong>：若必须跨任意 Block 实时同步，须使用 <code>cudaLaunchCooperativeKernel</code> 确保全 Grid 同时常驻 SM，并使用带 <code>device</code> 作用域的 <code>release/acquire</code> 原子同步：</li>
+</ul>
+<pre><code class="hljs language-cpp"><span class="hljs-meta">#<span class="hljs-keyword">include</span> <span class="hljs-string">&lt;cuda/atomic&gt;</span></span>
+
+<span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">fixed_producer_consumer</span><span class="hljs-params">(
+    <span class="hljs-type">int</span>* data,
+    cuda::atomic&lt;<span class="hljs-type">int</span>, cuda::thread_scope_device&gt;* flag)</span>
+</span>{
+    <span class="hljs-keyword">if</span> (blockIdx.x == <span class="hljs-number">0</span> &amp;&amp; threadIdx.x == <span class="hljs-number">0</span>) {
+        data[<span class="hljs-number">0</span>] = <span class="hljs-number">42</span>;
+        flag-&gt;<span class="hljs-built_in">store</span>(<span class="hljs-number">1</span>, cuda::memory_order_release); <span class="hljs-comment">// 保证 data[0] 写入对全设备可见后才置位</span>
+    } <span class="hljs-keyword">else</span> <span class="hljs-keyword">if</span> (blockIdx.x == <span class="hljs-number">1</span> &amp;&amp; threadIdx.x == <span class="hljs-number">0</span>) {
+        <span class="hljs-keyword">while</span> (flag-&gt;<span class="hljs-built_in">load</span>(cuda::memory_order_acquire) == <span class="hljs-number">0</span>) {} <span class="hljs-comment">// 获取最新 L2 视图</span>
+        <span class="hljs-type">int</span> val = data[<span class="hljs-number">0</span>]; <span class="hljs-comment">// 形式化保证必读到 42</span>
+    }
+}
+</code></pre>
+<ul>
+<li><strong>方案 B（Hopper/Blackwell 推荐 · Thread Block Cluster + DSMEM + <code>mbarrier</code>）</strong>：若仅需相邻少量 Block 协同通信，直接通过 <code>__cluster_dims__(2, 1, 1)</code> 将 Block 0 与 Block 1 绑定为同一 <strong>Cluster</strong>（硬件保证同驻一个 GPC 且同步并发调度，彻底消除死锁），通过 Distributed Shared Memory（<code>cluster.map_shared_rank()</code>）与硬件异步屏障 <code>cuda::barrier&lt;cuda::thread_scope_cluster&gt;</code> 完成微秒级片上通信，完全绕过 HBM 与 L2（详见 <a href="./03-02-advanced-kernel-programming/">3.2 高级内核编程</a> 与 <a href="./04-11-async-barriers/">4.11 异步屏障</a>）。</li>
+</ul>
+</div></details>
+<hr>
+<p>立即从 <a href="./01-01-introduction/">1.1 CUDA 简介（交互精学版）</a> 启程，或按照上方角色学习路线直接切入你最关注的架构专题。</p>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <div></div>
+        <a class="pager-card next" href="./01-01-introduction/"><span class="pager-dir">下一节 (1.1) →</span><span class="pager-title">1.1 CUDA 简介</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#cuda-全栈架构与硬件执行全景">CUDA 全栈架构与硬件执行全景</a></li><li class="toc-h2"><a href="#交互实验室cuda-多级存储体系与定量性能边界">交互实验室：CUDA 多级存储体系与定量性能边界</a></li><li class="toc-h2"><a href="#47-章结构化精学大纲全链接索引">47 章结构化精学大纲（全链接索引）</a></li><li class="toc-h3"><a href="#part-1-cuda-导论1113">Part 1 · CUDA 导论（1.1–1.3）</a></li><li class="toc-h3"><a href="#part-2-cuda-编程基础2127">Part 2 · CUDA 编程基础（2.1–2.7）</a></li><li class="toc-h3"><a href="#part-3-高级-cuda3135">Part 3 · 高级 CUDA（3.1–3.5）</a></li><li class="toc-h3"><a href="#part-4-cuda-核心特性41423">Part 4 · CUDA 核心特性（4.1–4.23）</a></li><li class="toc-h3"><a href="#part-5-技术附录5159">Part 5 · 技术附录（5.1–5.9）</a></li><li class="toc-h2"><a href="#三条工程角色学习路线">三条工程角色学习路线</a></li><li class="toc-h2"><a href="#深度工程诊断自测题">深度工程诊断自测题</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  <script src="../assets/widgets.js"></script>
+</body>
+</html>

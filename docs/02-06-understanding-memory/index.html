@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2.6 理解统一内存与系统内存（Unified &amp; System Memory） · 完整译文版 · CUDA Programming Guide</title>
+  <meta name="description" content="Unified Memory、Pinned Host Memory、HMM/ATS 与 Grace Hopper 一致性内存" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, tags: 'ams' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <div class="progress-bar" id="readProgress"></div>
+  <header class="site-header">
+    <div class="header-left">
+      <button type="button" class="menu-btn" id="menuToggle" aria-label="打开章节目录">☰</button>
+      <a class="brand" href="../index.html">CUDA Guide<span>完整译文版</span></a>
+    </div>
+    <div class="header-right">
+      <nav class="version-switch" aria-label="切换阅读版本">
+        <a href="../guide/02-06-understanding-memory/" class="">交互精学版</a>
+        <a href="./" class="active">完整译文版</a>
+      </nav>
+      <a class="icon-btn" href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">官方文档 ↗</a>
+      <a class="icon-btn" href="https://github.com/Seanium/cuda-programming-guide-cn" target="_blank" rel="noopener" aria-label="GitHub 仓库" title="查看 GitHub 仓库">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+      <button type="button" class="icon-btn" id="themeToggle">☾ 深色</button>
+    </div>
+  </header>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebarNav" aria-label="全书章节导航"><div class="sidebar-group-title">指南总览</div>
+<a class="nav-link" href="../index.html"><span class="nav-part">Overview</span><span>指南总览与 CUDA 体系全景</span></a>
+<div class="sidebar-group-title">Part 1 · CUDA 导论（1.1–1.3）</div>
+<a class="nav-link" href="../01-01-introduction/"><span class="nav-part">1.1</span><span>1.1 CUDA 简介</span></a>
+<a class="nav-link" href="../01-02-programming-model/"><span class="nav-part">1.2</span><span>1.2 编程模型 (SIMT & Tile)</span></a>
+<a class="nav-link" href="../01-03-cuda-platform/"><span class="nav-part">1.3</span><span>1.3 CUDA 平台生态</span></a>
+<div class="sidebar-group-title">Part 2 · CUDA 编程基础（2.1–2.7）</div>
+<a class="nav-link" href="../02-01-intro-to-cuda-cpp/"><span class="nav-part">2.1</span><span>2.1 CUDA C++ 入门</span></a>
+<a class="nav-link" href="../02-02-intro-to-cuda-python/"><span class="nav-part">2.2</span><span>2.2 CUDA Python 入门</span></a>
+<a class="nav-link" href="../02-03-writing-cuda-kernels/"><span class="nav-part">2.3</span><span>2.3 编写 SIMT 内核</span></a>
+<a class="nav-link" href="../02-04-writing-tile-kernels/"><span class="nav-part">2.4</span><span>2.4 编写 Tile 内核</span></a>
+<a class="nav-link" href="../02-05-asynchronous-execution/"><span class="nav-part">2.5</span><span>2.5 异步执行与 Streams</span></a>
+<a class="nav-link active" href="../02-06-understanding-memory/"><span class="nav-part">2.6</span><span>2.6 统一与系统内存</span></a>
+<a class="nav-link" href="../02-07-nvcc/"><span class="nav-part">2.7</span><span>2.7 NVCC 编译器架构</span></a>
+<div class="sidebar-group-title">Part 3 · 高级 CUDA（3.1–3.5）</div>
+<a class="nav-link" href="../03-01-advanced-host-programming/"><span class="nav-part">3.1</span><span>3.1 高级主机 API 与特性</span></a>
+<a class="nav-link" href="../03-02-advanced-kernel-programming/"><span class="nav-part">3.2</span><span>3.2 高级内核编程技术</span></a>
+<a class="nav-link" href="../03-03-driver-api/"><span class="nav-part">3.3</span><span>3.3 CUDA Driver API</span></a>
+<a class="nav-link" href="../03-04-multi-gpu-systems/"><span class="nav-part">3.4</span><span>3.4 多 GPU 系统编程</span></a>
+<a class="nav-link" href="../03-05-feature-survey/"><span class="nav-part">3.5</span><span>3.5 CUDA 特性全景导览</span></a>
+<div class="sidebar-group-title">Part 4 · CUDA 核心特性（4.1–4.23）</div>
+<a class="nav-link" href="../04-01-unified-memory/"><span class="nav-part">4.1</span><span>4.1 统一内存深度解析</span></a>
+<a class="nav-link" href="../04-02-cuda-graphs/"><span class="nav-part">4.2</span><span>4.2 CUDA Graphs</span></a>
+<a class="nav-link" href="../04-03-stream-ordered-memory-allocation/"><span class="nav-part">4.3</span><span>4.3 流有序内存分配器</span></a>
+<a class="nav-link" href="../04-04-cooperative-groups/"><span class="nav-part">4.4</span><span>4.4 Cooperative Groups</span></a>
+<a class="nav-link" href="../04-05-programmatic-dependent-launch/"><span class="nav-part">4.5</span><span>4.5 程序化依赖启动 (PDL)</span></a>
+<a class="nav-link" href="../04-06-fine-grained-synchronization/"><span class="nav-part">4.6</span><span>4.6 细粒度同步原语</span></a>
+<a class="nav-link" href="../04-07-green-contexts/"><span class="nav-part">4.7</span><span>4.7 Green Contexts SM 切分</span></a>
+<a class="nav-link" href="../04-08-locality-domains/"><span class="nav-part">4.8</span><span>4.8 局部性域 (Locality Domains)</span></a>
+<a class="nav-link" href="../04-09-lazy-loading/"><span class="nav-part">4.9</span><span>4.9 内核延迟加载 (Lazy Loading)</span></a>
+<a class="nav-link" href="../04-10-error-log-management/"><span class="nav-part">4.10</span><span>4.10 错误日志管理</span></a>
+<a class="nav-link" href="../04-11-async-barriers/"><span class="nav-part">4.11</span><span>4.11 异步屏障 (Async Barriers)</span></a>
+<a class="nav-link" href="../04-12-pipelines/"><span class="nav-part">4.12</span><span>4.12 异步流水线 (Pipelines)</span></a>
+<a class="nav-link" href="../04-13-async-copies/"><span class="nav-part">4.13</span><span>4.13 异步拷贝与 TMA</span></a>
+<a class="nav-link" href="../04-14-cluster-launch-control/"><span class="nav-part">4.14</span><span>4.14 Cluster Launch Control</span></a>
+<a class="nav-link" href="../04-15-l2-cache-control/"><span class="nav-part">4.15</span><span>4.15 L2 缓存持久化控制</span></a>
+<a class="nav-link" href="../04-16-memory-sync-domains/"><span class="nav-part">4.16</span><span>4.16 内存同步域</span></a>
+<a class="nav-link" href="../04-17-inter-process-communication/"><span class="nav-part">4.17</span><span>4.17 进程间通信 (CUDA IPC)</span></a>
+<a class="nav-link" href="../04-18-virtual-memory-management/"><span class="nav-part">4.18</span><span>4.18 虚拟内存管理 (VMM)</span></a>
+<a class="nav-link" href="../04-19-compute-fabric-transport/"><span class="nav-part">4.19</span><span>4.19 计算织物传输 (Fabric)</span></a>
+<a class="nav-link" href="../04-20-extended-gpu-memory/"><span class="nav-part">4.20</span><span>4.20 扩展 GPU 内存 (EGM)</span></a>
+<a class="nav-link" href="../04-21-dynamic-parallelism/"><span class="nav-part">4.21</span><span>4.21 动态并行 (CDP2)</span></a>
+<a class="nav-link" href="../04-22-graphics-interop/"><span class="nav-part">4.22</span><span>4.22 图形 API 互操作</span></a>
+<a class="nav-link" href="../04-23-driver-entry-point-access/"><span class="nav-part">4.23</span><span>4.23 驱动入口点动态访问</span></a>
+<div class="sidebar-group-title">Part 5 · 技术附录（5.1–5.9）</div>
+<a class="nav-link" href="../05-01-compute-capabilities/"><span class="nav-part">5.1</span><span>5.1 计算能力规格表</span></a>
+<a class="nav-link" href="../05-02-environment-variables/"><span class="nav-part">5.2</span><span>5.2 CUDA 环境变量</span></a>
+<a class="nav-link" href="../05-03-cpp-language-support/"><span class="nav-part">5.3</span><span>5.3 C++ 语言标准支持</span></a>
+<a class="nav-link" href="../05-04-cpp-language-extensions/"><span class="nav-part">5.4</span><span>5.4 C/C++ 语言扩展规范</span></a>
+<a class="nav-link" href="../05-05-compile-time/"><span class="nav-part">5.5</span><span>5.5 编译时间优化</span></a>
+<a class="nav-link" href="../05-06-mathematical-functions/"><span class="nav-part">5.6</span><span>5.6 浮点计算与数学精度</span></a>
+<a class="nav-link" href="../05-07-device-callable-apis/"><span class="nav-part">5.7</span><span>5.7 设备端 API 与内建函数</span></a>
+<a class="nav-link" href="../05-08-cuda-cpp-memory-model/"><span class="nav-part">5.8</span><span>5.8 CUDA C++ 内存模型</span></a>
+<a class="nav-link" href="../05-09-cuda-cpp-execution-model/"><span class="nav-part">5.9</span><span>5.9 CUDA C++ 执行模型</span></a></aside>
+    <main class="article-wrap">
+      <header class="chapter-header">
+        <div class="chapter-kicker">2.6 · 完整译文版</div>
+        <h1 class="chapter-title">2.6 理解统一内存与系统内存（Unified &amp; System Memory）</h1>
+        <p class="chapter-subtitle">Unified Memory、Pinned Host Memory、HMM/ATS 与 Grace Hopper 一致性内存</p>
+        <div class="chapter-meta">
+          <span>原文档：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/index.html" target="_blank" rel="noopener">NVIDIA CUDA Programming Guide ↗</a></span>
+          <span>·</span>
+          <a href="../guide/02-06-understanding-memory/">切换至交互精学版 →</a>
+        </div>
+      </header>
+      <article class="prose"><p>异构计算系统包含多个可用于存储数据的物理内存空间：主机 CPU 连接着主机 DRAM，系统中的每块 GPU 也都拥有各自独立的设备 DRAM。当数据常驻在访问它的处理器所直连的物理内存中时，程序能够获得最佳性能。CUDA 提供了显式管理内存放置与搬运的 API，但手动管理往往代码冗长，并会显著增加软件架构的复杂度。为此，CUDA 提供了一系列机制与特性，旨在简化数据在不同物理内存之间的分配、放置与迁移。</p>
+<p>本章将系统介绍并阐释这些内存特性，剖析它们对应用程序功能语义和运行性能的影响。统一内存（Unified Memory）在不同的操作系统、驱动版本和 GPU 硬件平台上具有多种不同的实现形态。本章将演示如何检测当前系统所处的统一内存范式，并说明统一内存的各项特性在不同范式下的具体行为；更深入的机制细节将在后续“统一内存”专题章节（第 4.1 节）中进一步展开。</p>
+<p>本章将定义并讲解以下核心概念：</p>
+<ul>
+<li><strong>统一虚拟地址空间（Unified Virtual Address Space, UVA）</strong>：CPU 内存以及系统中每块 GPU 的全局内存，均在同一个虚拟地址空间内各自占据互不重叠的地址区间。</li>
+<li><strong>统一内存（Unified Memory）</strong>：CUDA 提供的一项内存特性，支持创建可在 CPU 与各 GPU 之间自动迁移的<strong>托管内存（Managed Memory）</strong>。
+<ul>
+<li><strong>受限统一内存（Limited Unified Memory）</strong>：存在若干功能与行为限制的统一内存范式。</li>
+<li><strong>完整统一内存（Full Unified Memory）</strong>：完整支持全部统一内存特性的范式。</li>
+<li><strong>具备硬件一致性的完整统一内存（Full Unified Memory with Hardware Coherency）</strong>：借助底层硬件能力实现完整统一内存支持的范式。</li>
+<li><strong>统一内存提示（Unified Memory Hints）</strong>：用于针对特定内存分配引导统一内存放置与迁移行为的 API。</li>
+</ul>
+</li>
+<li><strong>页锁定主机内存（Page-locked Host Memory）</strong>：不可换页的系统内存（亦称锁页内存或固定内存，Pinned Memory），是执行部分 CUDA 操作的必要前提。
+<ul>
+<li><strong>映射内存（Mapped Memory）</strong>：一种（不同于统一内存的）允许 GPU 核函数直接访问主机内存的机制。</li>
+</ul>
+</li>
+</ul>
+<p>此外，在讨论统一内存与系统内存时，本章还将引入以下两个关键术语：</p>
+<ul>
+<li><strong>异构内存管理（Heterogeneous Managed Memory / Heterogeneous Memory Management, HMM）</strong>：Linux 内核提供的一项特性，用于在软件层面维持一致性以实现完整统一内存支持。</li>
+<li><strong>地址转换服务（Address Translation Services, ATS）</strong>：当 GPU 通过 NVLink 芯片间互联（NVLink Chip-to-Chip, C2C）连接到 CPU 时可用的硬件特性，可为完整统一内存提供硬件级缓存与页表一致性。</li>
+</ul>
+<h2 id="261-统一虚拟地址空间unified-virtual-address-space">2.6.1. 统一虚拟地址空间（Unified Virtual Address Space）</h2>
+<p>在单个操作系统进程内，所有主机内存以及系统中全部 GPU 上的全局内存共享<strong>单一的虚拟地址空间（Unified Virtual Address Space, UVA）</strong>。无论是通过 CUDA API（例如 <code>cudaMalloc</code>、<code>cudaMallocHost</code>）分配的内存，还是通过系统内存分配 API（例如 <code>new</code>、<code>malloc</code>、<code>mmap</code>）分配的内存，全部都位于这一统一的虚拟地址空间之中。CPU 以及每一块 GPU 都在该统一虚拟地址空间中拥有唯一且互不重叠的地址范围。</p>
+<p>这一设计带来以下直接特性：</p>
+<ul>
+<li>仅凭指针数值即可通过 <code>cudaPointerGetAttributes()</code> 查询任意内存的物理位置（即该内存位于 CPU 还是具体哪一块 GPU 上）。</li>
+<li>调用 <code>cudaMemcpy*()</code> 系列函数时，可以将 <code>cudaMemcpyKind</code> 参数设为 <code>cudaMemcpyDefault</code>，由 CUDA 运行时根据源指针和目的指针的值自动推断拷贝方向与类型。</li>
+</ul>
+<h2 id="262-统一内存unified-memory">2.6.2. 统一内存（Unified Memory）</h2>
+<p><strong>统一内存（Unified Memory）</strong>是一项 CUDA 内存特性，它允许被称为<strong>托管内存（Managed Memory）</strong>的内存分配同时被运行在 CPU 或 GPU 上的代码直接访问。前文《CUDA C++ 编程入门》已初步展示过统一内存的用法。统一内存可在所有受 CUDA 支持的系统上使用。</p>
+<p>在部分系统上，托管内存必须通过显式方式分配。CUDA 提供了以下几种显式分配托管内存的途径：</p>
+<ul>
+<li>调用 CUDA API <code>cudaMallocManaged</code>。</li>
+<li>调用 CUDA API <code>cudaMallocFromPoolAsync</code>，并传入一个创建时将 <code>allocType</code> 设为 <code>cudaMemAllocationTypeManaged</code> 的内存池。</li>
+<li>使用 <code>__managed__</code> 修饰符声明全局变量（参见“内存空间修饰符”一节）。</li>
+</ul>
+<p>而在支持 HMM 或 ATS 的系统上，<strong>所有系统内存无论通过何种方式分配，均隐式成为托管内存</strong>，无需任何特殊的分配调用。</p>
+<h3 id="2621-统一内存范式unified-memory-paradigms">2.6.2.1. 统一内存范式（Unified Memory Paradigms）</h3>
+<p>统一内存的具体特性与运行时行为取决于操作系统、Linux 内核版本、GPU 硬件架构以及 GPU-CPU 互联方式。开发者可以通过 <code>cudaDeviceGetAttribute</code> 查询以下三个设备属性，从而精确判定当前系统可用的统一内存形态：</p>
+<ul>
+<li><code>cudaDevAttrConcurrentManagedAccess</code>：为 <code>1</code> 表示支持完整统一内存；为 <code>0</code> 表示仅提供受限支持。</li>
+<li><code>cudaDevAttrPageableMemoryAccess</code>：为 <code>1</code> 表示所有系统内存均具备完整的统一内存支持；为 <code>0</code> 表示仅通过 CUDA 显式分配的托管内存具备完整的统一内存支持。</li>
+<li><code>cudaDevAttrPageableMemoryAccessUsesHostPageTables</code>：指示 CPU 与 GPU 之间维持一致性的机制——<code>1</code> 表示硬件一致性，<code>0</code> 表示软件一致性。</li>
+</ul>
+<p>图 21 以流程图的形式直观展示了判定统一内存范式的逻辑，随后给出了实现相同判定逻辑的代码示例。</p>
+<p>统一内存的运行模式可划分为以下四种范式：</p>
+<ul>
+<li><strong>仅针对显式托管内存分配的完整支持（Full support for explicit managed memory allocations）</strong></li>
+<li><strong>具备软件一致性的全部分配完整支持（Full support for all allocations with software coherence）</strong></li>
+<li><strong>具备硬件一致性的全部分配完整支持（Full support for all allocations with hardware coherence）</strong></li>
+<li><strong>受限统一内存支持（Limited unified memory support）</strong></li>
+</ul>
+<p>当系统具备完整支持时，它可能要求显式分配托管内存，也可能将全部系统内存隐式纳入统一内存管理；当全部内存隐式成为统一内存时，一致性机制既可以是软件一致性，也可以是硬件一致性。Windows 平台及部分 Tegra 设备仅提供受限统一内存支持。</p>
+<figure class="book-figure"><img src="../assets/images/unified-memory-explainer.png" alt="图 21：统一内存范式判定流程图。当前所有 GPU 均采用统一虚拟地址空间并支持统一内存。当 `cudaDevAttrConcurrentManagedAccess` 为 1 时具备完整统一内存支持，否则为受限支持；在具备完整支持的前提下，若 `cudaDevAttrPageableMemoryAccess` 也为 1，则全部系统内存均为统一内存，否则仅通过 CUDA API（如 `cudaMallocManaged`）分配的内存为统一内存；当全部系统内存均为统一内存时，`cudaDevAttrPageableMemoryAccessUsesHostPageTables` 为 1 表示硬件一致性，为 0 表示软件一致性。" loading="lazy" /><figcaption>图 21：统一内存范式判定流程图。当前所有 GPU 均采用统一虚拟地址空间并支持统一内存。当 <code>cudaDevAttrConcurrentManagedAccess</code> 为 1 时具备完整统一内存支持，否则为受限支持；在具备完整支持的前提下，若 <code>cudaDevAttrPageableMemoryAccess</code> 也为 1，则全部系统内存均为统一内存，否则仅通过 CUDA API（如 <code>cudaMallocManaged</code>）分配的内存为统一内存；当全部系统内存均为统一内存时，<code>cudaDevAttrPageableMemoryAccessUsesHostPageTables</code> 为 1 表示硬件一致性，为 0 表示软件一致性。</figcaption></figure>
+<p>表 3 以表格形式汇总了与图 21 等价的判定条件，并列出了本章对应小节以及后续指南完整文档的索引参考。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>统一内存范式</th>
+<th>设备属性组合</th>
+<th>完整专题文档参考</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>受限统一内存支持（Limited unified memory support）</td>
+<td><code>cudaDevAttrConcurrentManagedAccess</code> 为 <code>0</code></td>
+<td>Windows、WSL 与 Tegra 平台统一内存；CUDA for Tegra 内存管理；Tegra 统一内存</td>
+</tr>
+<tr>
+<td>仅针对显式托管分配的完整支持（Full support for explicit managed memory allocations）</td>
+<td><code>cudaDevAttrPageableMemoryAccess</code> 为 <code>0</code> 且 <code>cudaDevAttrConcurrentManagedAccess</code> 为 <code>1</code></td>
+<td>仅支持 CUDA 托管内存的设备上的统一内存（第 4.1 节）</td>
+</tr>
+<tr>
+<td>具备软件一致性的全部分配完整支持（Full support for all allocations with software coherence）</td>
+<td><code>cudaDevAttrPageableMemoryAccessUsesHostPageTables</code> 为 <code>0</code>，<code>cudaDevAttrPageableMemoryAccess</code> 为 <code>1</code> 且 <code>cudaDevAttrConcurrentManagedAccess</code> 为 <code>1</code></td>
+<td>完整支持 CUDA 统一内存的设备上的统一内存（第 4.1 节）</td>
+</tr>
+<tr>
+<td>具备硬件一致性的全部分配完整支持（Full support for all allocations with hardware coherence）</td>
+<td><code>cudaDevAttrPageableMemoryAccessUsesHostPageTables</code> 为 <code>1</code>，<code>cudaDevAttrPageableMemoryAccess</code> 为 <code>1</code> 且 <code>cudaDevAttrConcurrentManagedAccess</code> 为 <code>1</code></td>
+<td>完整支持 CUDA 统一内存的设备上的统一内存（第 4.1 节）</td>
+</tr>
+</tbody>
+</table></div>
+<h4>2.6.2.1.1. 统一内存范式判定代码示例</h4>
+<p>以下代码示例遵循图 21 的判定流程，遍历系统中的每一块 GPU，查询设备属性并输出对应的统一内存范式：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">queryDevices</span><span class="hljs-params">()</span>
+</span>{
+    <span class="hljs-type">int</span> numDevices = <span class="hljs-number">0</span>;
+    <span class="hljs-built_in">cudaGetDeviceCount</span>(&amp;numDevices);
+    <span class="hljs-keyword">for</span>(<span class="hljs-type">int</span> i=<span class="hljs-number">0</span>; i&lt;numDevices; i++)
+    {
+        <span class="hljs-built_in">cudaSetDevice</span>(i);
+        <span class="hljs-built_in">cudaInitDevice</span>(<span class="hljs-number">0</span>, <span class="hljs-number">0</span>, <span class="hljs-number">0</span>);
+        <span class="hljs-type">int</span> deviceId = i;
+
+        <span class="hljs-type">int</span> concurrentManagedAccess = <span class="hljs-number">-1</span>;     
+        <span class="hljs-built_in">cudaDeviceGetAttribute</span> (&amp;concurrentManagedAccess, cudaDevAttrConcurrentManagedAccess, deviceId);    
+        <span class="hljs-type">int</span> pageableMemoryAccess = <span class="hljs-number">-1</span>;
+        <span class="hljs-built_in">cudaDeviceGetAttribute</span> (&amp;pageableMemoryAccess, cudaDevAttrPageableMemoryAccess, deviceId);
+        <span class="hljs-type">int</span> pageableMemoryAccessUsesHostPageTables = <span class="hljs-number">-1</span>;
+        <span class="hljs-built_in">cudaDeviceGetAttribute</span> (&amp;pageableMemoryAccessUsesHostPageTables, cudaDevAttrPageableMemoryAccessUsesHostPageTables, deviceId);
+
+        <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Device %d has &quot;</span>, deviceId);
+        <span class="hljs-keyword">if</span>(concurrentManagedAccess){
+            <span class="hljs-keyword">if</span>(pageableMemoryAccess){
+                <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;full unified memory support&quot;</span>);
+                <span class="hljs-keyword">if</span>( pageableMemoryAccessUsesHostPageTables)
+                    { <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot; with hardware coherency\n&quot;</span>);  }
+                <span class="hljs-keyword">else</span>
+                    { <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot; with software coherency\n&quot;</span>); }
+            }
+            <span class="hljs-keyword">else</span>
+                { <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;full unified memory support for CUDA-made managed allocations\n&quot;</span>); }
+        }
+        <span class="hljs-keyword">else</span>
+        {   <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;limited unified memory support: Windows, WSL, or Tegra\n&quot;</span>);  }
+    }
+}
+</code></pre>
+<h3 id="2622-完整统一内存特性支持full-unified-memory-feature-support">2.6.2.2. 完整统一内存特性支持（Full Unified Memory Feature Support）</h3>
+<p>大多数 Linux 系统都具备完整统一内存支持。如果设备属性 <code>cudaDevAttrPageableMemoryAccess</code> 为 <code>1</code>，则所有系统内存——无论是由 CUDA API 分配还是由系统 API 分配——都将作为具备完整特性支持的统一内存运行，这甚至包括通过 <code>mmap</code> 创建的文件映射内存（file-backed memory allocations）。</p>
+<p>如果 <code>cudaDevAttrPageableMemoryAccess</code> 为 <code>0</code>，则只有通过 CUDA 分配为托管内存的区域才表现出统一内存行为；通过系统 API 分配的内存不受托管，也未必能从 GPU 核函数中直接访问。</p>
+<p>通常情况下，对于具备完整支持的统一内存分配，其核心运行时行为如下：</p>
+<ul>
+<li><strong>首次触碰分配（First-Touch Allocation）</strong>：托管内存通常分配在首次访问它的处理器对应的物理内存空间中。</li>
+<li><strong>按需迁移（On-Demand Migration）</strong>：当托管内存被当前常驻位置之外的另一处理器访问时，数据通常会自动迁移至该处理器。</li>
+<li><strong>迁移与访问粒度</strong>：软件一致性模式下以<strong>内存页（Memory Page）</strong>为粒度进行迁移或访问；硬件一致性模式下则可以细化到<strong>缓存行（Cache Line）</strong>粒度。</li>
+<li><strong>支持超额订阅（Oversubscription）</strong>：应用程序可以分配总量超出 GPU 物理显存容量的托管内存。</li>
+</ul>
+<p>需要指出的是，实际的分配与迁移行为可能会偏离上述默认规律，开发者可以通过内存提示（hints）与预取（prefetches）对其进行主动引导。关于完整统一内存支持的全面细节，请参阅“完整支持 CUDA 统一内存的设备上的统一内存”专题（第 4.1 节）。</p>
+<h4>2.6.2.2.1. 具备硬件一致性的完整统一内存（ATS）</h4>
+<p>在 Grace Hopper 与 Grace Blackwell 等采用 NVIDIA CPU 并通过 <strong>NVLink 芯片间互联（NVLink Chip-to-Chip, C2C）</strong>连接 CPU 与 GPU 的硬件平台上，<strong>地址转换服务（Address Translation Services, ATS）</strong>处于可用状态。当 ATS 可用时，<code>cudaDevAttrPageableMemoryAccessUsesHostPageTables</code> 的值为 <code>1</code>。</p>
+<p>启用 ATS 后，除了所有主机分配均获得完整统一内存支持之外，系统还提供以下增强能力：</p>
+<ul>
+<li>常驻在 GPU 上的托管分配（例如由 <code>cudaMallocManaged</code> 分配的内存）可由 CPU 直接访问而无需触发页迁移（此时 <code>cudaDevAttrDirectManagedMemAccessFromHost</code> 为 <code>1</code>）。</li>
+<li>CPU 与 GPU 之间的互联链路支持原生原子操作（此时 <code>cudaDevAttrHostNativeAtomicSupported</code> 为 <code>1</code>）。</li>
+<li>与软件一致性相比，硬件提供的一致性支持能够带来更优的访存与并发性能。</li>
+</ul>
+<p>ATS 涵盖了 HMM 的全部能力。当系统支持 ATS 时，HMM 会被自动禁用。关于硬件一致性与软件一致性的更深入对比，请参见“CPU 与 GPU 页表：硬件一致性 vs. 软件一致性”一节（第 4.1 节）。</p>
+<div class="callout"><p><strong>注意（Note）</strong></p>
+<p>硬件一致性<strong>并不会</strong>赋予主机 CPU 直接访问纯 GPU 专属分配（例如通过 <code>cudaMalloc</code> 分配的设备内存）的权限。</p>
+</div>
+<h4>2.6.2.2.2. HMM —— 具备软件一致性的完整统一内存</h4>
+<p><strong>异构内存管理（Heterogeneous Memory Management, HMM）</strong>是 Linux 操作系统（需配合相应版本的内核）提供的一项特性，它以软件一致性方式启用完整统一内存支持，从而将 ATS 所提供的部分核心能力与编程便利性带到了通过 PCIe 连接的独立 GPU 平台上。</p>
+<p>在运行 Linux Kernel 6.1.24、6.2.11 或 6.3 及以上版本的 Linux 系统中，HMM 可能处于可用状态。可以使用以下命令检查当前寻址模式是否为 <code>HMM</code>：</p>
+<pre><code class="hljs language-bash">$ nvidia-smi -q | grep Addressing
+Addressing Mode : HMM
+</code></pre>
+<p>当 HMM 可用时，系统支持完整统一内存，所有系统内存分配均隐式成为统一内存。如果系统同时具备 ATS，则会自动禁用 HMM 并启用 ATS，因为 ATS 不仅具备 HMM 的全部功能，还提供更强的硬件能力。</p>
+<h3 id="2623-受限统一内存支持limited-unified-memory-support">2.6.2.3. 受限统一内存支持（Limited Unified Memory Support）</h3>
+<p>在 Windows（包括 Windows Subsystem for Linux, WSL）以及部分 Tegra 系统上，仅提供统一内存功能的受限子集。在这些平台上，托管内存依然可用，但数据在 CPU 与 GPU 之间的迁移表现出显著不同的特征：</p>
+<ul>
+<li>托管内存首先分配在 CPU 的物理内存中。</li>
+<li>托管内存的迁移粒度大于虚拟内存页粒度。</li>
+<li>当 GPU 开始执行时，托管内存被迁移至 GPU。</li>
+<li><strong>在 GPU 处于活动执行状态期间，CPU 不得访问托管内存</strong>。</li>
+<li>当 GPU 完成同步（synchronized）时，托管内存被迁回 CPU。</li>
+<li><strong>不允许 GPU 显存超额订阅（Oversubscription）</strong>。</li>
+<li>只有通过 CUDA 显式分配为托管内存的区域才属于统一内存。</li>
+</ul>
+<p>关于该范式的完整细节，请参见“Windows、WSL 与 Tegra 上的统一内存”专题（第 4.1 节）。</p>
+<h3 id="2624-内存建议与预取memory-advise-and-prefetch">2.6.2.4. 内存建议与预取（Memory Advise and Prefetch）</h3>
+<p>开发者可以向管理统一内存的 NVIDIA 驱动提供提示（hints），以帮助系统最大化应用程序性能。</p>
+<ul>
+<li><strong><code>cudaMemAdvise</code></strong>：允许开发者为特定内存分配指定属性，从而影响其物理放置位置，以及在被其他设备访问时是否触发迁移。</li>
+<li><strong><code>cudaMemPrefetchAsync</code></strong>：允许开发者建议系统异步启动特定内存分配向目标位置的迁移。一种常见用法是在核函数启动之前，提前触发该核函数所需数据的迁移，从而使数据搬运能够与其他正在执行的 GPU 核函数并发重叠。</li>
+</ul>
+<p>关于可传递给 <code>cudaMemAdvise</code> 的各类提示参数以及 <code>cudaMemPrefetchAsync</code> 的完整示例，请参见第 4.1 节中的“性能提示（Performance Hints）”部分。</p>
+<h2 id="263-页锁定主机内存page-locked-host-memory">2.6.3. 页锁定主机内存（Page-Locked Host Memory）</h2>
+<p>在入门代码示例中，我们曾使用 <code>cudaMallocHost</code> 在 CPU 端分配内存。该 API 会在主机上分配<strong>页锁定内存（Page-Locked Memory，又称固定内存 / 锁页内存，Pinned Memory）</strong>。而通过 <code>malloc</code>、<code>new</code> 或 <code>mmap</code> 等传统方式分配的主机内存并非页锁定内存，这意味着操作系统随时可能将其换出（swap）到磁盘，或更改其物理页帧位置。</p>
+<p>页锁定主机内存具有以下关键作用：</p>
+<ul>
+<li>它是执行 CPU 与 GPU 之间<strong>异步拷贝（Asynchronous Copies）</strong>的必要前提。</li>
+<li>它还能显著提升<strong>同步拷贝（Synchronous Copies）</strong>的传输性能。</li>
+<li>页锁定内存可以映射到 GPU 地址空间，供 GPU 核函数直接访问。</li>
+</ul>
+<p>CUDA 运行时提供了以下 API，用于分配页锁定主机内存或将已有内存锁定为页锁定内存：</p>
+<ul>
+<li><code>cudaMallocHost</code>：分配页锁定主机内存。</li>
+<li><code>cudaHostAlloc</code>：默认行为与 <code>cudaMallocHost</code> 相同，但支持传入标志位（flags）以指定额外的内存属性。</li>
+<li><code>cudaFreeHost</code>：释放由 <code>cudaMallocHost</code> 或 <code>cudaHostAlloc</code> 分配的内存。</li>
+<li><code>cudaHostRegister</code>：将一段由 CUDA API 之外的方式（如 <code>malloc</code> 或 <code>mmap</code>）预先分配的现有内存区域锁定为页锁定内存。</li>
+</ul>
+<p>借助 <code>cudaHostRegister</code>，即便主机内存是由第三方库或其他不受开发者直接控制的代码分配的，依然可以将其页锁定，从而用于异步传输或直接映射。</p>
+<div class="callout"><p><strong>注意（Note）</strong></p>
+<ul>
+<li>页锁定主机内存可供系统中的<strong>所有 GPU</strong> 用于异步拷贝和映射内存访问。</li>
+<li>在非 I/O 一致性（non I/O coherent）的 Tegra 设备上，页锁定主机内存不会被缓存；同时，非 I/O 一致性的 Tegra 设备不支持 <code>cudaHostRegister()</code>。</li>
+</ul>
+</div>
+<h3 id="2631-映射内存mapped-memory">2.6.3.1. 映射内存（Mapped Memory）</h3>
+<p>在支持 HMM 或 ATS 的系统上，GPU 可直接通过主机指针访问所有主机内存。而在不支持 ATS 或 HMM 的系统上，可以通过将主机分配<strong>映射（Mapping）</strong>到 GPU 内存空间的方式，使其能够被 GPU 直接访问。<strong>映射内存必然是页锁定内存</strong>。</p>
+<p>接下来的三个代码示例均会使用以下数组拷贝核函数，直接在映射主机内存上执行读写操作：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function">__global__ <span class="hljs-type">void</span> <span class="hljs-title">copyKernel</span><span class="hljs-params">(<span class="hljs-type">float</span>* a, <span class="hljs-type">float</span>* b)</span>
+</span>{
+        <span class="hljs-type">int</span> idx = threadIdx.x + blockDim.x * blockIdx.x;
+        a[idx] = b[idx];
+}
+</code></pre>
+<p>尽管在少数场景下——例如核函数只需偶尔访问某些未拷贝至显存的数据——映射内存能够发挥作用，但核函数对映射内存的每一次访问都必须跨越 CPU-GPU 互联总线（PCIe 或 NVLink C2C）发起事务。与访问本地设备显存相比，跨互联访问延迟更高、带宽更低。因此，对于核函数绝大多数的内存访问需求而言，<strong>不应将映射内存视为统一内存或显式内存管理的高性能替代方案</strong>。</p>
+<h4>2.6.3.1.1. <code>cudaMallocHost</code> 与 <code>cudaHostAlloc</code></h4>
+<p>通过 <code>cudaMallocHost</code> 或 <code>cudaHostAlloc</code> 分配的主机内存会自动完成映射。这些 API 返回的指针可以直接传入核函数，用于在 GPU 代码中访问主机内存，底层的读写操作将通过 CPU-GPU 互联总线完成。</p>
+<p><strong>使用 <code>cudaMallocHost</code> 的示例：</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">usingMallocHost</span><span class="hljs-params">()</span> </span>{
+  <span class="hljs-type">float</span>* a = <span class="hljs-literal">nullptr</span>;
+  <span class="hljs-type">float</span>* b = <span class="hljs-literal">nullptr</span>;
+  
+  <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaMallocHost</span>(&amp;a, vLen*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>)));
+  <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaMallocHost</span>(&amp;b, vLen*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>)));
+
+  <span class="hljs-built_in">initVector</span>(b, vLen);
+  <span class="hljs-built_in">memset</span>(a, <span class="hljs-number">0</span>, vLen*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>));
+
+  <span class="hljs-type">int</span> threads = <span class="hljs-number">256</span>;
+  <span class="hljs-type">int</span> blocks = vLen/threads;
+  copyKernel&lt;&lt;&lt;blocks, threads&gt;&gt;&gt;(a, b);
+  <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaGetLastError</span>());
+  <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaDeviceSynchronize</span>());
+
+  <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Using cudaMallocHost: &quot;</span>);
+  <span class="hljs-built_in">checkAnswer</span>(a,b);
+}
+</code></pre>
+<p><strong>使用 <code>cudaHostAlloc</code> 的示例：</strong></p>
+<pre><code class="hljs language-cpp"><span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">usingCudaHostAlloc</span><span class="hljs-params">()</span> </span>{
+  <span class="hljs-type">float</span>* a = <span class="hljs-literal">nullptr</span>;
+  <span class="hljs-type">float</span>* b = <span class="hljs-literal">nullptr</span>;
+
+  <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaHostAlloc</span>(&amp;a, vLen*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>), cudaHostAllocMapped));
+  <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaHostAlloc</span>(&amp;b, vLen*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>), cudaHostAllocMapped));
+
+  <span class="hljs-built_in">initVector</span>(b, vLen);
+  <span class="hljs-built_in">memset</span>(a, <span class="hljs-number">0</span>, vLen*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>));
+
+  <span class="hljs-type">int</span> threads = <span class="hljs-number">256</span>;
+  <span class="hljs-type">int</span> blocks = vLen/threads;
+  copyKernel&lt;&lt;&lt;blocks, threads&gt;&gt;&gt;(a, b);
+  <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaGetLastError</span>());
+  <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaDeviceSynchronize</span>());
+
+  <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Using cudaHostAlloc: &quot;</span>);
+  <span class="hljs-built_in">checkAnswer</span>(a, b);
+}
+</code></pre>
+<h4>2.6.3.1.2. <code>cudaHostRegister</code></h4>
+<p>在不支持 ATS 和 HMM 的系统上，由系统分配器创建的内存仍然可以借助 <code>cudaHostRegister</code> 完成映射，从而允许 GPU 核函数直接访问。不过，与 CUDA API 分配的页锁定内存不同，这类内存<strong>不能直接在核函数中使用主机指针访问</strong>，而必须先调用 <code>cudaHostGetDevicePointer()</code> 获取位于设备内存地址区间内的对应指针，并在核函数代码中使用该设备指针发起访问：</p>
+<pre><code class="hljs language-cpp"><span class="hljs-function"><span class="hljs-type">void</span> <span class="hljs-title">usingRegister</span><span class="hljs-params">()</span> </span>{
+  <span class="hljs-type">float</span>* a = <span class="hljs-literal">nullptr</span>;
+  <span class="hljs-type">float</span>* b = <span class="hljs-literal">nullptr</span>;
+  <span class="hljs-type">float</span>* devA = <span class="hljs-literal">nullptr</span>;
+  <span class="hljs-type">float</span>* devB = <span class="hljs-literal">nullptr</span>;
+
+  a = (<span class="hljs-type">float</span>*)<span class="hljs-built_in">malloc</span>(vLen*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>));
+  b = (<span class="hljs-type">float</span>*)<span class="hljs-built_in">malloc</span>(vLen*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>));
+  <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaHostRegister</span>(a, vLen*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>), <span class="hljs-number">0</span> ));
+  <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaHostRegister</span>(b, vLen*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>), <span class="hljs-number">0</span>  ));
+
+  <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaHostGetDevicePointer</span>((<span class="hljs-type">void</span>**)&amp;devA, (<span class="hljs-type">void</span>*)a, <span class="hljs-number">0</span>));
+  <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaHostGetDevicePointer</span>((<span class="hljs-type">void</span>**)&amp;devB, (<span class="hljs-type">void</span>*)b, <span class="hljs-number">0</span>));
+
+  <span class="hljs-built_in">initVector</span>(b, vLen);
+  <span class="hljs-built_in">memset</span>(a, <span class="hljs-number">0</span>, vLen*<span class="hljs-keyword">sizeof</span>(<span class="hljs-type">float</span>));
+
+  <span class="hljs-type">int</span> threads = <span class="hljs-number">256</span>;
+  <span class="hljs-type">int</span> blocks = vLen/threads;
+  copyKernel&lt;&lt;&lt;blocks, threads&gt;&gt;&gt;(devA, devB);
+  <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaGetLastError</span>());
+  <span class="hljs-built_in">CUDA_CHECK</span>(<span class="hljs-built_in">cudaDeviceSynchronize</span>());
+
+  <span class="hljs-built_in">printf</span>(<span class="hljs-string">&quot;Using cudaHostRegister: &quot;</span>);
+  <span class="hljs-built_in">checkAnswer</span>(a, b);
+}
+</code></pre>
+<h4>2.6.3.1.3. 统一内存与映射内存的对比</h4>
+<p>虽然映射内存使 GPU 能够访问 CPU 内存，但它<strong>并不保证所有访问类型（例如原子操作）在所有系统上都受支持</strong>；相比之下，统一内存保证了全部访问类型的可用性。</p>
+<p>此外，映射内存始终常驻在 CPU 物理内存中，这意味着 GPU 的每一次访存都必须经过 CPU-GPU 互联通道（PCIe 或 NVLink）。跨越这些链路的访问延迟远高于访问 GPU 本地显存，且总可用带宽也显著更低。因此，若核函数的所有访存均依赖映射内存，GPU 的计算资源几乎不可能得到充分利用。</p>
+<p>而统一内存通常会将数据迁移至正在访问它的处理器的物理内存中。完成首次迁移后，核函数对同一内存页或缓存行的重复访问即可充分跑满 GPU 本地显存带宽。</p>
+<div class="callout"><p><strong>注意（Note）</strong></p>
+<ul>
+<li>在早期的技术文档中，映射内存也常被称为<strong>零拷贝内存（Zero-Copy Memory）</strong>。</li>
+<li>在所有 CUDA 应用全面采用统一虚拟地址空间（UVA）之前，启用内存映射需要额外调用 <code>cudaSetDeviceFlags</code> 并传入 <code>cudaDeviceMapHost</code> 标志；如今这些旧式 API 已不再需要。</li>
+<li>针对映射主机内存执行的原子函数（参见“原子函数”一节），<strong>从主机或其他 GPU 的视角来看并不具备原子性</strong>。</li>
+<li>CUDA 运行时要求：由设备端向主机内存发起的自然对齐（naturally aligned）的 <strong>1 字节、2 字节、4 字节、8 字节及 16 字节</strong>加载与存储操作，从主机及其他设备的视角看必须保持为单次完整访问。在部分硬件平台上，硬件可能会将针对内存的原子操作拆分为独立的加载（load）与存储（store）操作，这些拆分后的组件加载与存储操作同样受上述自然对齐完整性约束的保护。CUDA 运行时不支持会拆分 8 字节自然对齐操作的 PCI Express 总线拓扑；同时，NVIDIA 尚未发现任何会拆分 16 字节自然对齐操作的拓扑结构。</li>
+</ul>
+</div>
+<h2 id="264-本章小结">2.6.4. 本章小结</h2>
+<ul>
+<li>在支持<strong>异构内存管理（HMM）</strong>或<strong>地址转换服务（ATS）</strong>的 Linux 平台上，所有由系统分配的内存均隐式成为托管内存。</li>
+<li>在不支持 HMM 或 ATS 的 Linux 平台、Tegra 处理器以及所有 Windows 平台上，必须通过 CUDA 显式分配托管内存：
+<ul>
+<li>使用 <code>cudaMallocManaged</code>；</li>
+<li>使用 <code>cudaMallocFromPoolAsync</code>，并指定创建时 <code>allocType=cudaMemAllocationTypeManaged</code> 的内存池；</li>
+<li>使用 <code>__managed__</code> 修饰符声明全局变量。</li>
+</ul>
+</li>
+<li>在 Windows 平台和 Tegra 处理器上，统一内存的功能存在若干限制。</li>
+<li>在通过 NVLink C2C 互联且支持 ATS 的系统上，使用 <code>cudaMallocManaged</code> 分配并常驻于设备的内存，可直接由 CPU 或其他 GPU 访问而无需迁移。</li>
+</ul>
+</article>
+      
+      <nav class="chapter-pager" aria-label="章节导航">
+        <a class="pager-card prev" href="../02-05-asynchronous-execution/"><span class="pager-dir">← 上一节 (2.5)</span><span class="pager-title">2.5 异步执行与 Streams</span></a>
+        <a class="pager-card next" href="../02-07-nvcc/"><span class="pager-dir">下一节 (2.7) →</span><span class="pager-title">2.7 NVCC 编译器架构</span></a>
+      </nav>
+    </main>
+    <aside class="toc-sidebar" aria-label="本页目录"><div class="toc-title">本页目录</div><ul class="toc-list"><li class="toc-h2"><a href="#261-统一虚拟地址空间unified-virtual-address-space">2.6.1. 统一虚拟地址空间（Unified Virtual Address Space）</a></li><li class="toc-h2"><a href="#262-统一内存unified-memory">2.6.2. 统一内存（Unified Memory）</a></li><li class="toc-h3"><a href="#2621-统一内存范式unified-memory-paradigms">2.6.2.1. 统一内存范式（Unified Memory Paradigms）</a></li><li class="toc-h3"><a href="#2622-完整统一内存特性支持full-unified-memory-feature-support">2.6.2.2. 完整统一内存特性支持（Full Unified Memory Feature Support）</a></li><li class="toc-h3"><a href="#2623-受限统一内存支持limited-unified-memory-support">2.6.2.3. 受限统一内存支持（Limited Unified Memory Support）</a></li><li class="toc-h3"><a href="#2624-内存建议与预取memory-advise-and-prefetch">2.6.2.4. 内存建议与预取（Memory Advise and Prefetch）</a></li><li class="toc-h2"><a href="#263-页锁定主机内存page-locked-host-memory">2.6.3. 页锁定主机内存（Page-Locked Host Memory）</a></li><li class="toc-h3"><a href="#2631-映射内存mapped-memory">2.6.3.1. 映射内存（Mapped Memory）</a></li><li class="toc-h2"><a href="#264-本章小结">2.6.4. 本章小结</a></li></ul></aside>
+  </div>
+  <div class="lightbox" id="imgLightbox" hidden><img id="lightboxImg" src="" alt="" /></div>
+  <script src="../assets/app.js"></script>
+  
+</body>
+</html>
